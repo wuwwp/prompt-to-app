@@ -145,6 +145,14 @@ async function send(initial = false) {
     Message.warning('先写下你想做什么')
     return
   }
+  const optimisticId = -Date.now()
+  messages.value.unshift({
+    id: optimisticId,
+    role: 'user',
+    content: text || app.value.initPrompt,
+  })
+  scrollToBottom()
+
   starting.value = true
   try {
     const task = await taskApi.create(app.value.id, {
@@ -155,6 +163,7 @@ async function send(initial = false) {
     resetGeneration()
     connect(task.id)
   } catch (error) {
+    messages.value = messages.value.filter((message) => message.id !== optimisticId)
     Message.error((error as Error).message)
   } finally {
     starting.value = false
@@ -573,16 +582,29 @@ onBeforeUnmount(() => {
 }
 
 .msg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   margin-bottom: 18px;
+}
+
+.msg.user {
+  align-items: flex-end;
 }
 
 .msg-role {
   display: block;
-  margin-bottom: 4px;
+  margin-bottom: 5px;
 }
 
 .msg-text {
+  max-width: 88%;
   margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 2px 6px 6px 6px;
+  background: var(--fill-field);
+  color: var(--ink-2);
   font-size: 13px;
   line-height: 1.8;
   white-space: pre-wrap;
@@ -590,20 +612,16 @@ onBeforeUnmount(() => {
 }
 
 .msg.user .msg-text {
-  padding: 10px 12px;
-  background: var(--fill-field);
-  border-left: 2px solid var(--accent);
-}
-
-.msg.assistant .msg-text {
-  color: var(--ink-2);
+  border-color: rgba(192, 57, 43, 0.2);
+  border-radius: 6px 2px 6px 6px;
+  background: var(--accent-soft);
+  color: var(--ink);
 }
 
 .msg.live .msg-text {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--ink-2);
 }
 
 .live-dot {
