@@ -1,0 +1,116 @@
+# 接口约定
+
+- 基础路径 `/api`，请求与响应均为 JSON
+- 鉴权：JWT 放在 HttpOnly Cookie 中，SSE 用 `EventSource` 时自动携带；脚本与测试可用 `Authorization: Bearer <token>`
+- 时间格式 ISO-8601，金额单位为元，分页游标为不透明字符串
+
+## 鉴权
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/auth/register` | `{account, password, nickname}` |
+| POST | `/api/auth/login` | 成功返回 `Set-Cookie` 与用户信息 |
+| POST | `/api/auth/logout` | 清 Cookie，令牌加入黑名单 |
+| GET | `/api/auth/me` | 当前用户；未登录返回 401 |
+
+## 应用
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/apps?cursor=&size=20` | 我的应用，游标分页 |
+| POST | `/api/apps` | `{name, initPrompt, genType?}`，返回应用与首个任务 |
+| GET | `/api/apps/{id}` | 应用详情 |
+| PATCH | `/api/apps/{id}` | 改 `name`、`description` |
+| DELETE | `/api/apps/{id}` | 软删除 |
+| GET | `/api/apps/{id}/files` | 当前文件树（仅所有者与管理员） |
+| GET | `/api/apps/{id}/messages?cursor=&size=20` | 对话历史，按 `id` 游标 |
+| GET | `/api/apps/{id}/versions` | 版本列表 |
+
+## 版本
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/versions/{id}` | 版本详情与文件清单 |
+| POST | `/api/apps/{id}/versions/{versionNo}/rollback` | 生成一个新版本，内容取自目标版本 |
+| GET | `/api/versions/{id}/download` | 下载纯净源码 ZIP |
+
+## 任务
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/apps/{id}/tasks` | 创建任务，返回 202 与 `taskId` |
+| GET | `/api/tasks/{taskId}` | 任务状态、进度、token 与成本 |
+| POST | `/api/tasks/{taskId}/cancel` | 取消排队或执行中的任务 |
+| GET | `/api/tasks/{taskId}/events` | SSE 订阅任务事件 |
+| GET | `/api/apps/{id}/tasks?cursor=` | 任务历史 |
+
+创建任务请求：
+
+```json
+{ "type": "generate | edit | build | deploy", "instruction": "把标题改成红色", "oid": "h1-3", "versionId": 12 }
+```
+
+- `type=generate` 使用应用的 `initPrompt` 或新的 `instruction`
+- `type=edit` 必须带 `oid`，`instruction` 为修改要求
+- 客户端发送 `Idempotency-Key`，相同 key 返回同一任务，不重复扣费
+
+## SSE 事件
+
+```
+event: plan
+id: 1
+data: {"files":["index.html","app.css","app.js"]}
+
+event: file
+id: 2
+data: {"path":"index.html","bytes":1420}
+
+event: check
+id: 3
+data: {"passed":false,"errors":["missing data-oid"]}
+
+event: done
+id: 9
+data: {"taskId":42,"versionId":7,"previewUrl":"/preview/7/"}
+```
+
+- 事件顺序：`plan` → `file`（多次）→ `check`（可多次）→ `done` 或 `error`
+- 每 15 秒发送一次心跳注释行
+- 断线重连携带 `Last-Event-ID`，服务端从任务日志回放
+- `error` 事件：`{"code":"...","message":"..."}`，与任务失败状态一致
+
+## 部署
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/apps/{id}/deploy` | `{versionId}`，返回部署地址 |
+| GET | `/api/apps/{id}/deploys` | 部署历史 |
+
+- 预览地址：`http://{host}:8081/preview/{appId}/{versionNo}/`
+- 部署地址：`http://{host}:8081/apps/{deployKey}/`
+- 预览与部署内容与平台不同源
+
+## 配额
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/quota/me` | 余额、每日上限、今日已用 |
+
+## 管理
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/admin/users?keyword=&cursor=` | 用户列表 |
+| PATCH | `/api/admin/users/{id}/status` | `{status}`，启用或禁用 |
+| GET | `/api/admin/apps?cursor=` | 全部应用 |
+| GET | `/api/admin/tasks?cursor=` | 全部任务 |
+| GET | `/api/admin/metrics/overview` | 生成成功率、耗时、token 与成本 |
+
+## 错误
+
+```json
+{ "code": "APP_NOT_FOUND", "message": "应用不存在", "requestId": "..." }
+```
+
+- 400 参数错误，401 未登录，403 无权限，404 不存在，409 状态冲突，429 限流或配额不足，500 服务端错误
+- 配额不足返回 429，`code=QUOTA_EXCEEDED`

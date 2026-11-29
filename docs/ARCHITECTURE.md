@@ -2,7 +2,7 @@
 
 用自然语言生成可运行的网页应用，支持点选修改、版本回滚与一键部署。
 
-项目进度见 [STATUS.md](STATUS.md)，需求与验收见 [REQUIREMENTS.md](REQUIREMENTS.md)。
+项目进度见 [STATUS.md](STATUS.md)，需求与验收见 [REQUIREMENTS.md](REQUIREMENTS.md)，接口见 [API.md](API.md)，表结构见 [DATABASE.md](DATABASE.md)。
 
 ## 背景
 
@@ -102,6 +102,7 @@ OneToAll 把这条路径压缩成三步：描述需求 → 生成应用 → 在�
 
 ### 8. 安全
 
+- 鉴权使用 JWT，存放在 HttpOnly Cookie；SSE 通过 Cookie 鉴权，API 同时接受 Bearer
 - 文件操作限定在应用目录内，禁止路径穿越，保护关键文件
 - 预览与平台跨源隔离，配合 iframe sandbox 与 CSP
 - 输入侧检测提示注入，输出侧扫描可疑外链与请求
@@ -116,7 +117,7 @@ OneToAll 把这条路径压缩成三步：描述需求 → 生成应用 → 在�
 | `app_file` | 应用当前文件树 |
 | `app_version` | 全量版本快照、来源、对应任务 |
 | `generation_task` | 任务状态、进度、token 与成本 |
-| `chat_message` | 对话记录，按 `(appId, createTime)` 游标分页 |
+| `chat_message` | 对话记录，按 `(app_id, id)` 游标分页 |
 | `quota_account` / `quota_log` | 配额余额与扣减流水 |
 | `deploy` | 部署记录、访问路径 |
 
@@ -151,4 +152,12 @@ OneToAll 把这条路径压缩成三步：描述需求 → 生成应用 → 在�
 
 ## 本地开发
 
-待补充。
+开发依赖由 `deploy/docker-compose.yml` 启动：MySQL 映射 `127.0.0.1:3307`，Redis 映射 `127.0.0.1:6381`，只在本机监听。
+
+```bash
+cd deploy
+cp .env.example .env
+docker compose up -d
+```
+
+后端与前端启动命令在脚手架完成后补充。

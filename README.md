@@ -25,9 +25,21 @@ JDK 21 · Spring Boot 4.2 · Spring AI 2.1 · MyBatis-Plus · MySQL · Redis · 
 
 - [架构设计](docs/ARCHITECTURE.md)
 - [需求与验收](docs/REQUIREMENTS.md)
+- [接口约定](docs/API.md)
+- [数据库设计](docs/DATABASE.md)
 - [路线图](docs/ROADMAP.md)
 - [工程记录](docs/ENGINEERING_LOG.md)
 - [项目状态](docs/STATUS.md)
+
+## 本地依赖
+
+```bash
+cd deploy
+cp .env.example .env
+docker compose up -d
+```
+
+提供 MySQL（`127.0.0.1:3307`）与 Redis（`127.0.0.1:6381`），仅本机监听。
 
 ## 目录结构（计划）
 
