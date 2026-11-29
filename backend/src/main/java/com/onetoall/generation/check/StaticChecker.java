@@ -125,7 +125,7 @@ public class StaticChecker {
             errors.add(path + " 不是支持的文件类型");
         }
         checkExternalLinks(path, content, errors);
-        if (content.contains("TODO") || content.contains("待补充") || content.contains("省略")) {
+        if (content.contains("TODO") || content.contains("待补充")) {
             errors.add(path + " 含有未完成的占位内容");
         }
         return errors;

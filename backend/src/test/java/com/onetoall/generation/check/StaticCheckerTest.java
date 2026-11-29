@@ -88,6 +88,11 @@ class StaticCheckerTest {
     }
 
     @Test
+    void allowsNormalCopyThatMentionsEllipsis() {
+        assertThat(checker.checkFile("app.js", "const hint = '点击省略号展开更多内容';")).isEmpty();
+    }
+
+    @Test
     void rejectsReferenceOutsideThePlan() {
         String html = page("""
                 <h1 data-oid="title-1">待办</h1>

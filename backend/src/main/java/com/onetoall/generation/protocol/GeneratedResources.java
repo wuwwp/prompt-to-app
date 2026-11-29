@@ -14,7 +14,7 @@ public final class GeneratedResources {
             "fonts.googleapis.com", "fonts.gstatic.com");
 
     public static final String CSP = "default-src 'self'; "
-            + "img-src 'self' data:; "
+            + "img-src 'self' data: https://cdn.jsdelivr.net https://unpkg.com; "
             + "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://fonts.googleapis.com; "
             + "script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://unpkg.com; "
             + "font-src 'self' data: https://fonts.gstatic.com; "
