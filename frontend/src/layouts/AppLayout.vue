@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
+import { IconExport } from '@arco-design/web-vue/es/icon'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
@@ -15,12 +16,17 @@ async function logout() {
   <div class="shell">
     <header class="topbar">
       <router-link to="/" class="brand">
-        <span class="mark">◧</span> OneToAll
+        <span class="seal serif">一</span>
+        <span class="brand-text">
+          <span class="serif name">一生万物</span>
+          <span class="eyebrow">ONE TO ALL</span>
+        </span>
       </router-link>
-      <span class="muted tagline">一句话，一个应用</span>
       <div class="spacer" />
-      <span class="muted user">{{ auth.user?.nickname }}</span>
-      <a-button size="small" @click="logout">退出</a-button>
+      <span class="user muted">{{ auth.user?.nickname }}</span>
+      <button class="icon-btn" title="退出" @click="logout">
+        <IconExport class="icon" />
+      </button>
     </header>
     <main>
       <router-view />
@@ -31,30 +37,39 @@ async function logout() {
 <style scoped>
 .shell {
   min-height: 100vh;
-  background: var(--bg);
+  background: var(--paper);
 }
 
 .topbar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 28px;
-  background: #fff;
+  gap: 14px;
+  height: 64px;
+  padding: 0 28px;
+  background: var(--paper);
   border-bottom: 1px solid var(--line);
 }
 
 .brand {
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  font-size: 17px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
-.mark {
-  color: var(--accent);
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
 }
 
-.tagline {
-  font-size: 13px;
+.name {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.brand-text .eyebrow {
+  font-size: 8px;
+  letter-spacing: 0.22em;
 }
 
 .spacer {
@@ -62,6 +77,27 @@ async function logout() {
 }
 
 .user {
-  font-size: 13px;
+  font-size: 12px;
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.icon {
+  font-size: 15px;
 }
 </style>

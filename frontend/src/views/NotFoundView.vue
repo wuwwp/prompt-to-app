@@ -13,7 +13,7 @@
   place-content: center;
   justify-items: center;
   gap: 12px;
-  background: var(--bg);
+  background: var(--paper);
 }
 
 .code {

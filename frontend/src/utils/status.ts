@@ -5,13 +5,15 @@ const labels: Record<string, string> = {
   failed: '失败',
 }
 
+export type StatusTone = 'draft' | 'generating' | 'ready' | 'failed'
+
 export function statusLabel(status: string) {
   return labels[status] ?? status
 }
 
-export function statusColor(status: string) {
-  if (status === 'ready') return 'green'
-  if (status === 'failed') return 'red'
-  if (status === 'generating') return 'blue'
-  return 'gray'
+export function statusTone(status: string): StatusTone {
+  if (status === 'ready' || status === 'generating' || status === 'failed') {
+    return status
+  }
+  return 'draft'
 }

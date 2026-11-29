@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Message } from '@arco-design/web-vue'
 import { appApi, type AppItem } from '../api/apps'
-import { statusLabel } from '../utils/status'
+import StatusDot from '../components/StatusDot.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -36,7 +36,7 @@ onMounted(load)
             <h1>{{ app.name }}</h1>
             <p class="muted">{{ app.description || '暂无简介' }}</p>
           </div>
-          <a-tag color="gray">{{ statusLabel(app.status) }}</a-tag>
+          <StatusDot :status="app.status" label />
         </div>
 
         <div class="card block">

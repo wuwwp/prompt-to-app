@@ -1,29 +1,25 @@
 :root {
-  --accent: #f97316;
-  --accent-dark: #ea580c;
-  --ink: #171717;
-  --muted: #737373;
-  --line: #e5e5e5;
-  --bg: #fafafa;
+  --paper: #f8f3ea;
+  --surface: #fffdf9;
+  --ink: #171411;
+  --ink-2: #4a443e;
+  --ink-3: #857c70;
+  --line: #e6ddcb;
+  --line-strong: #cdbfa8;
+  --accent: #c0392b;
+  --accent-dark: #9e2f23;
+  --accent-soft: rgba(192, 57, 43, 0.16);
+  --ready: #4f6b50;
+  --mark: #4f8a5c;
+  --fill-field: #faf4e8;
+  --fill-cover: #f2ebdd;
+  --cover-ink: #c4b39a;
+  --error: #8e2a20;
 
-  /* Arco 主色覆盖为橙色 */
-  --primary-1: 255, 247, 237;
-  --primary-2: 255, 237, 213;
-  --primary-3: 254, 215, 170;
-  --primary-4: 253, 186, 116;
-  --primary-5: 251, 146, 60;
-  --primary-6: 249, 115, 22;
-  --primary-7: 234, 88, 12;
-  --primary-8: 194, 65, 12;
-  --primary-9: 154, 52, 18;
-  --primary-10: 124, 45, 18;
-
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+  --serif: 'Noto Serif SC', 'Songti SC', 'SimSun', serif;
+  --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
     'Microsoft YaHei', sans-serif;
-  color: var(--ink);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
+  --mono: ui-monospace, 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
 }
 
 * {
@@ -33,17 +29,37 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--bg);
-  --primary-1: 255, 247, 237;
-  --primary-2: 255, 237, 213;
-  --primary-3: 254, 215, 170;
-  --primary-4: 253, 186, 116;
-  --primary-5: 251, 146, 60;
-  --primary-6: 249, 115, 22;
-  --primary-7: 234, 88, 12;
-  --primary-8: 194, 65, 12;
-  --primary-9: 154, 52, 18;
-  --primary-10: 124, 45, 18;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+
+  /* Arco 主色：朱砂。修改变量时同步 --accent / --accent-dark */
+  --primary-1: 252, 240, 238;
+  --primary-2: 248, 220, 216;
+  --primary-3: 240, 192, 186;
+  --primary-4: 226, 158, 150;
+  --primary-5: 210, 110, 100;
+  --primary-6: 192, 57, 43;
+  --primary-7: 158, 47, 35;
+  --primary-8: 126, 38, 28;
+  --primary-9: 96, 29, 21;
+  --primary-10: 70, 22, 16;
+
+  /* Arco 中性色直接复用项目 token */
+  --color-text-1: var(--ink);
+  --color-text-2: var(--ink-2);
+  --color-text-3: var(--ink-3);
+  --color-text-4: #a9a196;
+  --color-border: var(--line);
+  --color-border-2: var(--line);
+  --color-fill-2: var(--fill-field);
+  --color-fill-3: var(--fill-cover);
+  --border-radius-small: 2px;
+  --border-radius-medium: 4px;
+  --border-radius-large: 6px;
 }
 
 a {
@@ -51,18 +67,117 @@ a {
   text-decoration: none;
 }
 
-.page {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 32px 24px 64px;
+::selection {
+  background: var(--accent-soft);
 }
 
-.card {
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+.serif {
+  font-family: var(--serif);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.mono {
+  font-family: var(--mono);
+}
+
+.eyebrow {
+  font-family: var(--sans);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-3);
 }
 
 .muted {
-  color: var(--muted);
+  color: var(--ink-3);
+}
+
+.page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 48px 24px 96px;
+}
+
+/* 共享表面：卡片、种子区、应用卡都复用它 */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+/* 共享印章：实心用于品牌，描边用于文案标记 */
+.seal {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  background: var(--accent);
+  color: var(--surface);
+  font-family: var(--serif);
+  font-size: 14px;
+  line-height: 1;
+  border-radius: 1px;
+}
+
+.seal--outline {
+  width: 22px;
+  height: 22px;
+  background: transparent;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 12px;
+}
+
+/* Arco 换肤：只覆写 token 覆盖不到的部分 */
+.arco-btn {
+  font-family: var(--sans);
+}
+
+.arco-btn-primary:hover,
+.arco-btn-primary:focus {
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
+}
+
+.arco-btn-secondary,
+.arco-btn-outline {
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.arco-input-wrapper,
+.arco-textarea-wrapper {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+
+.arco-input-wrapper:hover,
+.arco-textarea-wrapper:hover {
+  border-color: var(--line-strong);
+}
+
+.arco-input-wrapper:focus-within,
+.arco-textarea-wrapper:focus-within {
+  border-color: var(--ink);
+  box-shadow: none;
+}
+
+.arco-input,
+.arco-textarea {
+  color: var(--ink);
+  font-family: var(--sans);
+}
+
+.arco-input::placeholder,
+.arco-textarea::placeholder {
+  color: var(--ink-3);
+}
+
+.arco-form-item-label-col > label {
+  color: var(--ink-2);
+  font-size: 12px;
+  letter-spacing: 0.04em;
 }

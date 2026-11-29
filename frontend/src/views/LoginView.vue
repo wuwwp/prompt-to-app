@@ -59,7 +59,7 @@ async function submit() {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: var(--bg);
+  background: var(--paper);
 }
 
 .auth-card {
