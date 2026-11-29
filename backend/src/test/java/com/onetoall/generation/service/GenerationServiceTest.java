@@ -5,6 +5,7 @@ import com.onetoall.app.mapper.AppMapper;
 import com.onetoall.config.AppProperties;
 import com.onetoall.generation.ai.ModelGateway;
 import com.onetoall.generation.check.StaticChecker;
+import com.onetoall.generation.entity.AppFile;
 import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.entity.GenerationTask;
 import com.onetoall.generation.mapper.AppFileMapper;
@@ -43,9 +44,11 @@ class GenerationServiceTest {
     private ModelGateway modelGateway;
     private GenerationService generationService;
     private GenerationTask task;
+    private final List<String> prompts = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
+        prompts.clear();
         appMapper = mock(AppMapper.class);
         appFileMapper = mock(AppFileMapper.class);
         taskService = mock(TaskService.class);
@@ -104,6 +107,28 @@ class GenerationServiceTest {
     }
 
     @Test
+    void modificationCarriesOriginalPromptAndPreviousFiles() {
+        when(chatService.requirementOf(7L)).thenReturn("把标题改成红色");
+        AppFile oldIndex = new AppFile();
+        oldIndex.setPath("index.html");
+        oldIndex.setContent("<html><h1>OLD-MARKER</h1></html>");
+        when(versionService.files(1L)).thenReturn(List.of(oldIndex));
+        when(modelGateway.stream(anyString(), anyString(), any())).thenAnswer(invocation ->
+                reply(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
+        AppVersion version = new AppVersion();
+        version.setId(99L);
+        version.setVersionNo(2);
+        when(versionService.save(eq(1L), eq(2L), eq(7L), any())).thenReturn(version);
+
+        generationService.run(task, new CapturingSink());
+
+        assertThat(prompts).anySatisfy(prompt -> assertThat(prompt)
+                .contains("原始需求：")
+                .contains("本次修改要求：")
+                .contains("OLD-MARKER"));
+    }
+
+    @Test
     void failedCheckLeavesNoVersion() {
         when(modelGateway.stream(anyString(), anyString(), any())).thenAnswer(invocation ->
                 reply(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
@@ -126,6 +151,7 @@ class GenerationServiceTest {
 
     private ModelGateway.ModelReply reply(String system, String user, Consumer<String> onDelta,
                                           boolean brokenHtml) {
+        prompts.add(user);
         onDelta.accept("chunk");
         String content;
         int promptTokens = 10;

@@ -71,8 +71,9 @@ public class GenerationService {
             taskService.updateProgress(taskId, 5);
 
             String requirement = requirementOf(task, app);
+            Map<String, String> previous = previousFiles(appId);
 
-            GenerationPlan plan = plan(requirement, sink, usage);
+            GenerationPlan plan = plan(requirement, previous.keySet(), sink, usage);
             sink.plan(plan.files());
             taskService.updateProgress(taskId, 10);
 
@@ -82,7 +83,7 @@ public class GenerationService {
             int total = plan.files().size();
             for (int index = 0; index < total; index++) {
                 GenerationPlan.FileSpec spec = plan.files().get(index);
-                String basePrompt = GenerationPrompts.fileUser(requirement, plan, spec, files);
+                String basePrompt = GenerationPrompts.fileUser(requirement, plan, spec, files, previous);
                 String content = generateFile(spec.path(), basePrompt, planned, sink, usage);
                 if (FilePaths.isHtml(spec.path())) {
                     content = tailwindInjector.inject(content);
@@ -159,10 +160,11 @@ public class GenerationService {
         taskService.markFailed(taskId, message);
     }
 
-    private GenerationPlan plan(String requirement, GenerationSink sink, int[] usage) {
+    private GenerationPlan plan(String requirement, Set<String> existingPaths,
+                                GenerationSink sink, int[] usage) {
         ModelGateway.ModelReply reply = modelGateway.stream(
                 GenerationPrompts.PLAN_SYSTEM,
-                GenerationPrompts.planUser(requirement),
+                GenerationPrompts.planUser(requirement, existingPaths),
                 chunk -> sink.delta("plan", chunk));
         addUsage(usage, reply);
         try {
@@ -215,7 +217,23 @@ public class GenerationService {
 
     private String requirementOf(GenerationTask task, App app) {
         String instruction = chatService.requirementOf(task.getId());
-        return StringUtils.hasText(instruction) ? instruction : app.getInitPrompt();
+        if (!StringUtils.hasText(instruction)) {
+            return app.getInitPrompt();
+        }
+        if (!StringUtils.hasText(app.getInitPrompt()) || instruction.equals(app.getInitPrompt())) {
+            return instruction;
+        }
+        return "原始需求：\n" + app.getInitPrompt() + "\n\n本次修改要求：\n" + instruction;
+    }
+
+    private Map<String, String> previousFiles(Long appId) {
+        Map<String, String> files = new LinkedHashMap<>();
+        for (AppFile file : versionService.files(appId)) {
+            if (file.getPath() != null && file.getContent() != null) {
+                files.put(file.getPath(), file.getContent());
+            }
+        }
+        return files;
     }
 
     private String summary(Map<String, String> files, AppVersion version) {

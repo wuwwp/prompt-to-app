@@ -2,8 +2,10 @@ package com.onetoall.generation.ai;
 
 import com.onetoall.generation.protocol.GenerationPlan;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 生成链路的提示词：两段式，先规划文件清单，再逐个文件生成。
@@ -33,16 +35,23 @@ public final class GenerationPrompts {
             5. 代码必须完整可运行，不写 TODO、占位符或省略号。
             6. 界面文案使用中文，视觉干净、留白充足，桌面端优先。
             7. 所有本地资源引用使用同目录相对路径，不使用以 / 开头的绝对路径。
+            8. 如果提供了上一版文件，优先在原文件上修改；只改本次要求涉及的部分，未要求的结构、文案和交互保持原样。
             """;
 
     private GenerationPrompts() {
     }
 
-    public static String planUser(String requirement) {
-        return """
-                应用需求：
-                %s
-
+    public static String planUser(String requirement, Set<String> existingPaths) {
+        StringBuilder prompt = new StringBuilder();
+        prompt.append("应用需求：\n").append(requirement).append("\n\n");
+        if (!existingPaths.isEmpty()) {
+            prompt.append("当前应用已有文件（这是对现有应用的修改，请在这些文件上调整，不要无故重命名或删除）：\n");
+            for (String path : existingPaths) {
+                prompt.append("- ").append(path).append('\n');
+            }
+            prompt.append('\n');
+        }
+        prompt.append("""
                 请规划一个可直接在浏览器打开、无需构建的多文件网页应用，只输出这个 JSON：
                 {"files":[{"path":"index.html","role":"页面结构与文案"}]}
 
@@ -52,7 +61,8 @@ public final class GenerationPrompts {
                 - 不使用构建工具；样式优先手写 CSS
                 - 如果只规划 index.html，样式与脚本必须内联，不要引用其它文件
                 - 页面要有明确的标题、主体内容与可交互区域
-                """.formatted(requirement);
+                """);
+        return prompt.toString();
     }
 
     public static String planRepair(String previous) {
@@ -67,7 +77,8 @@ public final class GenerationPrompts {
 
     public static String fileUser(String requirement, GenerationPlan plan,
                                   GenerationPlan.FileSpec target,
-                                  Map<String, String> generated) {
+                                  Map<String, String> generated,
+                                  Map<String, String> existing) {
         StringBuilder prompt = new StringBuilder();
         prompt.append("应用需求：\n").append(requirement).append("\n\n");
         prompt.append("完整文件清单：\n");
@@ -76,24 +87,59 @@ public final class GenerationPrompts {
         }
         prompt.append("\n本次只生成：").append(target.path()).append('\n');
         prompt.append("职责：").append(target.role()).append("\n\n");
+
+        int budget = MAX_CONTEXT_CHARS;
+        if (existing.containsKey(target.path())) {
+            budget = appendFiles(prompt,
+                    "本次要修改的上一版文件（在此基础上修改，未要求的部分保持不变）：",
+                    Map.of(target.path(), existing.get(target.path())), budget);
+        }
         if (!generated.isEmpty()) {
-            prompt.append("已生成文件的完整内容（保持类名、结构、文案一致）：\n");
-            int budget = MAX_CONTEXT_CHARS;
-            for (Map.Entry<String, String> entry : generated.entrySet()) {
-                String content = entry.getValue();
-                if (content.length() > budget) {
-                    content = content.substring(0, Math.max(0, budget)) + "\n/* 已截断 */";
-                }
-                prompt.append("--- ").append(entry.getKey()).append(" ---\n")
-                        .append(content).append("\n\n");
-                budget -= content.length();
+            budget = appendFiles(prompt,
+                    "本次已重新生成的文件（保持类名、结构、文案一致）：",
+                    generated, budget);
+        }
+        List<Map.Entry<String, String>> others = new ArrayList<>();
+        for (Map.Entry<String, String> entry : existing.entrySet()) {
+            if (!entry.getKey().equals(target.path()) && !generated.containsKey(entry.getKey())) {
+                others.add(entry);
+            }
+        }
+        if (!others.isEmpty()) {
+            prompt.append("上一版其它文件（保持引用与命名一致）：\n");
+            for (Map.Entry<String, String> entry : others) {
+                budget = appendOne(prompt, entry, budget);
                 if (budget <= 0) {
                     break;
                 }
             }
+            prompt.append('\n');
         }
         prompt.append("请输出 ").append(target.path()).append(" 的完整内容。");
         return prompt.toString();
+    }
+
+    private static int appendFiles(StringBuilder prompt, String title,
+                                   Map<String, String> files, int budget) {
+        prompt.append(title).append('\n');
+        for (Map.Entry<String, String> entry : files.entrySet()) {
+            budget = appendOne(prompt, entry, budget);
+            if (budget <= 0) {
+                break;
+            }
+        }
+        prompt.append('\n');
+        return budget;
+    }
+
+    private static int appendOne(StringBuilder prompt, Map.Entry<String, String> entry, int budget) {
+        String content = entry.getValue();
+        if (content.length() > budget) {
+            content = content.substring(0, Math.max(0, budget)) + "\n/* 已截断 */";
+        }
+        prompt.append("--- ").append(entry.getKey()).append(" ---\n")
+                .append(content).append("\n\n");
+        return budget - content.length();
     }
 
     public static String retryUser(String basePrompt, List<String> errors) {

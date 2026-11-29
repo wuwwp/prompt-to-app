@@ -357,7 +357,7 @@ onBeforeUnmount(() => {
                 v-model="instruction"
                 rows="3"
                 :disabled="generating"
-                placeholder="继续描述你想改的地方，它会生成一个新版本"
+                placeholder="描述要改的地方；会在当前版本上重新生成"
                 @keydown.enter.exact.prevent="send()"
               />
               <div class="composer-foot">
