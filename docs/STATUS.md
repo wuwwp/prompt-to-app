@@ -11,7 +11,7 @@
 
 ## 已完成
 
-- 仓库：`wuwwp/prompt-to-app`，公开文档与开发配置已提交，待推送
+- 仓库：`wuwwp/prompt-to-app`，公开文档与开发配置已推送，主分支 `main`
 - 设计阶段：架构、需求、接口、数据库、路线图、工程记录、CLAUDE.md、README、LICENSE
 - 环境：内网虚拟机安装 JDK 21、Maven 3.9.16、Node 22；MySQL 8.4（`127.0.0.1:3307`）与 Redis（`127.0.0.1:6381`）容器运行中；SSH 免密已配置
 - 模型：百炼 Key 验证通过，`qwen3-coder-flash` 流式正常，首字约 0.35 秒，未触发额度错误
