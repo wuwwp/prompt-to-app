@@ -454,9 +454,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .workspace {
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 20px 28px 24px;
+  width: 100%;
+  padding: 20px 32px 24px;
 }
 
 .ws-head {
@@ -472,13 +471,20 @@ onBeforeUnmount(() => {
 .back {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  padding: 5px 11px 5px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: var(--surface);
+  color: var(--ink-2);
   font-size: 12px;
-  color: var(--ink-3);
+  line-height: 1.5;
+  transition: color 0.2s ease, border-color 0.2s ease;
 }
 
 .back:hover {
   color: var(--ink);
+  border-color: var(--ink);
 }
 
 .title-row {
@@ -843,6 +849,10 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 960px) {
+  .workspace {
+    padding: 16px 18px 24px;
+  }
+
   .panes {
     grid-template-columns: 1fr;
     height: auto;
