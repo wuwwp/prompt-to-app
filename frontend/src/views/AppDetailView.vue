@@ -297,35 +297,31 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="workspace">
-    <a-spin :loading="loading" style="width: 100%">
-      <template v-if="app">
+    <div v-if="loading" class="ws-loading">
+      <a-spin />
+    </div>
+    <template v-else-if="app">
         <header class="ws-head">
-          <div class="head-main">
-            <router-link to="/" class="back">
-              <IconArrowLeft class="icon" />
-              我的应用
-            </router-link>
-            <div class="title-row">
-              <h1 class="serif">{{ app.name }}</h1>
-              <StatusDot :status="app.status" label />
-            </div>
-            <p class="meta mono">
-              {{ versions.length }} 个版本 · {{ fileCount }} 个文件 ·
-              {{ formatDate(app.updatedAt) }}
-            </p>
-          </div>
-          <div class="head-actions">
-            <a-button
-              v-if="previewUrl && !generating"
-              size="small"
-              type="outline"
-              :loading="starting"
-              @click="send(true)"
-            >
-              <IconRefresh class="icon" />
-              重新生成
-            </a-button>
-          </div>
+          <router-link to="/" class="back">
+            <IconArrowLeft class="icon" />
+            我的应用
+          </router-link>
+          <h1 class="serif app-name" :title="app.name">{{ app.name }}</h1>
+          <StatusDot :status="app.status" label />
+          <span class="head-spacer" />
+          <span class="meta mono">
+            {{ versions.length }} 个版本 · {{ fileCount }} 个文件 · {{ formatDate(app.updatedAt) }}
+          </span>
+          <a-button
+            v-if="previewUrl && !generating"
+            size="small"
+            type="outline"
+            :loading="starting"
+            @click="send(true)"
+          >
+            <IconRefresh class="icon" />
+            重新生成
+          </a-button>
         </header>
 
         <div class="panes">
@@ -447,31 +443,41 @@ onBeforeUnmount(() => {
             </template>
           </section>
         </div>
-      </template>
-    </a-spin>
+    </template>
   </div>
 </template>
 
 <style scoped>
 .workspace {
   width: 100%;
-  padding: 20px 32px 24px;
+  height: calc(100vh - 64px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 14px 28px 18px;
+}
+
+.ws-loading {
+  flex: 1;
+  display: grid;
+  place-items: center;
 }
 
 .ws-head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 14px;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .back {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex: none;
   padding: 5px 11px 5px 9px;
   border: 1px solid var(--line-strong);
   border-radius: 2px;
@@ -487,23 +493,26 @@ onBeforeUnmount(() => {
   border-color: var(--ink);
 }
 
-.title-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 6px;
-}
-
-.title-row h1 {
+.app-name {
   margin: 0;
-  font-size: 24px;
+  max-width: 36%;
+  font-size: 22px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .meta {
-  margin: 4px 0 0;
   font-size: 10px;
   letter-spacing: 0.04em;
   color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.head-spacer {
+  flex: 1;
 }
 
 .icon {
@@ -511,11 +520,11 @@ onBeforeUnmount(() => {
 }
 
 .panes {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: 360px minmax(0, 1fr);
+  grid-template-columns: clamp(400px, 30vw, 560px) minmax(0, 1fr);
   gap: 16px;
-  height: calc(100vh - 64px - 150px);
-  min-height: 520px;
 }
 
 .chat {
@@ -850,12 +859,29 @@ onBeforeUnmount(() => {
 
 @media (max-width: 960px) {
   .workspace {
+    height: auto;
+    overflow: visible;
     padding: 16px 18px 24px;
+  }
+
+  .ws-head {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .app-name {
+    max-width: none;
+    font-size: 20px;
+  }
+
+  .meta {
+    flex-basis: 100%;
   }
 
   .panes {
     grid-template-columns: 1fr;
     height: auto;
+    min-height: 0;
   }
 
   .chat {
