@@ -1,0 +1,56 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## 项目概览
+
+OneToAll（一生万物）：用自然语言生成可运行网页应用，支持点选修改、版本回滚与一键部署。Java 后端 + Vue 前端，单仓库。
+
+## 仓库结构
+
+```
+backend/    Spring Boot 服务（Maven 单模块）
+frontend/   Vue 3 + Vite 管理界面
+docs/       公开文档；docs/internal/ 为本地笔记，不提交
+```
+
+## 先读
+
+- 开工前读 @docs/STATUS.md（当前阶段、交接记录、下一步）
+- 实现前读 @docs/ARCHITECTURE.md（功能、技术栈、数据模型、部署）
+- 需求与验收标准见 @docs/REQUIREMENTS.md（R1–R24、N1–N7）
+- 排期看 @docs/ROADMAP.md（七个阶段，按顺序推进，每阶段结束可演示）
+- 排查历史问题看 @docs/ENGINEERING_LOG.md
+- 本地虚拟机、端口与凭据见 `docs/internal/env.md`；`docs/internal/` 由 .gitignore 排除
+
+## 文档维护
+
+- 所有文档和本文件由 AI 主动维护：功能、接口、表结构、部署变化后同步更新
+- 阶段完成时按 @docs/STATUS.md 的检查清单执行：勾选 REQUIREMENTS §4、更新 ROADMAP、追加 ENGINEERING_LOG、写交接记录，然后 compact
+- 公开文档面向使用者与开发者，描述项目本身；参考来源写在内部笔记里
+- 解决非显而易见的问题后，按「现象 → 原因 → 方案 → 验证」追加到 ENGINEERING_LOG
+- 被纠正后，把可复用的规则补进本文件；某条规则已不能防止错误时删掉它
+- 提交前用 `git status` 确认只包含公开文档与代码
+
+## 架构不变量
+
+这些约定读代码不一定看得出来，改动时保持：
+
+- 平台在 80 端口；预览与已部署应用固定在 8081 独立源
+- 预览副本注入编辑脚本；下载与部署的产物保持纯净
+- patch 失败时，磁盘文件保持原样
+- 生成主链路使用文本协议（代码块、片段替换）；工具调用只用于非关键功能
+- 产物是文件树 + 全量版本快照；回滚生成新版本
+- 阶段 1 在请求线程内执行生成，接口按任务契约设计，阶段 4 换成后台任务
+
+## 约定
+
+- 主分支 `main`；功能在 `feat/<阶段>-<主题>` 分支开发，合并前测试通过
+- SQL 关键字一律小写
+- JDK 21、Spring Boot 4.2、Spring Security 7、Spring AI 2.1、MyBatis-Plus（`mybatis-plus-spring-boot4-starter`）
+- 后端监听 `127.0.0.1:8123`，由 Nginx 对外
+- 确定性逻辑用单元测试驱动；模型交互用固定样例做契约测试；生成质量由评测集衡量，代码中不对模型输出写断言
+
+## 构建与测试
+
+尚未搭建。脚手架完成后，在这里补全构建、启动、运行单个测试的命令。

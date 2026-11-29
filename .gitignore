@@ -1,0 +1,27 @@
+# 内部笔记与课程资料（不提交）
+docs/internal/
+
+# 构建产物
+target/
+dist/
+node_modules/
+*.class
+
+# 环境与密钥
+.env
+.env.*
+!.env.example
+application-local.yml
+application-prod.yml
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# 日志与临时文件
+*.log
+logs/
+tmp/
+.DS_Store
+.playwright-mcp/
