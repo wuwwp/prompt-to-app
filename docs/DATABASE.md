@@ -117,7 +117,8 @@ create table chat_message
     task_id    bigint unsigned null,
     created_at datetime(3)     not null default current_timestamp(3),
     primary key (id),
-    key idx_app_id (app_id, id)
+    key idx_app_id (app_id, id),
+    key idx_task_id (task_id)
 ) engine = innodb;
 
 create table quota_account

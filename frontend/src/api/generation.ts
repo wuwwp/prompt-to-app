@@ -5,43 +5,18 @@ export interface ChatMessageItem {
   id: number
   role: 'user' | 'assistant' | 'system'
   content: string
-  taskId: number | null
-  createdAt: string
 }
 
 export interface TaskItem {
   id: number
-  appId: number
-  type: string
-  status: string
-  progress: number
-  model: string
-  errorMessage: string
-  startedAt: string | null
-  finishedAt: string | null
-  createdAt: string
-}
-
-export interface FileItem {
-  path: string
-  bytes: number
-  updatedAt: string
 }
 
 export interface VersionItem {
-  id: number
-  versionNo: number
-  source: string
-  taskId: number | null
   fileCount: number
-  sizeBytes: number
-  createdAt: string
 }
 
 export interface PreviewInfo {
-  versionId: number
   versionNo: number
-  fileCount: number
   previewUrl: string
 }
 
@@ -51,13 +26,8 @@ export interface PlanFile {
 }
 
 export interface TaskDone {
-  taskId: number
-  versionId: number
   versionNo: number
   previewUrl: string
-  fileCount: number
-  promptTokens: number
-  completionTokens: number
 }
 
 function idempotencyKey() {
@@ -84,13 +54,6 @@ export const taskApi = {
       data: payload,
       headers: { 'Idempotency-Key': idempotencyKey() },
     }),
-  get: (taskId: number) => request<TaskItem>({ url: `/tasks/${taskId}`, method: 'get' }),
-  cancel: (taskId: number) =>
-    request<TaskItem>({ url: `/tasks/${taskId}/cancel`, method: 'post' }),
-}
-
-export const fileApi = {
-  list: (appId: number) => request<FileItem[]>({ url: `/apps/${appId}/files`, method: 'get' }),
 }
 
 export const versionApi = {

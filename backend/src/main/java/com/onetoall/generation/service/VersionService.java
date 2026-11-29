@@ -48,19 +48,17 @@ public class VersionService {
         appFileMapper.delete(Wrappers.<AppFile>lambdaQuery().eq(AppFile::getAppId, appId));
         int sizeBytes = 0;
         for (Map.Entry<String, String> entry : files.entrySet()) {
+            byte[] bytes = entry.getValue().getBytes(StandardCharsets.UTF_8);
             AppFile file = new AppFile();
             file.setAppId(appId);
             file.setPath(entry.getKey());
             file.setContent(entry.getValue());
-            file.setHash(sha256(entry.getValue()));
+            file.setHash(sha256(bytes));
             appFileMapper.insert(file);
-            sizeBytes += entry.getValue().getBytes(StandardCharsets.UTF_8).length;
+            sizeBytes += bytes.length;
         }
 
-        AppVersion last = appVersionMapper.selectOne(Wrappers.<AppVersion>lambdaQuery()
-                .eq(AppVersion::getAppId, appId)
-                .orderByDesc(AppVersion::getVersionNo)
-                .last("limit 1"));
+        AppVersion last = latest(appId);
         int nextNo = last == null ? 1 : last.getVersionNo() + 1;
 
         AppVersion version = new AppVersion();
@@ -74,8 +72,9 @@ public class VersionService {
         version.setCreatedBy(userId);
         appVersionMapper.insert(version);
 
-        app.setStatus("ready");
-        appMapper.updateById(app);
+        appMapper.update(null, Wrappers.<App>update()
+                .eq("id", appId)
+                .set("status", App.STATUS_READY));
         return version;
     }
 
@@ -93,6 +92,7 @@ public class VersionService {
 
     public AppVersion latest(Long appId) {
         return appVersionMapper.selectOne(Wrappers.<AppVersion>lambdaQuery()
+                .select(AppVersion::getId, AppVersion::getVersionNo, AppVersion::getFileCount)
                 .eq(AppVersion::getAppId, appId)
                 .orderByDesc(AppVersion::getVersionNo)
                 .last("limit 1"));
@@ -113,10 +113,10 @@ public class VersionService {
                 .orderByAsc(AppFile::getPath));
     }
 
-    public static String sha256(String content) {
+    public static String sha256(byte[] content) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(content.getBytes(StandardCharsets.UTF_8)));
+            return HexFormat.of().formatHex(digest.digest(content));
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 不可用", ex);
         }

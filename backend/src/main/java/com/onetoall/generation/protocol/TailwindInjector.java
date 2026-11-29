@@ -13,7 +13,8 @@ import java.util.regex.Pattern;
 @Component
 public class TailwindInjector {
 
-    private static final String SCRIPT_TAG = "<script src=\"https://cdn.tailwindcss.com\"></script>";
+    private static final String SCRIPT_TAG =
+            "<script src=\"" + GeneratedResources.TAILWIND_CDN + "\"></script>";
     private static final Pattern CLASS_ATTR = Pattern.compile("class\\s*=\\s*[\"']([^\"']*)[\"']");
     private static final Set<String> PREFIXES = Set.of(
             "p-", "px-", "py-", "pt-", "pb-", "pl-", "pr-",
@@ -31,7 +32,7 @@ public class TailwindInjector {
         if (html == null || !html.contains("<html")) {
             return html;
         }
-        if (html.contains("cdn.tailwindcss.com")) {
+        if (html.contains(GeneratedResources.TAILWIND_CDN)) {
             return html;
         }
         if (!usesUtilityClasses(html)) {

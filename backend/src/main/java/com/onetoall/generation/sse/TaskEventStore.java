@@ -28,16 +28,19 @@ public class TaskEventStore {
         String listKey = listKey(taskId);
         Long rawSeq = redis.opsForValue().increment(seqKey);
         int seq = rawSeq == null ? 1 : rawSeq.intValue();
-        String json = objectMapper.writeValueAsString(Map.of(
-                "seq", seq, "type", type, "data", data));
+        String dataJson = objectMapper.writeValueAsString(data);
+        String json = "{\"seq\":" + seq + ",\"type\":\"" + type + "\",\"data\":" + dataJson + "}";
         redis.opsForList().rightPush(listKey, json);
         redis.expire(seqKey, TTL);
         redis.expire(listKey, TTL);
-        return new TaskEvent(seq, type, objectMapper.writeValueAsString(data));
+        return new TaskEvent(seq, type, dataJson);
     }
 
+    /**
+     * seq 从 1 开始且与列表下标一一对应，直接从 lastSeq 这个下标往后取。
+     */
     public List<TaskEvent> after(Long taskId, int lastSeq) {
-        List<String> rows = redis.opsForList().range(listKey(taskId), 0, -1);
+        List<String> rows = redis.opsForList().range(listKey(taskId), lastSeq, -1);
         if (rows == null || rows.isEmpty()) {
             return List.of();
         }
@@ -45,9 +48,6 @@ public class TaskEventStore {
         for (String row : rows) {
             JsonNode node = objectMapper.readTree(row);
             int seq = node.path("seq").asInt();
-            if (seq <= lastSeq) {
-                continue;
-            }
             events.add(new TaskEvent(seq, node.path("type").asString(""),
                     node.path("data").toString()));
         }

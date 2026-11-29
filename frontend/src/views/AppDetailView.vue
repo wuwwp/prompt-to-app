@@ -10,11 +10,9 @@ import {
 import { appApi, type AppItem } from '../api/apps'
 import {
   chatApi,
-  fileApi,
   taskApi,
   versionApi,
   type ChatMessageItem,
-  type FileItem,
   type PlanFile,
   type TaskDone,
   type VersionItem,
@@ -31,7 +29,6 @@ const starting = ref(false)
 
 const messages = ref<ChatMessageItem[]>([])
 const nextCursor = ref<string | null>(null)
-const files = ref<FileItem[]>([])
 const versions = ref<VersionItem[]>([])
 const previewUrl = ref('')
 const previewVersion = ref<number | null>(null)
@@ -42,7 +39,6 @@ const generating = ref(false)
 const chatBody = ref<HTMLElement | null>(null)
 
 interface GenerationState {
-  taskId: number | null
   plan: PlanFile[]
   doneFiles: Record<string, number>
   tail: string
@@ -54,7 +50,6 @@ interface GenerationState {
 }
 
 const generation = reactive<GenerationState>({
-  taskId: null,
   plan: [],
   doneFiles: {},
   tail: '',
@@ -66,6 +61,7 @@ const generation = reactive<GenerationState>({
 })
 
 const orderedMessages = computed(() => [...messages.value].reverse())
+const fileCount = computed(() => versions.value[0]?.fileCount ?? 0)
 const elapsedLabel = computed(() => {
   const total = generation.elapsed
   const minutes = String(Math.floor(total / 60)).padStart(2, '0')
@@ -76,25 +72,37 @@ const elapsedLabel = computed(() => {
 let source: EventSource | null = null
 let timer: number | undefined
 
+async function fetchWorkspace(appId: number, withPreview = true) {
+  const [detail, page, versionList, preview] = await Promise.all([
+    appApi.get(appId),
+    chatApi.page(appId),
+    versionApi.list(appId),
+    withPreview ? versionApi.preview(appId).catch(() => null) : Promise.resolve(null),
+  ])
+  return { detail, page, versionList, preview }
+}
+
+function applyWorkspace(
+  data: Awaited<ReturnType<typeof fetchWorkspace>>,
+  keepPreview = false,
+) {
+  app.value = data.detail
+  messages.value = data.page.items
+  nextCursor.value = data.page.nextCursor
+  versions.value = data.versionList
+  if (!keepPreview) {
+    frameReady.value = false
+    previewUrl.value = data.preview?.previewUrl ?? ''
+    previewVersion.value = data.preview?.versionNo ?? null
+  }
+  scrollToBottom()
+}
+
 async function load() {
   loading.value = true
   try {
     const appId = Number(route.params.id)
-    const [detail, page, fileList, versionList] = await Promise.all([
-      appApi.get(appId),
-      chatApi.page(appId),
-      fileApi.list(appId),
-      versionApi.list(appId),
-    ])
-    app.value = detail
-    messages.value = page.items
-    nextCursor.value = page.nextCursor
-    files.value = fileList
-    versions.value = versionList
-    if (versionList.length > 0) {
-      await loadPreview(appId)
-    }
-    scrollToBottom()
+    applyWorkspace(await fetchWorkspace(appId))
     if (route.query.start === '1') {
       await router.replace({ path: `/apps/${appId}` })
       await send(true)
@@ -107,42 +115,15 @@ async function load() {
   }
 }
 
-async function refreshAll() {
+async function refreshAll(keepPreview = false) {
   if (!app.value) return
   refreshing.value = true
   try {
-    const appId = app.value.id
-    const [detail, page, fileList, versionList] = await Promise.all([
-      appApi.get(appId),
-      chatApi.page(appId),
-      fileApi.list(appId),
-      versionApi.list(appId),
-    ])
-    app.value = detail
-    messages.value = page.items
-    nextCursor.value = page.nextCursor
-    files.value = fileList
-    versions.value = versionList
-    if (versionList.length > 0) {
-      await loadPreview(appId)
-    }
-    scrollToBottom()
+    applyWorkspace(await fetchWorkspace(app.value.id, !keepPreview), keepPreview)
   } catch (error) {
     Message.error((error as Error).message)
   } finally {
     refreshing.value = false
-  }
-}
-
-async function loadPreview(appId: number) {
-  try {
-    const preview = await versionApi.preview(appId)
-    frameReady.value = false
-    previewUrl.value = preview.previewUrl
-    previewVersion.value = preview.versionNo
-  } catch {
-    previewUrl.value = ''
-    previewVersion.value = null
   }
 }
 
@@ -171,7 +152,7 @@ async function send(initial = false) {
       instruction: text || undefined,
     })
     instruction.value = ''
-    resetGeneration(task.id)
+    resetGeneration()
     connect(task.id)
   } catch (error) {
     Message.error((error as Error).message)
@@ -180,8 +161,7 @@ async function send(initial = false) {
   }
 }
 
-function resetGeneration(taskId: number) {
-  generation.taskId = taskId
+function resetGeneration() {
   generation.plan = []
   generation.doneFiles = {}
   generation.tail = ''
@@ -216,7 +196,6 @@ function connect(taskId: number) {
     const scope = data.scope === 'plan' ? '规划中' : data.scope
     generation.statusText = `正在生成 ${scope}`
     generation.tail = (generation.tail + data.text).slice(-3000)
-    scrollToBottom()
   })
 
   es.addEventListener('file', (event) => {
@@ -257,7 +236,7 @@ function finishSuccess(data: TaskDone) {
   previewUrl.value = data.previewUrl
   previewVersion.value = data.versionNo
   Message.success(`版本 v${data.versionNo} 已生成`)
-  refreshAll()
+  refreshAll(true)
 }
 
 function finishFailure(message: string) {
@@ -270,9 +249,6 @@ function stopGeneration() {
   closeSource()
   generating.value = false
   clearInterval(timer)
-  if (app.value && app.value.status === 'generating') {
-    app.value.status = 'draft'
-  }
 }
 
 function closeSource() {
@@ -334,7 +310,7 @@ onBeforeUnmount(() => {
               <StatusDot :status="app.status" label />
             </div>
             <p class="meta mono">
-              {{ versions.length }} 个版本 · {{ files.length }} 个文件 ·
+              {{ versions.length }} 个版本 · {{ fileCount }} 个文件 ·
               {{ formatDate(app.updatedAt) }}
             </p>
           </div>
@@ -433,14 +409,14 @@ onBeforeUnmount(() => {
               <header class="stage-head">
                 <div class="stage-title">
                   <span class="eyebrow">PREVIEW</span>
-                  <span class="mono stage-meta">v{{ previewVersion }} · {{ files.length }} 个文件</span>
+                  <span class="mono stage-meta">v{{ previewVersion }} · {{ fileCount }} 个文件</span>
                 </div>
                 <div class="stage-actions">
                   <a-button size="mini" type="text" @click="openPreview">
                     <IconLaunch class="icon" />
                     新窗口
                   </a-button>
-                  <a-button size="mini" type="text" :loading="refreshing" @click="refreshAll">
+                  <a-button size="mini" type="text" :loading="refreshing" @click="refreshAll()">
                     <IconRefresh class="icon" />
                   </a-button>
                 </div>

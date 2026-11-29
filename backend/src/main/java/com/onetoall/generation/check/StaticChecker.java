@@ -1,9 +1,11 @@
 package com.onetoall.generation.check;
 
 import com.onetoall.generation.protocol.FilePaths;
+import com.onetoall.generation.protocol.GeneratedResources;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -25,17 +27,30 @@ public class StaticChecker {
     public static final int MAX_FILE_BYTES = 512 * 1024;
     public static final int MAX_TOTAL_BYTES = 2 * 1024 * 1024;
 
-    private static final Set<String> ALLOWED_HOSTS = Set.of(
-            "cdn.tailwindcss.com", "cdn.jsdelivr.net", "unpkg.com",
-            "fonts.googleapis.com", "fonts.gstatic.com");
-
     private static final Pattern OID = Pattern.compile("data-oid\\s*=\\s*[\"']([^\"']*)[\"']");
     private static final Pattern EXTERNAL = Pattern.compile(
             "(?:src|href)\\s*=\\s*[\"'](https?://[^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
     private static final Pattern LOCAL_REF = Pattern.compile(
             "(?:src|href)\\s*=\\s*[\"']([^\"'#?]+)[\"']", Pattern.CASE_INSENSITIVE);
 
+    /**
+     * 全部文件逐个检查，用于测试或独立校验。
+     */
     public List<String> checkAll(Map<String, String> files) {
+        List<String> errors = new ArrayList<>(checkProduct(files));
+        if (files != null) {
+            for (Map.Entry<String, String> entry : files.entrySet()) {
+                errors.addAll(checkFile(entry.getKey(), entry.getValue()));
+            }
+        }
+        return errors;
+    }
+
+    /**
+     * 只做跨文件检查：入口、总大小、引用是否都落在产物里。
+     * 生成链路在逐文件检查之后调用这里，避免把每个文件再扫一遍。
+     */
+    public List<String> checkProduct(Map<String, String> files) {
         List<String> errors = new ArrayList<>();
         if (files == null || files.isEmpty()) {
             errors.add("没有生成任何文件");
@@ -46,13 +61,12 @@ public class StaticChecker {
         }
         int total = 0;
         for (Map.Entry<String, String> entry : files.entrySet()) {
-            total += entry.getValue() == null ? 0 : entry.getValue().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
-            errors.addAll(checkFile(entry.getKey(), entry.getValue()));
+            total += entry.getValue() == null ? 0 : entry.getValue().getBytes(StandardCharsets.UTF_8).length;
+            errors.addAll(checkReferences(entry.getKey(), entry.getValue(), files.keySet()));
         }
         if (total > MAX_TOTAL_BYTES) {
             errors.add("产物总大小超过 " + MAX_TOTAL_BYTES / 1024 + "KB");
         }
-        errors.addAll(checkLocalRefs(files));
         return errors;
     }
 
@@ -67,19 +81,24 @@ public class StaticChecker {
         Matcher matcher = LOCAL_REF.matcher(content);
         while (matcher.find()) {
             String ref = matcher.group(1).trim();
-            if (ref.isEmpty() || ref.startsWith("//") || ref.startsWith("data:")
-                    || ref.startsWith("mailto:") || ref.startsWith("javascript:")
-                    || ref.startsWith("http://") || ref.startsWith("https://") || ref.startsWith("#")) {
+            if (isExternalReference(ref)) {
                 continue;
             }
-            if (ref.startsWith("/") || ref.contains("..")) {
-                continue;
-            }
-            if (!available.contains(ref)) {
+            if (ref.startsWith("/")) {
+                errors.add(path + " 使用了绝对路径：" + ref);
+            } else if (ref.contains("..")) {
+                errors.add(path + " 使用了越界路径：" + ref);
+            } else if (!available.contains(ref)) {
                 errors.add(path + " 引用了清单之外的文件：" + ref);
             }
         }
         return errors;
+    }
+
+    private static boolean isExternalReference(String ref) {
+        return ref.isEmpty() || ref.startsWith("//") || ref.startsWith("data:")
+                || ref.startsWith("mailto:") || ref.startsWith("javascript:")
+                || ref.startsWith("http://") || ref.startsWith("https://") || ref.startsWith("#");
     }
 
     public List<String> checkFile(String path, String content) {
@@ -156,42 +175,13 @@ public class StaticChecker {
                 continue;
             }
             String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || !ALLOWED_HOSTS.contains(host)) {
+            if (!"https".equalsIgnoreCase(uri.getScheme())
+                    || !GeneratedResources.ALLOWED_HOSTS.contains(host)) {
                 if (reported.add(url)) {
                     errors.add(path + " 引用了未授权的外部资源：" + url);
                 }
             }
         }
-    }
-
-    private List<String> checkLocalRefs(Map<String, String> files) {
-        List<String> errors = new ArrayList<>();
-        for (Map.Entry<String, String> entry : files.entrySet()) {
-            if (!FilePaths.isHtml(entry.getKey())) {
-                continue;
-            }
-            Matcher matcher = LOCAL_REF.matcher(entry.getValue());
-            while (matcher.find()) {
-                String ref = matcher.group(1).trim();
-                if (ref.isEmpty() || ref.startsWith("//") || ref.startsWith("data:")
-                        || ref.startsWith("mailto:") || ref.startsWith("javascript:")
-                        || ref.startsWith("http://") || ref.startsWith("https://") || ref.startsWith("#")) {
-                    continue;
-                }
-                if (ref.startsWith("/")) {
-                    errors.add(entry.getKey() + " 使用了绝对路径：" + ref);
-                    continue;
-                }
-                if (ref.contains("..")) {
-                    errors.add(entry.getKey() + " 使用了越界路径：" + ref);
-                    continue;
-                }
-                if (!files.containsKey(ref)) {
-                    errors.add(entry.getKey() + " 引用了不存在的文件：" + ref);
-                }
-            }
-        }
-        return errors;
     }
 
     /**

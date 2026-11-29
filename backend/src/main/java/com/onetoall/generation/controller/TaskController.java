@@ -30,7 +30,6 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
-import java.util.Map;
 
 @Slf4j
 @RestController
@@ -94,23 +93,9 @@ public class TaskController {
     }
 
     private void replay(GenerationTask task, SseWriter writer) {
-        boolean terminal = false;
-        int lastSeq = 0;
-        for (TaskEvent event : eventStore.after(task.getId(), 0)) {
-            writer.send(event);
-            lastSeq = event.seq();
-            if ("done".equals(event.type()) || "error".equals(event.type())) {
-                terminal = true;
-            }
-        }
-        if (!terminal) {
-            // 服务中断导致没有终态事件时，补一条，避免客户端无限重连
-            String message = task.getErrorMessage() == null || task.getErrorMessage().isBlank()
-                    ? "任务已结束，没有新版本" : task.getErrorMessage();
-            String code = GenerationTask.STATUS_CANCELED.equals(task.getStatus())
-                    ? "CANCELED" : "TASK_FAILED";
-            String json = objectMapper.writeValueAsString(Map.of("code", code, "message", message));
-            writer.send(new TaskEvent(lastSeq + 1, "error", json));
+        Drained drained = drain(task.getId(), 0, writer);
+        if (!drained.terminal()) {
+            sendTerminal(task, drained.cursor(), writer);
         }
     }
 
@@ -118,14 +103,16 @@ public class TaskController {
         int cursor = lastSeq;
         long deadline = System.currentTimeMillis() + FOLLOW_TIMEOUT_MILLIS;
         while (!writer.isClosed() && System.currentTimeMillis() < deadline) {
-            for (TaskEvent event : eventStore.after(taskId, cursor)) {
-                writer.send(event);
-                cursor = event.seq();
+            Drained drained = drain(taskId, cursor, writer);
+            cursor = drained.cursor();
+            if (drained.terminal()) {
+                return;
             }
             GenerationTask latest = taskService.findById(taskId);
             if (latest == null || latest.isFinished()) {
-                for (TaskEvent event : eventStore.after(taskId, cursor)) {
-                    writer.send(event);
+                drained = drain(taskId, cursor, writer);
+                if (!drained.terminal()) {
+                    sendTerminal(latest, drained.cursor(), writer);
                 }
                 return;
             }
@@ -136,6 +123,31 @@ public class TaskController {
                 return;
             }
         }
+    }
+
+    private Drained drain(Long taskId, int cursor, SseWriter writer) {
+        boolean terminal = false;
+        for (TaskEvent event : eventStore.after(taskId, cursor)) {
+            writer.send(event);
+            cursor = event.seq();
+            if ("done".equals(event.type()) || "error".equals(event.type())) {
+                terminal = true;
+            }
+        }
+        return new Drained(cursor, terminal);
+    }
+
+    private void sendTerminal(GenerationTask task, int lastSeq, SseWriter writer) {
+        // 服务中断导致没有终态事件时补一条，避免客户端无限重连
+        String message = task == null || task.getErrorMessage() == null || task.getErrorMessage().isBlank()
+                ? "任务已结束，没有新版本" : task.getErrorMessage();
+        String code = task != null && GenerationTask.STATUS_CANCELED.equals(task.getStatus())
+                ? "CANCELED" : "TASK_FAILED";
+        String json = objectMapper.writeValueAsString(SseGenerationSink.errorData(code, message));
+        writer.send(new TaskEvent(lastSeq + 1, "error", json));
+    }
+
+    private record Drained(int cursor, boolean terminal) {
     }
 
     private static int parseSeq(String lastEventId) {

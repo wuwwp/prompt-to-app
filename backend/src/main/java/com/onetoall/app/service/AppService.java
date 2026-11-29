@@ -32,7 +32,7 @@ public class AppService {
         app.setDescription(StringUtils.hasText(request.description()) ? request.description() : "");
         app.setInitPrompt(request.initPrompt());
         app.setGenType("multi_file");
-        app.setStatus("draft");
+        app.setStatus(App.STATUS_DRAFT);
         app.setCoverUrl("");
         app.setDeleted(0);
         appMapper.insert(app);
@@ -83,11 +83,20 @@ public class AppService {
     }
 
     public App requireOwned(UserPrincipal principal, Long id) {
-        App app = appMapper.selectById(id);
-        if (app == null) {
-            throw BusinessException.notFound("应用不存在");
-        }
-        if (!principal.isAdmin() && !app.getUserId().equals(principal.id())) {
+        return assertOwned(principal, appMapper.selectById(id));
+    }
+
+    /**
+     * 需要串行化同一应用上的写操作时使用，锁定到事务结束。
+     */
+    public App requireOwnedForUpdate(UserPrincipal principal, Long id) {
+        return assertOwned(principal, appMapper.selectOne(Wrappers.<App>lambdaQuery()
+                .eq(App::getId, id)
+                .last("for update")));
+    }
+
+    private static App assertOwned(UserPrincipal principal, App app) {
+        if (app == null || !principal.canAccess(app.getUserId())) {
             throw BusinessException.notFound("应用不存在");
         }
         return app;

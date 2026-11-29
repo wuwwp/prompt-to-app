@@ -59,7 +59,7 @@ class StaticCheckerTest {
 
         List<String> errors = checker.checkAll(files);
 
-        assertThat(errors).anyMatch(error -> error.contains("不存在的文件：missing.css"));
+        assertThat(errors).anyMatch(error -> error.contains("清单之外的文件：missing.css"));
     }
 
     @Test

@@ -8,6 +8,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -16,10 +17,16 @@ import java.util.concurrent.TimeUnit;
 public class SseWriter implements AutoCloseable {
 
     private static final byte[] HEARTBEAT = ": ping\n\n".getBytes(StandardCharsets.UTF_8);
+    private static final ScheduledExecutorService HEARTBEAT_SCHEDULER =
+            Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "sse-heartbeat");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     private final OutputStream out;
     private final Object lock = new Object();
-    private final ScheduledExecutorService heartbeat;
+    private final ScheduledFuture<?> heartbeat;
     private volatile boolean closed;
 
     public SseWriter(HttpServletResponse response) throws IOException {
@@ -30,12 +37,8 @@ public class SseWriter implements AutoCloseable {
         response.setHeader("X-Accel-Buffering", "no");
         this.out = response.getOutputStream();
         response.flushBuffer();
-        this.heartbeat = Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "sse-heartbeat");
-            thread.setDaemon(true);
-            return thread;
-        });
-        this.heartbeat.scheduleAtFixedRate(this::ping, 15, 15, TimeUnit.SECONDS);
+        this.heartbeat = HEARTBEAT_SCHEDULER.scheduleAtFixedRate(
+                this::ping, 15, 15, TimeUnit.SECONDS);
     }
 
     public void send(TaskEvent event) {
@@ -77,7 +80,7 @@ public class SseWriter implements AutoCloseable {
         synchronized (lock) {
             closed = true;
         }
-        heartbeat.shutdownNow();
+        heartbeat.cancel(false);
         try {
             out.close();
         } catch (IOException ignored) {

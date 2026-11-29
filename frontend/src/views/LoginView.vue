@@ -2,6 +2,7 @@
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Message } from '@arco-design/web-vue'
+import BrandSeal from '../components/BrandSeal.vue'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
@@ -50,9 +51,7 @@ async function submit() {
         <span class="muted">
           还没有账号？<router-link to="/register" class="auth-link">注册</router-link>
         </span>
-        <span class="brand-seal" aria-label="一生万物">
-          <span>一</span><span>生</span><span>万</span><span>物</span>
-        </span>
+        <BrandSeal />
       </footer>
     </div>
   </div>

@@ -12,6 +12,11 @@ import java.time.LocalDateTime;
 @TableName("app")
 public class App {
 
+    public static final String STATUS_DRAFT = "draft";
+    public static final String STATUS_GENERATING = "generating";
+    public static final String STATUS_READY = "ready";
+    public static final String STATUS_FAILED = "failed";
+
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long userId;

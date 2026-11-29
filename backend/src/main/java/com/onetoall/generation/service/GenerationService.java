@@ -67,7 +67,7 @@ public class GenerationService {
             }
             appMapper.update(null, Wrappers.<App>update()
                     .eq("id", appId)
-                    .set("status", "generating"));
+                    .set("status", App.STATUS_GENERATING));
             taskService.updateProgress(taskId, 5);
 
             String requirement = requirementOf(task, app);
@@ -92,7 +92,7 @@ public class GenerationService {
                 taskService.updateProgress(taskId, 10 + (index + 1) * 70 / total);
             }
 
-            List<String> errors = staticChecker.checkAll(files);
+            List<String> errors = staticChecker.checkProduct(files);
             if (!errors.isEmpty()) {
                 sink.check(false, errors);
                 throw new GenerationException("CHECK_FAILED", String.join("；", errors));
@@ -102,12 +102,7 @@ public class GenerationService {
 
             AppVersion version = versionService.save(appId, task.getUserId(), taskId, files);
             succeeded = true;
-            try {
-                chatService.add(appId, task.getUserId(), ChatMessage.ROLE_ASSISTANT,
-                        summary(files, version), taskId);
-            } catch (RuntimeException ex) {
-                log.warn("failed to save assistant message, taskId={}", taskId, ex);
-            }
+            addAssistantMessage(appId, task.getUserId(), summary(files, version), taskId);
 
             doneData = new LinkedHashMap<>();
             doneData.put("taskId", taskId);
@@ -138,27 +133,30 @@ public class GenerationService {
                 restoreAppStatus(appId);
             }
         } catch (GenerationException ex) {
-            log.warn("generation failed, taskId={}, code={}, message={}", taskId, ex.getCode(), ex.getMessage());
-            addAssistantMessage(appId, task.getUserId(), "生成失败：" + ex.getMessage(), taskId);
-            restoreAppStatus(appId);
-            emitError(sink, ex.getCode(), ex.getMessage());
-            taskService.markFailed(taskId, ex.getMessage());
+            fail(task, sink, ex.getCode(), ex.getMessage(), ex);
         } catch (Exception ex) {
             if (succeeded) {
                 log.error("post-save step failed, taskId={}", taskId, ex);
                 taskService.markSucceeded(taskId, usage[0], usage[1]);
                 return;
             }
-            log.error("generation crashed, taskId={}", taskId, ex);
-            addAssistantMessage(appId, task.getUserId(), "生成失败，请稍后重试", taskId);
-            restoreAppStatus(appId);
-            emitError(sink, "INTERNAL_ERROR", "生成失败，请稍后重试");
-            taskService.markFailed(taskId, "生成失败，请稍后重试");
-        } finally {
-            if (!succeeded) {
-                log.info("generation finished without new version, taskId={}", taskId);
-            }
+            fail(task, sink, "INTERNAL_ERROR", "生成失败，请稍后重试", ex);
         }
+    }
+
+    private void fail(GenerationTask task, GenerationSink sink, String code, String message, Exception cause) {
+        Long taskId = task.getId();
+        Long appId = task.getAppId();
+        if (cause instanceof GenerationException) {
+            log.warn("generation failed, taskId={}, code={}, message={}", taskId, code, message);
+        } else {
+            log.error("generation crashed, taskId={}", taskId, cause);
+        }
+        addAssistantMessage(appId, task.getUserId(),
+                cause instanceof GenerationException ? "生成失败：" + message : message, taskId);
+        restoreAppStatus(appId);
+        emitError(sink, code, message);
+        taskService.markFailed(taskId, message);
     }
 
     private GenerationPlan plan(String requirement, GenerationSink sink, int[] usage) {
@@ -243,13 +241,11 @@ public class GenerationService {
     }
 
     private void restoreAppStatus(Long appId) {
-        if (appMapper.selectById(appId) == null) {
-            return;
-        }
         Long fileCount = appFileMapper.selectCount(
                 Wrappers.<AppFile>query().eq("app_id", appId));
         appMapper.update(null, Wrappers.<App>update()
                 .eq("id", appId)
-                .set("status", fileCount != null && fileCount > 0 ? "ready" : "failed"));
+                .set("status", fileCount != null && fileCount > 0
+                        ? App.STATUS_READY : App.STATUS_FAILED));
     }
 }

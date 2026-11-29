@@ -2,6 +2,7 @@ package com.onetoall.generation.preview;
 
 import com.onetoall.config.AppProperties;
 import com.onetoall.generation.entity.AppVersion;
+import com.onetoall.generation.protocol.GeneratedResources;
 import com.onetoall.generation.service.VersionService;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -20,6 +21,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -32,19 +34,13 @@ import java.util.concurrent.Executors;
 @RequiredArgsConstructor
 public class PreviewServer {
 
-    private static final String CSP = """
-            default-src 'self'; \
-            img-src 'self' data:; \
-            style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://fonts.googleapis.com; \
-            script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://unpkg.com; \
-            font-src 'self' data: https://fonts.gstatic.com; \
-            connect-src 'self'\
-            """;
+    private static final int MAX_CACHED_SNAPSHOTS = 256;
 
     private final AppProperties properties;
     private final VersionService versionService;
     private final PreviewTokenService tokenService;
     private final ObjectMapper objectMapper;
+    private final Map<Long, Map<String, String>> snapshotCache = new ConcurrentHashMap<>();
 
     private HttpServer server;
     private ExecutorService executor;
@@ -117,9 +113,13 @@ public class PreviewServer {
                 sendText(exchange, 404, "版本不存在");
                 return;
             }
-            Map<String, String> snapshot = objectMapper.readValue(version.getSnapshot(),
-                    new TypeReference<Map<String, String>>() {
-                    });
+            if (snapshotCache.size() > MAX_CACHED_SNAPSHOTS) {
+                snapshotCache.clear();
+            }
+            Map<String, String> snapshot = snapshotCache.computeIfAbsent(version.getId(),
+                    id -> objectMapper.readValue(version.getSnapshot(),
+                            new TypeReference<Map<String, String>>() {
+                            }));
             String content = snapshot.get(file);
             if (content == null && !file.contains(".") && snapshot.containsKey(file + ".html")) {
                 content = snapshot.get(file + ".html");
@@ -145,12 +145,6 @@ public class PreviewServer {
     }
 
     private static String fileOf(String[] segments) {
-        if (segments.length == 5) {
-            return "index.html";
-        }
-        if (segments.length == 6 && segments[5].isEmpty()) {
-            return "index.html";
-        }
         List<String> parts = new java.util.ArrayList<>();
         for (int i = 5; i < segments.length; i++) {
             String part = segments[i];
@@ -172,7 +166,7 @@ public class PreviewServer {
         exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
         exchange.getResponseHeaders().set("Referrer-Policy", "no-referrer");
         exchange.getResponseHeaders().set("Cache-Control", "no-store");
-        exchange.getResponseHeaders().set("Content-Security-Policy", CSP.replaceAll("\\s+", " ").trim());
+        exchange.getResponseHeaders().set("Content-Security-Policy", GeneratedResources.CSP);
     }
 
     private static String contentType(String path) {
@@ -185,21 +179,6 @@ public class PreviewServer {
         }
         if (lower.endsWith(".js")) {
             return "text/javascript; charset=utf-8";
-        }
-        if (lower.endsWith(".json")) {
-            return "application/json; charset=utf-8";
-        }
-        if (lower.endsWith(".svg")) {
-            return "image/svg+xml";
-        }
-        if (lower.endsWith(".png")) {
-            return "image/png";
-        }
-        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
-            return "image/jpeg";
-        }
-        if (lower.endsWith(".webp")) {
-            return "image/webp";
         }
         return "text/plain; charset=utf-8";
     }

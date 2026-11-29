@@ -2,7 +2,6 @@ package com.onetoall.generation.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.onetoall.app.entity.App;
-import com.onetoall.app.mapper.AppMapper;
 import com.onetoall.app.service.AppService;
 import com.onetoall.common.exception.BusinessException;
 import com.onetoall.common.security.UserPrincipal;
@@ -27,7 +26,6 @@ import java.time.LocalDateTime;
 public class TaskService {
 
     private final GenerationTaskMapper taskMapper;
-    private final AppMapper appMapper;
     private final AppService appService;
     private final ChatService chatService;
     private final ModelGateway modelGateway;
@@ -35,14 +33,8 @@ public class TaskService {
     @Transactional
     public TaskVO create(UserPrincipal principal, Long appId, TaskCreateRequest request,
                          String idempotencyKey) {
-        App app = appService.requireOwned(principal, appId);
         // 锁住应用行，串行化“检查进行中任务 + 插入任务”，避免并发创建两个任务
-        App locked = appMapper.selectOne(Wrappers.<App>lambdaQuery()
-                .eq(App::getId, appId)
-                .last("for update"));
-        if (locked == null) {
-            throw BusinessException.notFound("应用不存在");
-        }
+        App app = appService.requireOwnedForUpdate(principal, appId);
         String type = StringUtils.hasText(request.type()) ? request.type() : "generate";
         if (!"generate".equals(type)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_TASK",
@@ -53,12 +45,9 @@ public class TaskService {
                 throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_IDEMPOTENCY_KEY",
                         "幂等键最长 64 个字符");
             }
-            GenerationTask existing = taskMapper.selectOne(Wrappers.<GenerationTask>lambdaQuery()
-                    .eq(GenerationTask::getIdempotencyKey, idempotencyKey)
-                    .last("limit 1"));
+            TaskVO existing = findByKey(idempotencyKey, principal, appId);
             if (existing != null) {
-                assertSameScope(existing, principal, appId);
-                return TaskVO.from(existing);
+                return existing;
             }
         }
         Long active = taskMapper.selectCount(Wrappers.<GenerationTask>lambdaQuery()
@@ -92,14 +81,11 @@ public class TaskService {
         try {
             taskMapper.insert(task);
         } catch (DuplicateKeyException ex) {
-            GenerationTask existing = taskMapper.selectOne(Wrappers.<GenerationTask>lambdaQuery()
-                    .eq(GenerationTask::getIdempotencyKey, idempotencyKey)
-                    .last("limit 1"));
+            TaskVO existing = findByKey(idempotencyKey, principal, appId);
             if (existing == null) {
                 throw ex;
             }
-            assertSameScope(existing, principal, appId);
-            return TaskVO.from(existing);
+            return existing;
         }
 
         chatService.add(appId, principal.id(), ChatMessage.ROLE_USER, instruction, task.getId());
@@ -112,15 +98,22 @@ public class TaskService {
         if (task == null) {
             throw BusinessException.notFound("任务不存在");
         }
-        if (!principal.isAdmin() && !task.getUserId().equals(principal.id())) {
+        if (!principal.canAccess(task.getUserId())) {
             throw BusinessException.notFound("任务不存在");
         }
         return task;
     }
 
-    /**
-     * 只有把 queued 改成 running 的唯一一个订阅者会执行生成，避免重复扣费与重复写版本。
-     */
+    private TaskVO findByKey(String idempotencyKey, UserPrincipal principal, Long appId) {
+        GenerationTask existing = taskMapper.selectOne(Wrappers.<GenerationTask>lambdaQuery()
+                .eq(GenerationTask::getIdempotencyKey, idempotencyKey));
+        if (existing == null) {
+            return null;
+        }
+        assertSameScope(existing, principal, appId);
+        return TaskVO.from(existing);
+    }
+
     private static void assertSameScope(GenerationTask task, UserPrincipal principal, Long appId) {
         if (!task.getUserId().equals(principal.id()) || !task.getAppId().equals(appId)) {
             throw new BusinessException(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT",
@@ -128,6 +121,9 @@ public class TaskService {
         }
     }
 
+    /**
+     * 只有把 queued 改成 running 的唯一一个订阅者会执行生成，避免重复扣费与重复写版本。
+     */
     public boolean claim(Long taskId) {
         int rows = taskMapper.update(null, Wrappers.<GenerationTask>lambdaUpdate()
                 .eq(GenerationTask::getId, taskId)

@@ -70,10 +70,14 @@ public class SseGenerationSink implements GenerationSink {
     @Override
     public void error(String code, String message) {
         flushDelta();
+        emit("error", errorData(code, message));
+    }
+
+    public static Map<String, Object> errorData(String code, String message) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("code", code);
         data.put("message", message);
-        emit("error", data);
+        return data;
     }
 
     private void flushDelta() {
