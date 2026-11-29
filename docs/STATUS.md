@@ -12,7 +12,8 @@
 ## 已完成
 
 - 阶段 0：注册登录与 JWT、角色权限、应用 CRUD、前后端骨架
-- 后端清理：游标分页、令牌解析、Cookie 构造、错误响应统一；13 个单元测试通过
+- 后端清理：游标分页、令牌解析、Cookie 构造、错误响应统一；15 个单元测试通过
+- 并发兜底：重复注册映射为 409；改名后重查为空返回 404
 - 设计系统：`docs/DESIGN.md` 定义色板、字体、间距、组件与动效规则；首页已按新语言重做
 - 仓库：`wuwwp/prompt-to-app`，主分支 `main`
 - 环境：内网虚拟机安装 JDK 21、Maven 3.9.16、Node 22；MySQL 8.4（`127.0.0.1:3307`）与 Redis（`127.0.0.1:6381`）容器运行中
@@ -36,6 +37,7 @@
   - 登录/注册页仍是旧品牌文案与无衬线标题，未套用 DESIGN.md
   - 前端 JS 约 949 KB（Arco 全量引入），字体 3.6 MB（600 中文子集，含 woff 回退）
   - 集成测试仍靠手工；CSRF 依赖 SameSite=Strict；开发环境 Cookie 未开 Secure
+  - 并发改名仍是最后写入者胜出，乐观锁未做
 - 关键入口：`AuthController`、`AppController`、`SecurityConfig`、`CursorPage`、`StatusDot.vue`、`HomeView.vue`
 - 决策变更：图标改用 Arco 自带图标；品牌幼苗为内联 SVG；手动换肤仍以 Arco 为组件基础
 

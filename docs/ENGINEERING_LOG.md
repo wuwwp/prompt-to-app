@@ -82,6 +82,12 @@
 **方案**：抽出 `CursorPage`、`TokenResolver`、`AuthCookie`、`ApiErrorWriter`；管理员列表下沉到 `AdminUserService`；账号创建合并到 `AuthService.createAccount`；JWT 解析器复用一个实例。
 **取舍**：多了几个小类，换来单一实现；安全层与 MVC 层的错误消息仍是两份常量，后续可再收敛。
 
+### P14 并发下的先读后写
+
+**问题**：注册先查后插，并发时唯一索引会抛 `DuplicateKeyException`，原实现直接变成 500；改名先读后写，若应用在两步之间被删除，重查返回 null 会触发 NPE。
+**方案**：创建账号时接住 `DuplicateKeyException` 并映射为 409 `ACCOUNT_EXISTS`；改名写入后重查，查不到返回 404。
+**取舍**：两个请求同时改名仍是最后写入者胜出；乐观锁需要新增版本列，留到阶段 1 有版本表时再做。
+
 ## 2. 难点与问题记录
 
 > 格式：现象 → 原因 → 方案 → 验证方式。新问题按时间追加。
