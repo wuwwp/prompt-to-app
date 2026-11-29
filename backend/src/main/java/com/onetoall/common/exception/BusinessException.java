@@ -15,16 +15,8 @@ public class BusinessException extends RuntimeException {
         this.code = code;
     }
 
-    public static BusinessException badRequest(String code, String message) {
-        return new BusinessException(HttpStatus.BAD_REQUEST, code, message);
-    }
-
     public static BusinessException unauthorized() {
         return new BusinessException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "未登录或登录已失效");
-    }
-
-    public static BusinessException forbidden() {
-        return new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN", "没有权限");
     }
 
     public static BusinessException notFound(String message) {

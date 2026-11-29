@@ -1,14 +1,12 @@
 package com.onetoall.user.init;
 
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.onetoall.auth.service.AuthService;
+import com.onetoall.common.exception.BusinessException;
 import com.onetoall.config.AppProperties;
-import com.onetoall.user.entity.User;
-import com.onetoall.user.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -18,8 +16,7 @@ import org.springframework.util.StringUtils;
 public class AdminInitializer implements ApplicationRunner {
 
     private final AppProperties properties;
-    private final UserMapper userMapper;
-    private final PasswordEncoder passwordEncoder;
+    private final AuthService authService;
 
     @Override
     public void run(ApplicationArguments args) {
@@ -29,19 +26,13 @@ public class AdminInitializer implements ApplicationRunner {
             log.warn("未配置初始管理员账号，跳过创建（设置 ONETOALL_ADMIN_ACCOUNT / ONETOALL_ADMIN_PASSWORD）");
             return;
         }
-        User exists = userMapper.selectOne(
-                Wrappers.<User>lambdaQuery().eq(User::getAccount, account));
-        if (exists != null) {
-            return;
+        try {
+            authService.createAccount(account, password, "管理员", "admin");
+            log.info("已创建初始管理员账号：{}", account);
+        } catch (BusinessException ex) {
+            if (!"ACCOUNT_EXISTS".equals(ex.getCode())) {
+                throw ex;
+            }
         }
-        User admin = new User();
-        admin.setAccount(account);
-        admin.setPasswordHash(passwordEncoder.encode(password));
-        admin.setNickname("管理员");
-        admin.setAvatarUrl("");
-        admin.setRole("admin");
-        admin.setStatus(0);
-        userMapper.insert(admin);
-        log.info("已创建初始管理员账号：{}", account);
     }
 }

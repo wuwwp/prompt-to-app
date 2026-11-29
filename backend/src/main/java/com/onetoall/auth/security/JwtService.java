@@ -5,6 +5,7 @@ import com.onetoall.common.security.UserPrincipal;
 import com.onetoall.config.AppProperties;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -23,6 +24,7 @@ public class JwtService {
     private static final String BLACKLIST_PREFIX = "jwt:blacklist:";
 
     private final SecretKey key;
+    private final JwtParser parser;
     private final long ttlSeconds;
     private final StringRedisTemplate redis;
 
@@ -32,12 +34,9 @@ public class JwtService {
             throw new IllegalStateException("app.jwt.secret 至少需要 32 字节，请在 .env.local 配置 ONETOALL_JWT_SECRET");
         }
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        this.parser = Jwts.parser().verifyWith(key).build();
         this.ttlSeconds = properties.jwt().ttlSeconds();
         this.redis = redis;
-    }
-
-    public long ttlSeconds() {
-        return ttlSeconds;
     }
 
     public String issue(UserPrincipal principal) {
@@ -54,8 +53,7 @@ public class JwtService {
     }
 
     public UserPrincipal parse(String token) {
-        Claims claims = Jwts.parser().verifyWith(key).build()
-                .parseSignedClaims(token).getPayload();
+        Claims claims = claims(token);
         if (isBlacklisted(claims.getId())) {
             throw BusinessException.unauthorized();
         }
@@ -67,8 +65,7 @@ public class JwtService {
 
     public void revoke(String token) {
         try {
-            Claims claims = Jwts.parser().verifyWith(key).build()
-                    .parseSignedClaims(token).getPayload();
+            Claims claims = claims(token);
             long remainingMillis = claims.getExpiration().getTime() - System.currentTimeMillis();
             if (remainingMillis > 0) {
                 redis.opsForValue().set(BLACKLIST_PREFIX + claims.getId(), "1",
@@ -77,6 +74,10 @@ public class JwtService {
         } catch (JwtException | IllegalArgumentException ignored) {
             // 过期或非法令牌无需加入黑名单
         }
+    }
+
+    private Claims claims(String token) {
+        return parser.parseSignedClaims(token).getPayload();
     }
 
     private boolean isBlacklisted(String jti) {

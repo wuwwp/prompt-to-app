@@ -38,7 +38,7 @@ app:
     secret: ${ONETOALL_JWT_SECRET:}
     ttl-seconds: ${ONETOALL_JWT_TTL:604800}
     cookie-name: token
-    cookie-secure: false
+    cookie-secure: ${ONETOALL_COOKIE_SECURE:false}
   admin:
     account: ${ONETOALL_ADMIN_ACCOUNT:}
     password: ${ONETOALL_ADMIN_PASSWORD:}

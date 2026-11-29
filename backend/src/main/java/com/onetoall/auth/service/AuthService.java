@@ -23,17 +23,25 @@ public class AuthService {
 
     @Transactional
     public User register(RegisterRequest request) {
+        String nickname = StringUtils.hasText(request.nickname())
+                ? request.nickname()
+                : request.account();
+        return createAccount(request.account(), request.password(), nickname, "user");
+    }
+
+    @Transactional
+    public User createAccount(String account, String rawPassword, String nickname, String role) {
         Long exists = userMapper.selectCount(
-                Wrappers.<User>lambdaQuery().eq(User::getAccount, request.account()));
+                Wrappers.<User>lambdaQuery().eq(User::getAccount, account));
         if (exists != null && exists > 0) {
             throw new BusinessException(HttpStatus.CONFLICT, "ACCOUNT_EXISTS", "账号已存在");
         }
         User user = new User();
-        user.setAccount(request.account());
-        user.setPasswordHash(passwordEncoder.encode(request.password()));
-        user.setNickname(StringUtils.hasText(request.nickname()) ? request.nickname() : request.account());
+        user.setAccount(account);
+        user.setPasswordHash(passwordEncoder.encode(rawPassword));
+        user.setNickname(nickname);
         user.setAvatarUrl("");
-        user.setRole("user");
+        user.setRole(role);
         user.setStatus(0);
         userMapper.insert(user);
         return user;
@@ -45,9 +53,7 @@ public class AuthService {
         if (user == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw new BusinessException(HttpStatus.UNAUTHORIZED, "BAD_CREDENTIALS", "账号或密码错误");
         }
-        if (user.getStatus() != null && user.getStatus() != 0) {
-            throw new BusinessException(HttpStatus.FORBIDDEN, "ACCOUNT_DISABLED", "账号已被禁用");
-        }
+        assertEnabled(user);
         return user;
     }
 
@@ -56,10 +62,14 @@ public class AuthService {
         if (user == null) {
             throw BusinessException.unauthorized();
         }
+        assertEnabled(user);
+        return user;
+    }
+
+    private static void assertEnabled(User user) {
         if (user.getStatus() != null && user.getStatus() != 0) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "ACCOUNT_DISABLED", "账号已被禁用");
         }
-        return user;
     }
 
     public static UserPrincipal principal(User user) {

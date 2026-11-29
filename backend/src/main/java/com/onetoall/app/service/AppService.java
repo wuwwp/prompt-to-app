@@ -7,6 +7,7 @@ import com.onetoall.app.dto.AppUpdateRequest;
 import com.onetoall.app.dto.AppVO;
 import com.onetoall.app.entity.App;
 import com.onetoall.app.mapper.AppMapper;
+import com.onetoall.common.api.CursorPage;
 import com.onetoall.common.api.PageResult;
 import com.onetoall.common.exception.BusinessException;
 import com.onetoall.common.security.UserPrincipal;
@@ -20,8 +21,6 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class AppService {
-
-    private static final int MAX_PAGE_SIZE = 50;
 
     private final AppMapper appMapper;
 
@@ -41,7 +40,7 @@ public class AppService {
     }
 
     public PageResult<AppVO> page(UserPrincipal principal, Long cursor, int size) {
-        int limit = Math.clamp(size, 1, MAX_PAGE_SIZE);
+        int limit = CursorPage.clamp(size);
         LambdaQueryWrapper<App> query = Wrappers.lambdaQuery(App.class)
                 .eq(App::getUserId, principal.id())
                 .orderByDesc(App::getId)
@@ -50,12 +49,7 @@ public class AppService {
             query.lt(App::getId, cursor);
         }
         List<App> rows = appMapper.selectList(query);
-        boolean hasMore = rows.size() > limit;
-        if (hasMore) {
-            rows = rows.subList(0, limit);
-        }
-        String nextCursor = hasMore ? String.valueOf(rows.get(rows.size() - 1).getId()) : null;
-        return new PageResult<>(rows.stream().map(AppVO::from).toList(), nextCursor);
+        return CursorPage.of(rows, size, App::getId, AppVO::from);
     }
 
     public AppVO get(UserPrincipal principal, Long id) {
@@ -65,6 +59,9 @@ public class AppService {
     @Transactional
     public AppVO update(UserPrincipal principal, Long id, AppUpdateRequest request) {
         App app = requireOwned(principal, id);
+        if (request.name() == null && request.description() == null) {
+            return AppVO.from(app);
+        }
         if (StringUtils.hasText(request.name())) {
             app.setName(request.name());
         }
