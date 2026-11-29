@@ -6,6 +6,7 @@ import com.onetoall.common.exception.BusinessException;
 import com.onetoall.user.entity.User;
 import com.onetoall.user.mapper.UserMapper;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -43,6 +44,16 @@ class AuthServiceTest {
         assertThat(user.getNickname()).isEqualTo("alice");
         assertThat(encoder.matches("12345678", user.getPasswordHash())).isTrue();
         verify(userMapper).insert(any(User.class));
+    }
+
+    @Test
+    void duplicateInsertIsMappedToConflict() {
+        when(userMapper.selectCount(any())).thenReturn(0L);
+        when(userMapper.insert(any(User.class))).thenThrow(new DuplicateKeyException("uk_account"));
+
+        assertThatThrownBy(() -> authService.register(new RegisterRequest("alice", "12345678", null)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("账号已存在");
     }
 
     @Test

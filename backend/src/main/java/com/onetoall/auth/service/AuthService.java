@@ -8,6 +8,7 @@ import com.onetoall.common.security.UserPrincipal;
 import com.onetoall.user.entity.User;
 import com.onetoall.user.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -43,7 +44,11 @@ public class AuthService {
         user.setAvatarUrl("");
         user.setRole(role);
         user.setStatus(0);
-        userMapper.insert(user);
+        try {
+            userMapper.insert(user);
+        } catch (DuplicateKeyException ex) {
+            throw new BusinessException(HttpStatus.CONFLICT, "ACCOUNT_EXISTS", "账号已存在");
+        }
         return user;
     }
 

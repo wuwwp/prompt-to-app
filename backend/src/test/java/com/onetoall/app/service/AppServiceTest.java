@@ -1,6 +1,7 @@
 package com.onetoall.app.service;
 
 import com.onetoall.app.dto.AppCreateRequest;
+import com.onetoall.app.dto.AppUpdateRequest;
 import com.onetoall.app.dto.AppVO;
 import com.onetoall.app.entity.App;
 import com.onetoall.app.mapper.AppMapper;
@@ -79,6 +80,17 @@ class AppServiceTest {
         AppVO vo = appService.get(admin, 5L);
 
         assertThat(vo.id()).isEqualTo(5L);
+    }
+
+    @Test
+    void updateReturnsNotFoundWhenAppDisappearsAfterWrite() {
+        App existing = app(5L, 1L, "a");
+        when(appMapper.selectById(5L)).thenReturn(existing, null);
+        when(appMapper.updateById(any(App.class))).thenReturn(0);
+
+        assertThatThrownBy(() -> appService.update(owner, 5L, new AppUpdateRequest("new", null)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("应用不存在");
     }
 
     @Test

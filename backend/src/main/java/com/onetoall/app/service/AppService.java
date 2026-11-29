@@ -69,7 +69,11 @@ public class AppService {
             app.setDescription(request.description());
         }
         appMapper.updateById(app);
-        return AppVO.from(appMapper.selectById(app.getId()));
+        App saved = appMapper.selectById(app.getId());
+        if (saved == null) {
+            throw BusinessException.notFound("应用不存在");
+        }
+        return AppVO.from(saved);
     }
 
     @Transactional
