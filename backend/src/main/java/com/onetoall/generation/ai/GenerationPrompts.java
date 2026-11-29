@@ -2,7 +2,6 @@ package com.onetoall.generation.ai;
 
 import com.onetoall.generation.protocol.GenerationPlan;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,9 +40,19 @@ public final class GenerationPrompts {
     private GenerationPrompts() {
     }
 
+    public static String requirement(String original, String instruction) {
+        if (instruction == null || instruction.isBlank()) {
+            return original == null ? "" : original;
+        }
+        if (original == null || original.isBlank() || instruction.equals(original)) {
+            return instruction;
+        }
+        return "原始需求：\n" + original + "\n\n本次修改要求：\n" + instruction;
+    }
+
     public static String planUser(String requirement, Set<String> existingPaths) {
         StringBuilder prompt = new StringBuilder();
-        prompt.append("应用需求：\n").append(requirement).append("\n\n");
+        appendRequirement(prompt, requirement);
         if (!existingPaths.isEmpty()) {
             prompt.append("当前应用已有文件（这是对现有应用的修改，请在这些文件上调整，不要无故重命名或删除）：\n");
             for (String path : existingPaths) {
@@ -80,7 +89,7 @@ public final class GenerationPrompts {
                                   Map<String, String> generated,
                                   Map<String, String> existing) {
         StringBuilder prompt = new StringBuilder();
-        prompt.append("应用需求：\n").append(requirement).append("\n\n");
+        appendRequirement(prompt, requirement);
         prompt.append("完整文件清单：\n");
         for (GenerationPlan.FileSpec file : plan.files()) {
             prompt.append("- ").append(file.path()).append("：").append(file.role()).append('\n');
@@ -90,33 +99,22 @@ public final class GenerationPrompts {
 
         int budget = MAX_CONTEXT_CHARS;
         if (existing.containsKey(target.path())) {
-            budget = appendFiles(prompt,
-                    "本次要修改的上一版文件（在此基础上修改，未要求的部分保持不变）：",
-                    Map.of(target.path(), existing.get(target.path())), budget);
+            prompt.append("本次要修改的上一版文件（在此基础上修改，未要求的部分保持不变）：\n");
+            budget = appendOne(prompt,
+                    Map.entry(target.path(), existing.get(target.path())), budget);
+            prompt.append('\n');
         }
         if (!generated.isEmpty()) {
             budget = appendFiles(prompt,
                     "本次已重新生成的文件（保持类名、结构、文案一致）：",
                     generated, budget);
         }
-        List<Map.Entry<String, String>> others = new ArrayList<>();
-        for (Map.Entry<String, String> entry : existing.entrySet()) {
-            if (!entry.getKey().equals(target.path()) && !generated.containsKey(entry.getKey())) {
-                others.add(entry);
-            }
-        }
-        if (!others.isEmpty()) {
-            prompt.append("上一版其它文件（保持引用与命名一致）：\n");
-            for (Map.Entry<String, String> entry : others) {
-                budget = appendOne(prompt, entry, budget);
-                if (budget <= 0) {
-                    break;
-                }
-            }
-            prompt.append('\n');
-        }
         prompt.append("请输出 ").append(target.path()).append(" 的完整内容。");
         return prompt.toString();
+    }
+
+    private static void appendRequirement(StringBuilder prompt, String requirement) {
+        prompt.append("应用需求：\n").append(requirement).append("\n\n");
     }
 
     private static int appendFiles(StringBuilder prompt, String title,

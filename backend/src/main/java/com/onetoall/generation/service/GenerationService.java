@@ -23,7 +23,6 @@ import com.onetoall.generation.sse.GenerationSink;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -71,9 +70,11 @@ public class GenerationService {
             taskService.updateProgress(taskId, 5);
 
             String requirement = requirementOf(task, app);
-            Map<String, String> previous = previousFiles(appId);
+            Map<String, String> previous = App.STATUS_READY.equals(app.getStatus())
+                    ? previousFiles(appId) : Map.of();
 
-            GenerationPlan plan = plan(requirement, previous.keySet(), sink, usage);
+            GenerationPlan plan = includeExisting(
+                    plan(requirement, previous.keySet(), sink, usage), previous);
             sink.plan(plan.files());
             taskService.updateProgress(taskId, 10);
 
@@ -216,24 +217,35 @@ public class GenerationService {
     }
 
     private String requirementOf(GenerationTask task, App app) {
-        String instruction = chatService.requirementOf(task.getId());
-        if (!StringUtils.hasText(instruction)) {
-            return app.getInitPrompt();
-        }
-        if (!StringUtils.hasText(app.getInitPrompt()) || instruction.equals(app.getInitPrompt())) {
-            return instruction;
-        }
-        return "原始需求：\n" + app.getInitPrompt() + "\n\n本次修改要求：\n" + instruction;
+        return GenerationPrompts.requirement(app.getInitPrompt(),
+                chatService.requirementOf(task.getId()));
     }
 
     private Map<String, String> previousFiles(Long appId) {
         Map<String, String> files = new LinkedHashMap<>();
         for (AppFile file : versionService.files(appId)) {
-            if (file.getPath() != null && file.getContent() != null) {
-                files.put(file.getPath(), file.getContent());
-            }
+            files.put(file.getPath(), file.getContent());
         }
         return files;
+    }
+
+    /**
+     * 修改时沿用上一版的文件：重新规划的清单如果漏了某个旧文件，也把它补回来，避免保存时被删掉。
+     */
+    private GenerationPlan includeExisting(GenerationPlan plan, Map<String, String> previous) {
+        if (previous.isEmpty()) {
+            return plan;
+        }
+        Set<String> planned = plan.files().stream()
+                .map(GenerationPlan.FileSpec::path)
+                .collect(Collectors.toSet());
+        List<GenerationPlan.FileSpec> files = new ArrayList<>(plan.files());
+        for (String path : previous.keySet()) {
+            if (planned.add(path)) {
+                files.add(new GenerationPlan.FileSpec(path, "沿用上一版，按修改要求调整"));
+            }
+        }
+        return new GenerationPlan(files);
     }
 
     private String summary(Map<String, String> files, AppVersion version) {

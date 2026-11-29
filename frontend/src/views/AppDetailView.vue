@@ -35,6 +35,7 @@ const previewVersion = ref<number | null>(null)
 const frameReady = ref(false)
 
 const instruction = ref('')
+const pendingUserText = ref('')
 const generating = ref(false)
 const chatBody = ref<HTMLElement | null>(null)
 
@@ -88,6 +89,7 @@ function applyWorkspace(
 ) {
   app.value = data.detail
   messages.value = data.page.items
+  pendingUserText.value = ''
   nextCursor.value = data.page.nextCursor
   versions.value = data.versionList
   if (!keepPreview) {
@@ -145,12 +147,7 @@ async function send(initial = false) {
     Message.warning('先写下你想做什么')
     return
   }
-  const optimisticId = -Date.now()
-  messages.value.unshift({
-    id: optimisticId,
-    role: 'user',
-    content: text || app.value.initPrompt,
-  })
+  pendingUserText.value = text || app.value.initPrompt
   scrollToBottom()
 
   starting.value = true
@@ -163,7 +160,7 @@ async function send(initial = false) {
     resetGeneration()
     connect(task.id)
   } catch (error) {
-    messages.value = messages.value.filter((message) => message.id !== optimisticId)
+    pendingUserText.value = ''
     Message.error((error as Error).message)
   } finally {
     starting.value = false
@@ -185,7 +182,6 @@ function resetGeneration() {
   timer = window.setInterval(() => {
     generation.elapsed = Math.floor((Date.now() - generation.startedAt) / 1000)
   }, 1000)
-  scrollToBottom()
 }
 
 function connect(taskId: number) {
@@ -296,6 +292,12 @@ function formatBytes(bytes: number) {
 }
 
 watch(() => generation.tail, scrollToBottom)
+watch(loading, (value) => {
+  if (!value) scrollToBottom()
+})
+watch(generating, (value) => {
+  if (value) scrollToBottom()
+})
 
 onMounted(load)
 onBeforeUnmount(() => {
@@ -311,14 +313,15 @@ onBeforeUnmount(() => {
     </div>
     <template v-else-if="app">
         <header class="ws-head">
-          <router-link to="/" class="back">
-            <IconArrowLeft class="icon" />
-            我的应用
+          <router-link to="/" class="back-link">
+            <a-button size="small" type="outline">
+              <IconArrowLeft class="icon" />
+              我的应用
+            </a-button>
           </router-link>
-          <h1 class="serif app-name" :title="app.name">{{ app.name }}</h1>
+          <h1 class="serif app-name ellipsis" :title="app.name">{{ app.name }}</h1>
           <StatusDot :status="app.status" label />
-          <span class="head-spacer" />
-          <span class="meta mono">
+          <span class="meta mono ellipsis">
             {{ versions.length }} 个版本 · {{ fileCount }} 个文件 · {{ formatDate(app.updatedAt) }}
           </span>
           <a-button
@@ -351,6 +354,10 @@ onBeforeUnmount(() => {
               >
                 <span class="msg-role eyebrow">{{ message.role === 'user' ? '你' : '生长' }}</span>
                 <p class="msg-text">{{ message.content }}</p>
+              </article>
+              <article v-if="pendingUserText" class="msg user">
+                <span class="msg-role eyebrow">你</span>
+                <p class="msg-text">{{ pendingUserText }}</p>
               </article>
               <article v-if="generating" class="msg assistant live">
                 <span class="msg-role eyebrow">生长中</span>
@@ -482,46 +489,25 @@ onBeforeUnmount(() => {
   margin-bottom: 14px;
 }
 
-.back {
+.back-link {
   display: inline-flex;
-  align-items: center;
-  gap: 6px;
   flex: none;
-  padding: 5px 11px 5px 9px;
-  border: 1px solid var(--line-strong);
-  border-radius: 2px;
-  background: var(--surface);
-  color: var(--ink-2);
-  font-size: 12px;
-  line-height: 1.5;
-  transition: color 0.2s ease, border-color 0.2s ease;
-}
-
-.back:hover {
-  color: var(--ink);
-  border-color: var(--ink);
 }
 
 .app-name {
   margin: 0;
-  max-width: 36%;
+  min-width: 0;
+  flex: 0 1 auto;
   font-size: 22px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .meta {
+  margin-left: auto;
+  min-width: 0;
+  flex: 0 1 auto;
   font-size: 10px;
   letter-spacing: 0.04em;
   color: var(--ink-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.head-spacer {
-  flex: 1;
 }
 
 .icon {
@@ -612,7 +598,7 @@ onBeforeUnmount(() => {
 }
 
 .msg.user .msg-text {
-  border-color: rgba(192, 57, 43, 0.2);
+  border-color: var(--accent-line);
   border-radius: 6px 2px 6px 6px;
   background: var(--accent-soft);
   color: var(--ink);
@@ -888,11 +874,11 @@ onBeforeUnmount(() => {
   }
 
   .app-name {
-    max-width: none;
     font-size: 20px;
   }
 
   .meta {
+    margin-left: 0;
     flex-basis: 100%;
   }
 

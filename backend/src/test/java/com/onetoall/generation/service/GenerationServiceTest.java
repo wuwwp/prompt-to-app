@@ -44,11 +44,9 @@ class GenerationServiceTest {
     private ModelGateway modelGateway;
     private GenerationService generationService;
     private GenerationTask task;
-    private final List<String> prompts = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
-        prompts.clear();
         appMapper = mock(AppMapper.class);
         appFileMapper = mock(AppFileMapper.class);
         taskService = mock(TaskService.class);
@@ -108,13 +106,22 @@ class GenerationServiceTest {
 
     @Test
     void modificationCarriesOriginalPromptAndPreviousFiles() {
+        App ready = new App();
+        ready.setId(1L);
+        ready.setUserId(2L);
+        ready.setInitPrompt("做一个待办清单");
+        ready.setStatus(App.STATUS_READY);
+        when(appMapper.selectById(1L)).thenReturn(ready);
         when(chatService.requirementOf(7L)).thenReturn("把标题改成红色");
         AppFile oldIndex = new AppFile();
         oldIndex.setPath("index.html");
         oldIndex.setContent("<html><h1>OLD-MARKER</h1></html>");
         when(versionService.files(1L)).thenReturn(List.of(oldIndex));
-        when(modelGateway.stream(anyString(), anyString(), any())).thenAnswer(invocation ->
-                reply(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
+        List<String> captured = new ArrayList<>();
+        when(modelGateway.stream(anyString(), anyString(), any())).thenAnswer(invocation -> {
+            captured.add(invocation.getArgument(1));
+            return reply(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2));
+        });
         AppVersion version = new AppVersion();
         version.setId(99L);
         version.setVersionNo(2);
@@ -122,7 +129,7 @@ class GenerationServiceTest {
 
         generationService.run(task, new CapturingSink());
 
-        assertThat(prompts).anySatisfy(prompt -> assertThat(prompt)
+        assertThat(captured).anySatisfy(prompt -> assertThat(prompt)
                 .contains("原始需求：")
                 .contains("本次修改要求：")
                 .contains("OLD-MARKER"));
@@ -151,7 +158,6 @@ class GenerationServiceTest {
 
     private ModelGateway.ModelReply reply(String system, String user, Consumer<String> onDelta,
                                           boolean brokenHtml) {
-        prompts.add(user);
         onDelta.accept("chunk");
         String content;
         int promptTokens = 10;

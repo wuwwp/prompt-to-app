@@ -9,6 +9,7 @@
   --accent: #c0392b;
   --accent-dark: #9e2f23;
   --accent-soft: rgba(192, 57, 43, 0.16);
+  --accent-line: rgba(192, 57, 43, 0.24);
   --ready: #4f6b50;
   --mark: #4f8a5c;
   --fill-field: #faf4e8;
@@ -91,6 +92,12 @@ a {
 
 .muted {
   color: var(--ink-3);
+}
+
+.ellipsis {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .page {
