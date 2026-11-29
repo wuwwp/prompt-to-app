@@ -1,0 +1,68 @@
+:root {
+  --accent: #f97316;
+  --accent-dark: #ea580c;
+  --ink: #171717;
+  --muted: #737373;
+  --line: #e5e5e5;
+  --bg: #fafafa;
+
+  /* Arco 主色覆盖为橙色 */
+  --primary-1: 255, 247, 237;
+  --primary-2: 255, 237, 213;
+  --primary-3: 254, 215, 170;
+  --primary-4: 253, 186, 116;
+  --primary-5: 251, 146, 60;
+  --primary-6: 249, 115, 22;
+  --primary-7: 234, 88, 12;
+  --primary-8: 194, 65, 12;
+  --primary-9: 154, 52, 18;
+  --primary-10: 124, 45, 18;
+
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Microsoft YaHei', sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  --primary-1: 255, 247, 237;
+  --primary-2: 255, 237, 213;
+  --primary-3: 254, 215, 170;
+  --primary-4: 253, 186, 116;
+  --primary-5: 251, 146, 60;
+  --primary-6: 249, 115, 22;
+  --primary-7: 234, 88, 12;
+  --primary-8: 194, 65, 12;
+  --primary-9: 154, 52, 18;
+  --primary-10: 124, 45, 18;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+
+.card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.muted {
+  color: var(--muted);
+}

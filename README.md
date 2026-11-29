@@ -19,7 +19,7 @@ JDK 21 · Spring Boot 4.2 · Spring AI 2.1 · MyBatis-Plus · MySQL · Redis · 
 
 ## 项目状态
 
-阶段 0（地基）尚未开始。进度见 [docs/STATUS.md](docs/STATUS.md)，路线见 [docs/ROADMAP.md](docs/ROADMAP.md)。
+阶段 0（地基）已完成。进度见 [docs/STATUS.md](docs/STATUS.md)，路线见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
 ## 文档
 
@@ -40,6 +40,27 @@ docker compose up -d
 ```
 
 提供 MySQL（`127.0.0.1:3307`）与 Redis（`127.0.0.1:6381`），仅本机监听。
+
+## 本地运行
+
+```bash
+# 1. 依赖
+cd deploy && cp .env.example .env && docker compose up -d
+
+# 2. 后端（读取仓库根 .env.local）
+cd backend && bash run-local.sh
+
+# 3. 前端
+cd frontend && npm install && npm run dev
+```
+
+浏览器打开 http://localhost:5173。初始管理员由环境变量 `ONETOALL_ADMIN_ACCOUNT` 与 `ONETOALL_ADMIN_PASSWORD` 创建。
+
+数据库在远程开发机时，先做 SSH 本地端口转发：
+
+```bash
+ssh -N -L 3307:127.0.0.1:3307 -L 6381:127.0.0.1:6381 <user>@<dev-host>
+```
 
 ## 目录结构（计划）
 

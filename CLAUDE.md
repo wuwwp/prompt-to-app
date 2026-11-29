@@ -28,7 +28,7 @@ docs/       公开文档；docs/internal/ 为本地笔记，不提交
 ## 文档维护
 
 - 所有文档和本文件由 AI 主动维护：功能、接口、表结构、部署变化后同步更新
-- 阶段完成时按 @docs/STATUS.md 的检查清单执行：勾选 REQUIREMENTS §4、更新 ROADMAP、追加 ENGINEERING_LOG、写交接记录，然后 compact
+- 阶段完成时按 @docs/STATUS.md 的检查清单执行：勾选 REQUIREMENTS §4、更新 ROADMAP、追加 ENGINEERING_LOG、写交接记录；完成后提示用户执行 `/compact`
 - 公开文档面向使用者与开发者，描述项目本身；参考来源写在内部笔记里
 - 解决非显而易见的问题后，按「现象 → 原因 → 方案 → 验证」追加到 ENGINEERING_LOG
 - 被纠正后，把可复用的规则补进本文件；某条规则已不能防止错误时删掉它
@@ -56,4 +56,12 @@ docs/       公开文档；docs/internal/ 为本地笔记，不提交
 
 ## 构建与测试
 
-尚未搭建脚手架。开发依赖：`cd deploy && cp .env.example .env && docker compose up -d`（MySQL `127.0.0.1:3307`，Redis `127.0.0.1:6381`）。脚手架完成后在此补全构建、启动、运行单个测试的命令。
+```bash
+cd deploy && docker compose up -d          # MySQL 3307 / Redis 6381
+cd backend && mvn test                     # 单元测试
+cd backend && bash run-local.sh            # 读取 ../.env.local，监听 8123
+cd frontend && npm run dev                 # 5173，/api 代理到 8123
+cd frontend && npm run build
+```
+
+数据库在远程机器时，先做 SSH 本地转发：`ssh -N -L 3307:127.0.0.1:3307 -L 6381:127.0.0.1:6381 <user>@<host>`。
