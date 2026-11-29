@@ -1,0 +1,151 @@
+package com.onetoall.generation.controller;
+
+import com.onetoall.common.api.ApiResponse;
+import com.onetoall.common.exception.BusinessException;
+import com.onetoall.common.exception.ClientGoneException;
+import com.onetoall.common.security.SecurityUtils;
+import com.onetoall.generation.dto.TaskCreateRequest;
+import com.onetoall.generation.dto.TaskVO;
+import com.onetoall.generation.entity.GenerationTask;
+import com.onetoall.generation.service.GenerationService;
+import com.onetoall.generation.service.TaskService;
+import com.onetoall.generation.sse.SseGenerationSink;
+import com.onetoall.generation.sse.SseWriter;
+import com.onetoall.generation.sse.TaskEvent;
+import com.onetoall.generation.sse.TaskEventStore;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.ObjectMapper;
+
+import java.io.IOException;
+import java.util.Map;
+
+@Slf4j
+@RestController
+@RequiredArgsConstructor
+public class TaskController {
+
+    private static final long FOLLOW_TIMEOUT_MILLIS = 30 * 60 * 1000L;
+
+    private final TaskService taskService;
+    private final GenerationService generationService;
+    private final TaskEventStore eventStore;
+    private final ObjectMapper objectMapper;
+
+    @PostMapping("/api/apps/{appId}/tasks")
+    public ResponseEntity<ApiResponse<TaskVO>> create(
+            @PathVariable Long appId,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @Valid @RequestBody TaskCreateRequest request) {
+        TaskVO task = taskService.create(SecurityUtils.current(), appId, request, idempotencyKey);
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(ApiResponse.ok(task));
+    }
+
+    @GetMapping("/api/tasks/{taskId}")
+    public ApiResponse<TaskVO> get(@PathVariable Long taskId) {
+        return ApiResponse.ok(taskService.get(SecurityUtils.current(), taskId));
+    }
+
+    @PostMapping("/api/tasks/{taskId}/cancel")
+    public ApiResponse<TaskVO> cancel(@PathVariable Long taskId) {
+        taskService.requireOwned(SecurityUtils.current(), taskId);
+        if (!taskService.cancelIfQueued(taskId)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "CANNOT_CANCEL",
+                    "生成已经开始，当前阶段不支持取消");
+        }
+        return ApiResponse.ok(TaskVO.from(taskService.findById(taskId)));
+    }
+
+    /**
+     * 阶段 1 在订阅请求的线程里执行生成：第一个订阅者把 queued 改成 running 并开始工作，
+     * 其它订阅者（包括断线重连）只回放并跟随事件日志。
+     */
+    @GetMapping(value = "/api/tasks/{taskId}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public void events(@PathVariable Long taskId,
+                       @RequestHeader(value = "Last-Event-ID", required = false) String lastEventId,
+                       HttpServletResponse response) throws IOException {
+        GenerationTask task = taskService.requireOwned(SecurityUtils.current(), taskId);
+        int lastSeq = parseSeq(lastEventId);
+        try (SseWriter writer = new SseWriter(response)) {
+            if (task.isFinished()) {
+                replay(task, writer);
+                return;
+            }
+            if (taskService.claim(taskId)) {
+                generationService.run(task, new SseGenerationSink(taskId, eventStore, writer));
+                return;
+            }
+            follow(taskId, lastSeq, writer);
+        } catch (ClientGoneException ignored) {
+            log.debug("sse client disconnected, taskId={}", taskId);
+        }
+    }
+
+    private void replay(GenerationTask task, SseWriter writer) {
+        boolean terminal = false;
+        int lastSeq = 0;
+        for (TaskEvent event : eventStore.after(task.getId(), 0)) {
+            writer.send(event);
+            lastSeq = event.seq();
+            if ("done".equals(event.type()) || "error".equals(event.type())) {
+                terminal = true;
+            }
+        }
+        if (!terminal) {
+            // 服务中断导致没有终态事件时，补一条，避免客户端无限重连
+            String message = task.getErrorMessage() == null || task.getErrorMessage().isBlank()
+                    ? "任务已结束，没有新版本" : task.getErrorMessage();
+            String code = GenerationTask.STATUS_CANCELED.equals(task.getStatus())
+                    ? "CANCELED" : "TASK_FAILED";
+            String json = objectMapper.writeValueAsString(Map.of("code", code, "message", message));
+            writer.send(new TaskEvent(lastSeq + 1, "error", json));
+        }
+    }
+
+    private void follow(Long taskId, int lastSeq, SseWriter writer) {
+        int cursor = lastSeq;
+        long deadline = System.currentTimeMillis() + FOLLOW_TIMEOUT_MILLIS;
+        while (!writer.isClosed() && System.currentTimeMillis() < deadline) {
+            for (TaskEvent event : eventStore.after(taskId, cursor)) {
+                writer.send(event);
+                cursor = event.seq();
+            }
+            GenerationTask latest = taskService.findById(taskId);
+            if (latest == null || latest.isFinished()) {
+                for (TaskEvent event : eventStore.after(taskId, cursor)) {
+                    writer.send(event);
+                }
+                return;
+            }
+            try {
+                Thread.sleep(500);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
+    private static int parseSeq(String lastEventId) {
+        if (lastEventId == null || lastEventId.isBlank()) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(lastEventId.trim());
+        } catch (NumberFormatException ex) {
+            return 0;
+        }
+    }
+}

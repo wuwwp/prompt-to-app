@@ -129,6 +129,71 @@ a {
   font-size: 12px;
 }
 
+/* 品牌小印章：2×2 四字 */
+.brand-seal {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--accent);
+  border-radius: 1px;
+  color: var(--accent);
+  font-family: var(--serif);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+/* 登录与注册：单列窄卡片 */
+.auth-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--paper);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+  padding: 38px 36px 26px;
+}
+
+.auth-head {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin-bottom: 26px;
+  text-align: center;
+}
+
+.auth-head h1 {
+  margin: 10px 0 0;
+  font-size: 24px;
+}
+
+.auth-sub {
+  margin: 0;
+  font-size: 12px;
+}
+
+.auth-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.auth-link {
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
 /* Arco 换肤：只覆写 token 覆盖不到的部分 */
 .arco-btn {
   font-family: var(--sans);

@@ -19,7 +19,7 @@ JDK 21 · Spring Boot 4.2 · Spring AI 2.1 · MyBatis-Plus · MySQL · Redis · 
 
 ## 项目状态
 
-阶段 0（地基）已完成。进度见 [docs/STATUS.md](docs/STATUS.md)，路线见 [docs/ROADMAP.md](docs/ROADMAP.md)。
+阶段 1（生成闭环）已完成：描述需求即可生成多文件网页应用，过程流式可见，产物在 8081 独立源预览。进度见 [docs/STATUS.md](docs/STATUS.md)，路线见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
 ## 文档
 
@@ -54,7 +54,16 @@ cd backend && bash run-local.sh
 cd frontend && npm install && npm run dev
 ```
 
-浏览器打开 http://localhost:5173。初始管理员由环境变量 `ONETOALL_ADMIN_ACCOUNT` 与 `ONETOALL_ADMIN_PASSWORD` 创建。
+浏览器打开 http://localhost:5173，预览服务在 http://127.0.0.1:8081。
+
+后端读取仓库根目录的 `.env.local`，至少需要：
+
+- `ONETOALL_JWT_SECRET`：至少 32 字节
+- `ONETOALL_MYSQL_*`、`ONETOALL_REDIS_*`：数据库与 Redis
+- `ONETOALL_AI_API_KEY`（或 `DASHSCOPE_API_KEY`）：OpenAI 兼容模型服务
+- 可选：`ONETOALL_AI_BASE_URL`、`ONETOALL_AI_MODEL`、`ONETOALL_PREVIEW_BASE_URL`
+
+初始管理员由 `ONETOALL_ADMIN_ACCOUNT` 与 `ONETOALL_ADMIN_PASSWORD` 创建。
 
 数据库在远程开发机时，先做 SSH 本地端口转发：
 
@@ -62,7 +71,7 @@ cd frontend && npm install && npm run dev
 ssh -N -L 3307:127.0.0.1:3307 -L 6381:127.0.0.1:6381 <user>@<dev-host>
 ```
 
-## 目录结构（计划）
+## 目录结构
 
 ```
 backend/    Spring Boot 服务

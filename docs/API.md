@@ -18,13 +18,14 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/apps?cursor=&size=20` | 我的应用，游标分页 |
-| POST | `/api/apps` | `{name, initPrompt, genType?}`，返回应用与首个任务 |
+| POST | `/api/apps` | `{name, initPrompt, genType?}`，返回应用；生成任务另建 |
 | GET | `/api/apps/{id}` | 应用详情 |
 | PATCH | `/api/apps/{id}` | 改 `name`、`description` |
 | DELETE | `/api/apps/{id}` | 软删除 |
-| GET | `/api/apps/{id}/files` | 当前文件树（仅所有者与管理员） |
+| GET | `/api/apps/{id}/files` | 当前文件树（路径、字节数） |
 | GET | `/api/apps/{id}/messages?cursor=&size=20` | 对话历史，按 `id` 游标 |
-| GET | `/api/apps/{id}/versions` | 版本列表 |
+| GET | `/api/apps/{id}/versions` | 版本列表，按版本号倒序 |
+| GET | `/api/apps/{id}/preview` | 最新版本的预览地址；没有版本返回 404 |
 
 ## 版本
 
@@ -42,7 +43,7 @@
 | GET | `/api/tasks/{taskId}` | 任务状态、进度、token 与成本 |
 | POST | `/api/tasks/{taskId}/cancel` | 取消排队或执行中的任务 |
 | GET | `/api/tasks/{taskId}/events` | SSE 订阅任务事件 |
-| GET | `/api/apps/{id}/tasks?cursor=` | 任务历史 |
+| GET | `/api/apps/{id}/tasks?cursor=` | 任务历史（阶段 4） |
 
 创建任务请求：
 
@@ -51,32 +52,40 @@
 ```
 
 - `type=generate` 使用应用的 `initPrompt` 或新的 `instruction`
-- `type=edit` 必须带 `oid`，`instruction` 为修改要求
-- 客户端发送 `Idempotency-Key`，相同 key 返回同一任务，不重复扣费
+- `type=edit` 必须带 `oid`，`instruction` 为修改要求（阶段 2）
+- 客户端发送 `Idempotency-Key`，相同 key 返回同一任务，不重复扣费；key 属于其它用户或应用时返回 409 `IDEMPOTENCY_CONFLICT`
+- 同一应用同时只允许一个未结束的任务，冲突返回 409 `TASK_IN_PROGRESS`
+- 阶段 1 中生成在 `GET /events` 的请求线程内执行：第一个订阅者把任务从 `queued` 改成 `running` 并开始工作，其它订阅者回放并跟随事件日志
+- 阶段 1 只支持取消尚未开始的排队任务；执行中的任务返回 409
 
 ## SSE 事件
 
 ```
 event: plan
 id: 1
-data: {"files":["index.html","app.css","app.js"]}
+data: {"files":[{"path":"index.html","role":"页面结构"}]}
+
+event: delta
+id: 12
+data: {"scope":"index.html","text":"<!doctype html>"}
 
 event: file
-id: 2
+id: 180
 data: {"path":"index.html","bytes":1420}
 
 event: check
-id: 3
-data: {"passed":false,"errors":["missing data-oid"]}
+id: 260
+data: {"passed":false,"errors":["index.html 至少需要 3 个 data-oid 标记"]}
 
 event: done
-id: 9
-data: {"taskId":42,"versionId":7,"previewUrl":"/preview/7/"}
+id: 300
+data: {"taskId":42,"versionId":7,"versionNo":3,"previewUrl":"http://host:8081/preview/12/3/<token>/","fileCount":3,"promptTokens":3080,"completionTokens":2149}
 ```
 
-- 事件顺序：`plan` → `file`（多次）→ `check`（可多次）→ `done` 或 `error`
-- 每 15 秒发送一次心跳注释行
-- 断线重连携带 `Last-Event-ID`，服务端从任务日志回放
+- 事件顺序：`plan` → `delta` / `file`（逐文件）→ `check` → `done`；任一环节失败发 `error` 后结束
+- `delta.scope` 为 `plan` 或文件路径，前端用于实时展示模型输出；不参与回放逻辑的消费方可忽略
+- 每 15 秒发送一次 `: ping` 心跳注释行
+- 断线重连携带 `Last-Event-ID`，服务端从任务日志回放；任务已结束但没有终态事件时补发 `error`
 - `error` 事件：`{"code":"...","message":"..."}`，与任务失败状态一致
 
 ## 部署
@@ -86,9 +95,9 @@ data: {"taskId":42,"versionId":7,"previewUrl":"/preview/7/"}
 | POST | `/api/apps/{id}/deploy` | `{versionId}`，返回部署地址 |
 | GET | `/api/apps/{id}/deploys` | 部署历史 |
 
-- 预览地址：`http://{host}:8081/preview/{appId}/{versionNo}/`
-- 部署地址：`http://{host}:8081/apps/{deployKey}/`
-- 预览与部署内容与平台不同源
+- 预览地址：`http://{host}:8081/preview/{appId}/{versionNo}/{token}/`，`token` 由服务端签名，默认 2 小时有效
+- 部署地址：`http://{host}:8081/apps/{deployKey}/`（阶段 3）
+- 预览与部署内容与平台不同源；页面内资源必须使用相对路径，令牌会随路径自动带到子资源
 
 ## 配额
 

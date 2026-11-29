@@ -6,5 +6,8 @@ export function chineseNumeral(index: number) {
 
 export function deriveAppName(prompt: string) {
   const firstLine = prompt.trim().split('\n')[0].replace(/\s+/g, '')
-  return firstLine.slice(0, 12) || '未命名应用'
+  const trimmed = firstLine
+    .slice(0, 12)
+    .replace(/[，,。.！!？?；;：:、]+$/, '')
+  return trimmed || '未命名应用'
 }

@@ -31,11 +31,12 @@ async function submit() {
 <template>
   <div class="auth-page">
     <div class="auth-card card">
-      <div class="head">
-        <div class="logo">◧</div>
-        <h1>登录 OneToAll</h1>
-        <p class="muted">一句话，一个应用</p>
-      </div>
+      <header class="auth-head">
+        <span class="seal serif">一</span>
+        <p class="eyebrow">ONE TO ALL</p>
+        <h1 class="serif">欢迎回来</h1>
+        <p class="auth-sub muted">把一个想法，长成一个应用。</p>
+      </header>
       <a-form :model="form" layout="vertical">
         <a-form-item label="账号">
           <a-input v-model="form.account" placeholder="4-32 位字母、数字或下划线" allow-clear />
@@ -44,53 +45,15 @@ async function submit() {
           <a-input-password v-model="form.password" placeholder="至少 8 位" @keyup.enter="submit" />
         </a-form-item>
         <a-button type="primary" long :loading="loading" @click="submit">登录</a-button>
-
       </a-form>
-      <div class="foot muted">
-        还没有账号？<router-link to="/register" class="link">注册</router-link>
-      </div>
+      <footer class="auth-foot">
+        <span class="muted">
+          还没有账号？<router-link to="/register" class="auth-link">注册</router-link>
+        </span>
+        <span class="brand-seal" aria-label="一生万物">
+          <span>一</span><span>生</span><span>万</span><span>物</span>
+        </span>
+      </footer>
     </div>
   </div>
 </template>
-
-<style scoped>
-.auth-page {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: var(--paper);
-}
-
-.auth-card {
-  width: 100%;
-  max-width: 380px;
-  padding: 32px;
-}
-
-.head {
-  text-align: center;
-  margin-bottom: 24px;
-}
-
-.logo {
-  font-size: 32px;
-  color: var(--accent);
-}
-
-h1 {
-  font-size: 20px;
-  margin: 8px 0 4px;
-}
-
-.foot {
-  margin-top: 18px;
-  text-align: center;
-  font-size: 13px;
-}
-
-.link {
-  color: var(--accent-dark);
-  font-weight: 600;
-}
-</style>

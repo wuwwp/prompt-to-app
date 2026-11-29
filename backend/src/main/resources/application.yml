@@ -22,6 +22,15 @@ spring:
     baseline-on-migrate: true
   jackson:
     time-zone: Asia/Shanghai
+  ai:
+    openai:
+      base-url: ${ONETOALL_AI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+      api-key: ${ONETOALL_AI_API_KEY:${DASHSCOPE_API_KEY:not-configured}}
+      chat:
+        options:
+          model: ${ONETOALL_AI_MODEL:qwen3-coder-flash}
+          temperature: 0.4
+          max-completion-tokens: ${ONETOALL_AI_MAX_TOKENS:8000}
 
 mybatis-plus:
   configuration:
@@ -42,3 +51,10 @@ app:
   admin:
     account: ${ONETOALL_ADMIN_ACCOUNT:}
     password: ${ONETOALL_ADMIN_PASSWORD:}
+  generation:
+    max-file-retries: ${ONETOALL_GEN_RETRIES:2}
+    timeout-seconds: ${ONETOALL_GEN_TIMEOUT:180}
+  preview:
+    port: ${ONETOALL_PREVIEW_PORT:8081}
+    address: ${ONETOALL_PREVIEW_ADDRESS:127.0.0.1}
+    base-url: ${ONETOALL_PREVIEW_BASE_URL:http://127.0.0.1:8081}

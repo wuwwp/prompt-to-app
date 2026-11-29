@@ -1,0 +1,67 @@
+package com.onetoall.generation.controller;
+
+import com.onetoall.app.service.AppService;
+import com.onetoall.common.api.ApiResponse;
+import com.onetoall.common.api.PageResult;
+import com.onetoall.common.exception.BusinessException;
+import com.onetoall.common.security.SecurityUtils;
+import com.onetoall.generation.dto.FileVO;
+import com.onetoall.generation.dto.MessageVO;
+import com.onetoall.generation.dto.VersionVO;
+import com.onetoall.generation.entity.AppVersion;
+import com.onetoall.generation.preview.PreviewTokenService;
+import com.onetoall.generation.service.ChatService;
+import com.onetoall.generation.service.VersionService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/apps/{appId}")
+@RequiredArgsConstructor
+public class AppContentController {
+
+    private final AppService appService;
+    private final ChatService chatService;
+    private final VersionService versionService;
+    private final PreviewTokenService previewTokenService;
+
+    @GetMapping("/files")
+    public ApiResponse<List<FileVO>> files(@PathVariable Long appId) {
+        appService.requireOwned(SecurityUtils.current(), appId);
+        return ApiResponse.ok(versionService.files(appId).stream().map(FileVO::from).toList());
+    }
+
+    @GetMapping("/messages")
+    public ApiResponse<PageResult<MessageVO>> messages(@PathVariable Long appId,
+                                                       @RequestParam(required = false) Long cursor,
+                                                       @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(chatService.page(SecurityUtils.current(), appId, cursor, size));
+    }
+
+    @GetMapping("/versions")
+    public ApiResponse<List<VersionVO>> versions(@PathVariable Long appId) {
+        appService.requireOwned(SecurityUtils.current(), appId);
+        return ApiResponse.ok(versionService.list(appId));
+    }
+
+    @GetMapping("/preview")
+    public ApiResponse<Map<String, Object>> preview(@PathVariable Long appId) {
+        appService.requireOwned(SecurityUtils.current(), appId);
+        AppVersion latest = versionService.latest(appId);
+        if (latest == null) {
+            throw BusinessException.notFound("还没有生成内容");
+        }
+        return ApiResponse.ok(Map.of(
+                "versionId", latest.getId(),
+                "versionNo", latest.getVersionNo(),
+                "fileCount", latest.getFileCount(),
+                "previewUrl", previewTokenService.url(appId, latest.getVersionNo())));
+    }
+}

@@ -1,0 +1,115 @@
+package com.onetoall.generation.ai;
+
+import com.onetoall.generation.protocol.GenerationPlan;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 生成链路的提示词：两段式，先规划文件清单，再逐个文件生成。
+ */
+public final class GenerationPrompts {
+
+    private static final int MAX_CONTEXT_CHARS = 80_000;
+
+    public static final String PLAN_SYSTEM = """
+            你是资深前端工程师。你只输出一个 JSON 对象，不输出解释、Markdown 围栏或任何其它文字。
+            """;
+
+    public static final String FILE_SYSTEM = """
+            你是资深前端工程师，正在生成一个多文件网页应用中的单个文件。
+            只输出文件内容，不要解释，不要 Markdown 围栏，不要重复文件名。
+
+            硬性要求：
+            1. HTML 必须是完整文档：<!doctype html>、<html>、<head>、<body> 齐全。
+               只能引用“完整文件清单”里出现的文件；清单里没有的样式或脚本，必须内联在 HTML 中。
+            2. 所有可见、可能需要修改的元素（标题、段落、按钮、输入框、卡片、列表项）都必须带 data-oid，
+               值唯一，格式为“语义-序号”，例如 title-1、btn-2、card-3。
+            3. 交互只在前端完成，不使用 fetch、XMLHttpRequest、WebSocket 等网络请求；数据可以存在 localStorage。
+               需求里出现的新增、删除、计时、切换、拖拽等交互，必须写出真正可用的 JavaScript，
+               不能只放一个没有反应的外观按钮。
+            4. 不引用外部图片、字体或脚本；如果使用 Tailwind 工具类，必须在 <head> 里引入
+               https://cdn.tailwindcss.com；否则把所有样式写进同目录的 CSS 文件。
+            5. 代码必须完整可运行，不写 TODO、占位符或省略号。
+            6. 界面文案使用中文，视觉干净、留白充足，桌面端优先。
+            7. 所有本地资源引用使用同目录相对路径，不使用以 / 开头的绝对路径。
+            """;
+
+    private GenerationPrompts() {
+    }
+
+    public static String planUser(String requirement) {
+        return """
+                应用需求：
+                %s
+
+                请规划一个可直接在浏览器打开、无需构建的多文件网页应用，只输出这个 JSON：
+                {"files":[{"path":"index.html","role":"页面结构与文案"}]}
+
+                规则：
+                - 2 到 4 个文件，必须包含 index.html，且放在第一项
+                - 只允许 .html / .css / .js，全部放在同一层，文件名使用英文小写
+                - 不使用构建工具；样式优先手写 CSS
+                - 如果只规划 index.html，样式与脚本必须内联，不要引用其它文件
+                - 页面要有明确的标题、主体内容与可交互区域
+                """.formatted(requirement);
+    }
+
+    public static String planRepair(String previous) {
+        return """
+                你上一次的输出不是约定格式。只输出一个 JSON 对象，不要任何其它文字：
+                {"files":[{"path":"index.html","role":"页面结构与文案"}]}
+
+                上一次输出：
+                %s
+                """.formatted(trim(previous, 2000));
+    }
+
+    public static String fileUser(String requirement, GenerationPlan plan,
+                                  GenerationPlan.FileSpec target,
+                                  Map<String, String> generated) {
+        StringBuilder prompt = new StringBuilder();
+        prompt.append("应用需求：\n").append(requirement).append("\n\n");
+        prompt.append("完整文件清单：\n");
+        for (GenerationPlan.FileSpec file : plan.files()) {
+            prompt.append("- ").append(file.path()).append("：").append(file.role()).append('\n');
+        }
+        prompt.append("\n本次只生成：").append(target.path()).append('\n');
+        prompt.append("职责：").append(target.role()).append("\n\n");
+        if (!generated.isEmpty()) {
+            prompt.append("已生成文件的完整内容（保持类名、结构、文案一致）：\n");
+            int budget = MAX_CONTEXT_CHARS;
+            for (Map.Entry<String, String> entry : generated.entrySet()) {
+                String content = entry.getValue();
+                if (content.length() > budget) {
+                    content = content.substring(0, Math.max(0, budget)) + "\n/* 已截断 */";
+                }
+                prompt.append("--- ").append(entry.getKey()).append(" ---\n")
+                        .append(content).append("\n\n");
+                budget -= content.length();
+                if (budget <= 0) {
+                    break;
+                }
+            }
+        }
+        prompt.append("请输出 ").append(target.path()).append(" 的完整内容。");
+        return prompt.toString();
+    }
+
+    public static String retryUser(String basePrompt, List<String> errors) {
+        StringBuilder prompt = new StringBuilder(basePrompt);
+        prompt.append("\n\n上一次生成没有通过静态检查：\n");
+        for (String error : errors) {
+            prompt.append("- ").append(error).append('\n');
+        }
+        prompt.append("请修正这些问题，并重新输出完整文件内容。");
+        return prompt.toString();
+    }
+
+    private static String trim(String text, int max) {
+        if (text == null) {
+            return "";
+        }
+        return text.length() <= max ? text : text.substring(0, max);
+    }
+}

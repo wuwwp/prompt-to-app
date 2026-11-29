@@ -33,11 +33,12 @@ async function submit() {
 <template>
   <div class="auth-page">
     <div class="auth-card card">
-      <div class="head">
-        <div class="logo">◧</div>
-        <h1>创建账号</h1>
-        <p class="muted">注册后即可创建第一个应用</p>
-      </div>
+      <header class="auth-head">
+        <span class="seal serif">一</span>
+        <p class="eyebrow">ONE TO ALL</p>
+        <h1 class="serif">创建账号</h1>
+        <p class="auth-sub muted">注册后就能种下第一个应用。</p>
+      </header>
       <a-form :model="form" layout="vertical">
         <a-form-item label="账号">
           <a-input v-model="form.account" placeholder="4-32 位字母、数字或下划线" allow-clear />
@@ -50,51 +51,14 @@ async function submit() {
         </a-form-item>
         <a-button type="primary" long :loading="loading" @click="submit">注册</a-button>
       </a-form>
-      <div class="foot muted">
-        已有账号？<router-link to="/login" class="link">登录</router-link>
-      </div>
+      <footer class="auth-foot">
+        <span class="muted">
+          已有账号？<router-link to="/login" class="auth-link">登录</router-link>
+        </span>
+        <span class="brand-seal" aria-label="一生万物">
+          <span>一</span><span>生</span><span>万</span><span>物</span>
+        </span>
+      </footer>
     </div>
   </div>
 </template>
-
-<style scoped>
-.auth-page {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: var(--paper);
-}
-
-.auth-card {
-  width: 100%;
-  max-width: 380px;
-  padding: 32px;
-}
-
-.head {
-  text-align: center;
-  margin-bottom: 24px;
-}
-
-.logo {
-  font-size: 32px;
-  color: var(--accent);
-}
-
-h1 {
-  font-size: 20px;
-  margin: 8px 0 4px;
-}
-
-.foot {
-  margin-top: 18px;
-  text-align: center;
-  font-size: 13px;
-}
-
-.link {
-  color: var(--accent-dark);
-  font-weight: 600;
-}
-</style>

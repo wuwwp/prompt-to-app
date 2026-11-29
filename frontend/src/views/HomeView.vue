@@ -38,7 +38,7 @@ async function create() {
   try {
     const app = await appApi.create({ name: deriveAppName(text), initPrompt: text })
     prompt.value = ''
-    router.push(`/apps/${app.id}`)
+    router.push({ path: `/apps/${app.id}`, query: { start: '1' } })
   } catch (error) {
     Message.error((error as Error).message)
   } finally {
@@ -56,7 +56,7 @@ onMounted(() => load(true))
         <p class="eyebrow">ONE TO ALL · 01</p>
         <h1 class="serif">把一个想法，<br />长成一个应用。</h1>
         <p class="lede">
-          描述你要做的事，AI 生成一个能打开的网页应用。之后可以点选修改，也可以回到上一版。
+          描述你要做的事，AI 生成一个能打开的网页应用。之后可以补充要求，重新生成一版。
         </p>
       </div>
       <div class="mark" aria-hidden="true">

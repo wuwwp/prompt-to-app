@@ -1,0 +1,255 @@
+package com.onetoall.generation.service;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.onetoall.app.entity.App;
+import com.onetoall.app.mapper.AppMapper;
+import com.onetoall.common.exception.ClientGoneException;
+import com.onetoall.common.exception.GenerationException;
+import com.onetoall.config.AppProperties;
+import com.onetoall.generation.ai.GenerationPrompts;
+import com.onetoall.generation.ai.ModelGateway;
+import com.onetoall.generation.check.StaticChecker;
+import com.onetoall.generation.entity.AppFile;
+import com.onetoall.generation.entity.AppVersion;
+import com.onetoall.generation.entity.ChatMessage;
+import com.onetoall.generation.entity.GenerationTask;
+import com.onetoall.generation.mapper.AppFileMapper;
+import com.onetoall.generation.preview.PreviewTokenService;
+import com.onetoall.generation.protocol.CodeProtocol;
+import com.onetoall.generation.protocol.FilePaths;
+import com.onetoall.generation.protocol.GenerationPlan;
+import com.onetoall.generation.protocol.TailwindInjector;
+import com.onetoall.generation.sse.GenerationSink;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * 阶段 1 的生成链路：规划 → 逐文件生成 → 静态检查 → 保存版本。
+ * 在订阅 SSE 的请求线程内执行，阶段 4 再替换为后台任务。
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class GenerationService {
+
+    private final AppMapper appMapper;
+    private final AppFileMapper appFileMapper;
+    private final TaskService taskService;
+    private final VersionService versionService;
+    private final ChatService chatService;
+    private final ModelGateway modelGateway;
+    private final CodeProtocol codeProtocol;
+    private final StaticChecker staticChecker;
+    private final TailwindInjector tailwindInjector;
+    private final PreviewTokenService previewTokenService;
+    private final AppProperties appProperties;
+
+    public void run(GenerationTask task, GenerationSink sink) {
+        Long taskId = task.getId();
+        Long appId = task.getAppId();
+        int[] usage = new int[2];
+        boolean succeeded = false;
+        Map<String, Object> doneData = null;
+        try {
+            App app = appMapper.selectById(appId);
+            if (app == null) {
+                throw new GenerationException("APP_NOT_FOUND", "应用已删除");
+            }
+            appMapper.update(null, Wrappers.<App>update()
+                    .eq("id", appId)
+                    .set("status", "generating"));
+            taskService.updateProgress(taskId, 5);
+
+            String requirement = requirementOf(task, app);
+
+            GenerationPlan plan = plan(requirement, sink, usage);
+            sink.plan(plan.files());
+            taskService.updateProgress(taskId, 10);
+
+            Map<String, String> files = new LinkedHashMap<>();
+            Set<String> planned = plan.files().stream().map(GenerationPlan.FileSpec::path)
+                    .collect(Collectors.toSet());
+            int total = plan.files().size();
+            for (int index = 0; index < total; index++) {
+                GenerationPlan.FileSpec spec = plan.files().get(index);
+                String basePrompt = GenerationPrompts.fileUser(requirement, plan, spec, files);
+                String content = generateFile(spec.path(), basePrompt, planned, sink, usage);
+                if (FilePaths.isHtml(spec.path())) {
+                    content = tailwindInjector.inject(content);
+                }
+                files.put(spec.path(), content);
+                sink.file(spec.path(), content.getBytes(StandardCharsets.UTF_8).length);
+                taskService.updateProgress(taskId, 10 + (index + 1) * 70 / total);
+            }
+
+            List<String> errors = staticChecker.checkAll(files);
+            if (!errors.isEmpty()) {
+                sink.check(false, errors);
+                throw new GenerationException("CHECK_FAILED", String.join("；", errors));
+            }
+            sink.check(true, List.of());
+            taskService.updateProgress(taskId, 90);
+
+            AppVersion version = versionService.save(appId, task.getUserId(), taskId, files);
+            succeeded = true;
+            try {
+                chatService.add(appId, task.getUserId(), ChatMessage.ROLE_ASSISTANT,
+                        summary(files, version), taskId);
+            } catch (RuntimeException ex) {
+                log.warn("failed to save assistant message, taskId={}", taskId, ex);
+            }
+
+            doneData = new LinkedHashMap<>();
+            doneData.put("taskId", taskId);
+            doneData.put("versionId", version.getId());
+            doneData.put("versionNo", version.getVersionNo());
+            doneData.put("previewUrl", previewTokenService.url(appId, version.getVersionNo()));
+            doneData.put("fileCount", files.size());
+            doneData.put("promptTokens", usage[0]);
+            doneData.put("completionTokens", usage[1]);
+            // 先发 done 再改任务状态，订阅方看到任务结束时 done 一定已经在事件日志里
+            sink.done(doneData);
+            taskService.markSucceeded(taskId, usage[0], usage[1]);
+        } catch (ClientGoneException ex) {
+            if (succeeded) {
+                // 版本已经保存，只是通知没发出去；补写一条 done，任务按成功处理
+                if (doneData != null) {
+                    try {
+                        sink.done(doneData);
+                    } catch (ClientGoneException ignored) {
+                        // 连接已断开，事件已尽量写入日志
+                    }
+                }
+                taskService.markSucceeded(taskId, usage[0], usage[1]);
+                log.info("client gone after version saved, taskId={}", taskId);
+            } else {
+                log.info("generation aborted, client gone, taskId={}", taskId);
+                taskService.markFailed(taskId, "浏览器连接中断，生成已中止");
+                restoreAppStatus(appId);
+            }
+        } catch (GenerationException ex) {
+            log.warn("generation failed, taskId={}, code={}, message={}", taskId, ex.getCode(), ex.getMessage());
+            addAssistantMessage(appId, task.getUserId(), "生成失败：" + ex.getMessage(), taskId);
+            restoreAppStatus(appId);
+            emitError(sink, ex.getCode(), ex.getMessage());
+            taskService.markFailed(taskId, ex.getMessage());
+        } catch (Exception ex) {
+            if (succeeded) {
+                log.error("post-save step failed, taskId={}", taskId, ex);
+                taskService.markSucceeded(taskId, usage[0], usage[1]);
+                return;
+            }
+            log.error("generation crashed, taskId={}", taskId, ex);
+            addAssistantMessage(appId, task.getUserId(), "生成失败，请稍后重试", taskId);
+            restoreAppStatus(appId);
+            emitError(sink, "INTERNAL_ERROR", "生成失败，请稍后重试");
+            taskService.markFailed(taskId, "生成失败，请稍后重试");
+        } finally {
+            if (!succeeded) {
+                log.info("generation finished without new version, taskId={}", taskId);
+            }
+        }
+    }
+
+    private GenerationPlan plan(String requirement, GenerationSink sink, int[] usage) {
+        ModelGateway.ModelReply reply = modelGateway.stream(
+                GenerationPrompts.PLAN_SYSTEM,
+                GenerationPrompts.planUser(requirement),
+                chunk -> sink.delta("plan", chunk));
+        addUsage(usage, reply);
+        try {
+            return codeProtocol.parsePlan(reply.content());
+        } catch (GenerationException first) {
+            ModelGateway.ModelReply repaired = modelGateway.stream(
+                    GenerationPrompts.PLAN_SYSTEM,
+                    GenerationPrompts.planRepair(reply.content()),
+                    chunk -> sink.delta("plan", chunk));
+            addUsage(usage, repaired);
+            return codeProtocol.parsePlan(repaired.content());
+        }
+    }
+
+    private String generateFile(String path, String basePrompt, Set<String> planned,
+                                GenerationSink sink, int[] usage) {
+        int retries = Math.max(0, appProperties.generation().maxFileRetries());
+        List<String> errors = List.of();
+        for (int attempt = 0; attempt <= retries; attempt++) {
+            String prompt = attempt == 0 ? basePrompt : GenerationPrompts.retryUser(basePrompt, errors);
+            ModelGateway.ModelReply reply = modelGateway.stream(
+                    GenerationPrompts.FILE_SYSTEM,
+                    prompt,
+                    chunk -> sink.delta(path, chunk));
+            addUsage(usage, reply);
+            try {
+                String code = codeProtocol.extractCode(reply.content(), FilePaths.extension(path));
+                errors = new ArrayList<>(staticChecker.checkFile(path, code));
+                errors.addAll(staticChecker.checkReferences(path, code, planned));
+                if (errors.isEmpty()) {
+                    return code;
+                }
+            } catch (GenerationException ex) {
+                errors = List.of(ex.getMessage());
+            }
+            if (attempt == retries) {
+                sink.check(false, errors);
+                throw new GenerationException("CHECK_FAILED",
+                        path + " 未通过检查：" + String.join("；", errors));
+            }
+            log.info("file check failed, retrying, path={}, errors={}", path, errors);
+        }
+        throw new GenerationException("CHECK_FAILED", path + " 未通过检查");
+    }
+
+    private static void addUsage(int[] usage, ModelGateway.ModelReply reply) {
+        usage[0] += reply.promptTokens();
+        usage[1] += reply.completionTokens();
+    }
+
+    private String requirementOf(GenerationTask task, App app) {
+        String instruction = chatService.requirementOf(task.getId());
+        return StringUtils.hasText(instruction) ? instruction : app.getInitPrompt();
+    }
+
+    private String summary(Map<String, String> files, AppVersion version) {
+        return "已生成 " + files.size() + " 个文件（" + String.join("、", files.keySet())
+                + "），版本 v" + version.getVersionNo() + "。可以在右侧预览，也可以补充要求重新生成。";
+    }
+
+    private void addAssistantMessage(Long appId, Long userId, String content, Long taskId) {
+        try {
+            chatService.add(appId, userId, ChatMessage.ROLE_ASSISTANT,
+                    content.length() > 500 ? content.substring(0, 500) : content, taskId);
+        } catch (RuntimeException ex) {
+            log.warn("failed to save chat message, taskId={}", taskId, ex);
+        }
+    }
+
+    private void emitError(GenerationSink sink, String code, String message) {
+        try {
+            sink.error(code, message);
+        } catch (ClientGoneException ignored) {
+            // 连接已断开，没有可写出的地方
+        }
+    }
+
+    private void restoreAppStatus(Long appId) {
+        if (appMapper.selectById(appId) == null) {
+            return;
+        }
+        Long fileCount = appFileMapper.selectCount(
+                Wrappers.<AppFile>query().eq("app_id", appId));
+        appMapper.update(null, Wrappers.<App>update()
+                .eq("id", appId)
+                .set("status", fileCount != null && fileCount > 0 ? "ready" : "failed"));
+    }
+}

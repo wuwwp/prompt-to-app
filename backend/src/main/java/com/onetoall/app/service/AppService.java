@@ -82,7 +82,7 @@ public class AppService {
         appMapper.deleteById(id);
     }
 
-    private App requireOwned(UserPrincipal principal, Long id) {
+    public App requireOwned(UserPrincipal principal, Long id) {
         App app = appMapper.selectById(id);
         if (app == null) {
             throw BusinessException.notFound("应用不存在");

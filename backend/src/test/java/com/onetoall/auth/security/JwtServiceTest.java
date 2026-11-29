@@ -29,7 +29,9 @@ class JwtServiceTest {
         when(redis.opsForValue()).thenReturn(ops);
         AppProperties properties = new AppProperties(
                 new AppProperties.Jwt("0123456789abcdef0123456789abcdef", 3600, "token", false),
-                new AppProperties.Admin("", ""));
+                new AppProperties.Admin("", ""),
+                new AppProperties.Generation(2, 180),
+                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"));
         jwtService = new JwtService(properties, redis);
     }
 
@@ -64,7 +66,9 @@ class JwtServiceTest {
     void shortSecretFailsFast() {
         AppProperties bad = new AppProperties(
                 new AppProperties.Jwt("short", 3600, "token", false),
-                new AppProperties.Admin("", ""));
+                new AppProperties.Admin("", ""),
+                new AppProperties.Generation(2, 180),
+                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"));
 
         assertThatThrownBy(() -> new JwtService(bad, redis))
                 .isInstanceOf(IllegalStateException.class);
