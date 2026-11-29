@@ -76,6 +76,12 @@
 **方案**：用 `netstat -ano | findstr :8123` 找 PID，`taskkill` 结束；启动前先确认端口。
 **验证**：重启日志不再出现 port in use。
 
+### P13 分页与鉴权的重复实现
+
+**问题**：应用列表与管理员列表各写一套游标分页；令牌读取、Cookie 构造、错误响应各有两份，令牌 Cookie 名还在一处硬编码。
+**方案**：抽出 `CursorPage`、`TokenResolver`、`AuthCookie`、`ApiErrorWriter`；管理员列表下沉到 `AdminUserService`；账号创建合并到 `AuthService.createAccount`；JWT 解析器复用一个实例。
+**取舍**：多了几个小类，换来单一实现；安全层与 MVC 层的错误消息仍是两份常量，后续可再收敛。
+
 ## 2. 难点与问题记录
 
 > 格式：现象 → 原因 → 方案 → 验证方式。新问题按时间追加。

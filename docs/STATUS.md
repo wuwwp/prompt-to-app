@@ -4,35 +4,40 @@
 
 ## 当前
 
-- 阶段：0 地基（已完成）
+- 阶段：0 地基（已完成）；视觉重做进行中
 - 最近更新：2026-11-29
-- 进行中：无
+- 进行中：首页样张已按新设计语言完成，登录 / 注册 / 详情页待套用
 - 阻塞：无
 
 ## 已完成
 
 - 阶段 0：注册登录与 JWT、角色权限、应用 CRUD、前后端骨架
+- 后端清理：游标分页、令牌解析、Cookie 构造、错误响应统一；13 个单元测试通过
+- 设计系统：`docs/DESIGN.md` 定义色板、字体、间距、组件与动效规则；首页已按新语言重做
 - 仓库：`wuwwp/prompt-to-app`，主分支 `main`
-- 环境：内网虚拟机安装 JDK 21、Maven 3.9.16、Node 22；MySQL 8.4（`127.0.0.1:3307`）与 Redis（`127.0.0.1:6381`）容器运行中；SSH 免密已配置
-- 模型：百炼 Key 验证通过，`qwen3-coder-flash` 流式正常，首字约 0.35 秒，未触发额度错误
+- 环境：内网虚拟机安装 JDK 21、Maven 3.9.16、Node 22；MySQL 8.4（`127.0.0.1:3307`）与 Redis（`127.0.0.1:6381`）容器运行中
+- 模型：百炼 Key 验证通过，`qwen3-coder-flash` 流式正常，首字约 0.35 秒
 
 ## 阶段交接记录
 
 | 阶段 | 完成日期 | 验收结果 | 演示地址 | 已知问题 | 下一阶段入口 |
 |---|---|---|---|---|---|
 | 0 地基 | 2026-11-29 | R1–R5 通过；13 个单元测试 | 本地 5173 | 集成测试未自动化；CSRF 关闭依赖 SameSite=Strict | 阶段 1：模型接入与生成任务 |
-| 1 生成闭环 | - | - | - | - | - |
+| 视觉重做 | 2026-11-29 | 首页样张通过 | 本地 5173 | 登录/详情未套用；前端包体偏大 | 阶段 1 前完成 |
 
-## 阶段 0 交接（2026-11-29）
+## 当前交接（compact 前）
 
-- 完成的需求：R1–R5
-- 验收结果：REQUIREMENTS §4 阶段 0 全绿；后端 13 个单元测试通过；curl 与浏览器实测注册、登录、登出、创建、改名、删除、越权 403
-- 运行方式：依赖 `deploy/docker-compose.yml`；后端 `backend/run-local.sh`；前端 `npm run dev`；远程数据库先做 SSH 本地转发
-- 演示步骤：注册账号 → 登录 → 创建应用 → 列表看到 → 进详情 → 改名 → 删除
-- 已知问题：本机无 Docker，集成测试暂未自动化；CSRF 关闭，依赖 SameSite=Strict；开发环境 Cookie 未启用 Secure
-- 下一阶段前置：模型 Key 已验证；`generation_task`、`app_file`、`app_version` 表已建
-- 关键入口：`AuthController`、`AppController`、`SecurityConfig`、`V1__init.sql`
-- 决策变更：Spring Boot 4 使用 Jackson 3，Flyway 自动配置拆为独立模块，详见 ENGINEERING_LOG
+- 下一步：把设计系统套到登录 / 注册 / 详情页，然后进入阶段 1（生成任务、SSE、文件树、预览）
+- 运行方式：
+  - 数据库隧道：`ssh -N -L 3307:127.0.0.1:3307 -L 6381:127.0.0.1:6381 <user>@<host>`
+  - 后端：`cd backend && bash run-local.sh`
+  - 前端：`cd frontend && npm run dev`
+- 已知问题：
+  - 登录/注册页仍是旧品牌文案与无衬线标题，未套用 DESIGN.md
+  - 前端 JS 约 949 KB（Arco 全量引入），字体 3.6 MB（600 中文子集，含 woff 回退）
+  - 集成测试仍靠手工；CSRF 依赖 SameSite=Strict；开发环境 Cookie 未开 Secure
+- 关键入口：`AuthController`、`AppController`、`SecurityConfig`、`CursorPage`、`StatusDot.vue`、`HomeView.vue`
+- 决策变更：图标改用 Arco 自带图标；品牌幼苗为内联 SVG；手动换肤仍以 Arco 为组件基础
 
 ## 交接记录模板
 
@@ -55,4 +60,4 @@
 - [x] ENGINEERING_LOG 记录本阶段的问题与方案
 - [x] 本文件写入交接记录
 - [x] 演示可从零复现（命令与步骤写入本文件）
-- [x] 提交前确认内部文件未入库（提交时检查）
+- [x] 提交前确认内部文件未入库
