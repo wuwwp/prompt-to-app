@@ -38,6 +38,8 @@ const instruction = ref('')
 const pendingUserText = ref('')
 const generating = ref(false)
 const chatBody = ref<HTMLElement | null>(null)
+const chatLoadMore = ref<HTMLElement | null>(null)
+const loadingOlder = ref(false)
 
 interface GenerationState {
   plan: PlanFile[]
@@ -72,6 +74,7 @@ const elapsedLabel = computed(() => {
 
 let source: EventSource | null = null
 let timer: number | undefined
+let chatObserver: IntersectionObserver | null = null
 
 async function fetchWorkspace(appId: number, withPreview = true) {
   const [detail, page, versionList, preview] = await Promise.all([
@@ -130,14 +133,35 @@ async function refreshAll(keepPreview = false) {
 }
 
 async function loadOlder() {
-  if (!app.value || !nextCursor.value) return
+  if (!app.value || !nextCursor.value || loadingOlder.value) return
+  loadingOlder.value = true
+  const container = chatBody.value
+  const previousHeight = container?.scrollHeight ?? 0
+  const previousTop = container?.scrollTop ?? 0
   try {
     const page = await chatApi.page(app.value.id, nextCursor.value)
     messages.value = [...messages.value, ...page.items]
     nextCursor.value = page.nextCursor
+    await nextTick()
+    if (container) {
+      container.scrollTop = previousTop + (container.scrollHeight - previousHeight)
+    }
   } catch (error) {
     Message.error((error as Error).message)
+  } finally {
+    loadingOlder.value = false
   }
+}
+
+function setupChatObserver() {
+  chatObserver?.disconnect()
+  if (!chatBody.value || !chatLoadMore.value) return
+  chatObserver = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) {
+      loadOlder()
+    }
+  }, { root: chatBody.value, rootMargin: '80px' })
+  chatObserver.observe(chatLoadMore.value)
 }
 
 async function send(initial = false) {
@@ -293,7 +317,10 @@ function formatBytes(bytes: number) {
 
 watch(() => generation.tail, scrollToBottom)
 watch(loading, (value) => {
-  if (!value) scrollToBottom()
+  if (!value) {
+    scrollToBottom()
+    nextTick(setupChatObserver)
+  }
 })
 watch(generating, (value) => {
   if (value) scrollToBottom()
@@ -302,6 +329,7 @@ watch(generating, (value) => {
 onMounted(load)
 onBeforeUnmount(() => {
   closeSource()
+  chatObserver?.disconnect()
   clearInterval(timer)
 })
 </script>
@@ -339,13 +367,15 @@ onBeforeUnmount(() => {
         <div class="panes">
           <section class="chat card">
             <div ref="chatBody" class="chat-body">
+              <div ref="chatLoadMore" class="load-more">
+                <template v-if="nextCursor">
+                  {{ loadingOlder ? '正在加载更早的对话…' : '向上滚动，加载更早的对话' }}
+                </template>
+              </div>
               <div class="chat-intro">
                 <span class="seal seal--outline serif">种</span>
                 <p class="serif">把想法说清楚，剩下的交给它。</p>
               </div>
-              <button v-if="nextCursor" class="load-more" @click="loadOlder">
-                加载更早的对话
-              </button>
               <article
                 v-for="message in orderedMessages"
                 :key="message.id"
@@ -551,20 +581,12 @@ onBeforeUnmount(() => {
 }
 
 .load-more {
-  display: block;
-  margin: 0 auto 16px;
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-  border-radius: 2px;
-  background: transparent;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--ink-3);
   font-size: 11px;
-  cursor: pointer;
-}
-
-.load-more:hover {
-  color: var(--ink);
-  border-color: var(--line-strong);
 }
 
 .msg {

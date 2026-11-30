@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Message } from '@arco-design/web-vue'
-import { IconArrowRight, IconDown } from '@arco-design/web-vue/es/icon'
+import { IconArrowRight } from '@arco-design/web-vue/es/icon'
 import { appApi, type AppItem } from '../api/apps'
 import StatusDot from '../components/StatusDot.vue'
 import { chineseNumeral, deriveAppName } from '../utils/app'
@@ -14,8 +14,12 @@ const nextCursor = ref<string | null>(null)
 const prompt = ref('')
 const loading = ref(false)
 const creating = ref(false)
+const loadMore = ref<HTMLElement | null>(null)
+let observer: IntersectionObserver | null = null
 
 async function load(reset = false) {
+  if (loading.value) return
+  if (!reset && !nextCursor.value) return
   loading.value = true
   try {
     const page = await appApi.page(reset ? null : nextCursor.value)
@@ -25,7 +29,15 @@ async function load(reset = false) {
     Message.error((error as Error).message)
   } finally {
     loading.value = false
+    await nextTick()
+    if (nextCursor.value && loadMore.value && inViewport(loadMore.value)) {
+      load()
+    }
   }
+}
+
+function inViewport(element: HTMLElement) {
+  return element.getBoundingClientRect().top <= window.innerHeight + 200
 }
 
 async function create() {
@@ -46,7 +58,19 @@ async function create() {
   }
 }
 
-onMounted(() => load(true))
+onMounted(async () => {
+  await load(true)
+  observer = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) {
+      load()
+    }
+  }, { rootMargin: '200px' })
+  if (loadMore.value) {
+    observer.observe(loadMore.value)
+  }
+})
+
+onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
@@ -154,10 +178,12 @@ onMounted(() => load(true))
         </router-link>
       </div>
 
-      <button v-if="nextCursor" class="more" @click="load()">
-        继续展开
-        <IconDown class="icon" />
-      </button>
+      <div ref="loadMore" class="more">
+        <template v-if="nextCursor">
+          {{ loading ? '正在加载…' : '继续向下滚动，加载更多' }}
+        </template>
+        <span v-else-if="apps.length > 0" class="muted">已经到底了</span>
+      </div>
     </section>
   </div>
 </template>
@@ -422,20 +448,11 @@ onMounted(() => load(true))
 .more {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 28px auto 0;
-  padding: 8px 14px;
-  border: 1px solid var(--line);
-  border-radius: 2px;
-  background: transparent;
-  color: var(--ink-2);
+  justify-content: center;
+  min-height: 40px;
+  margin-top: 24px;
+  color: var(--ink-3);
   font-size: 12px;
-  cursor: pointer;
-}
-
-.more:hover {
-  border-color: var(--line-strong);
-  color: var(--ink);
 }
 
 @media (max-width: 720px) {
