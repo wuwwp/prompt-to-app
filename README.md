@@ -29,6 +29,7 @@ JDK 21 · Spring Boot 4.2 · Spring AI 2.1 · MyBatis-Plus · MySQL · Redis · 
 - [数据库设计](docs/DATABASE.md)
 - [路线图](docs/ROADMAP.md)
 - [工程记录](docs/ENGINEERING_LOG.md)
+- [性能记录](docs/PERFORMANCE.md)
 - [项目状态](docs/STATUS.md)
 
 ## 本地依赖

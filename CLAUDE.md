@@ -22,7 +22,7 @@ docs/       公开文档；docs/internal/ 为本地笔记，不提交
 - 需求与验收标准见 @docs/REQUIREMENTS.md（R1–R24、N1–N7）
 - 接口约定见 @docs/API.md，表结构见 @docs/DATABASE.md
 - 排期看 @docs/ROADMAP.md（七个阶段，按顺序推进，每阶段结束可演示）
-- 排查历史问题看 @docs/ENGINEERING_LOG.md
+- 排查历史问题看 @docs/ENGINEERING_LOG.md，性能前后数字看 @docs/PERFORMANCE.md
 - 本地虚拟机、端口与凭据见 `docs/internal/env.md`；`docs/internal/` 由 .gitignore 排除
 
 ## 文档维护
@@ -31,6 +31,7 @@ docs/       公开文档；docs/internal/ 为本地笔记，不提交
 - 阶段完成时按 @docs/STATUS.md 的检查清单执行：勾选 REQUIREMENTS §4、更新 ROADMAP、追加 ENGINEERING_LOG、写交接记录；完成后提示用户执行 `/compact`
 - 公开文档面向使用者与开发者，描述项目本身；参考来源写在内部笔记里
 - 解决非显而易见的问题后，按「现象 → 原因 → 方案 → 验证」追加到 ENGINEERING_LOG
+- 性能优化必须把前后数字写入 `docs/PERFORMANCE.md`：结构性指标（事件数、查询数、扫描次数）优先，耗时指标注明测试环境与口径
 - 被纠正后，把可复用的规则补进本文件；某条规则已不能防止错误时删掉它
 - 提交前用 `git status` 确认只包含公开文档与代码
 
