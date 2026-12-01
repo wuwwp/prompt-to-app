@@ -43,13 +43,31 @@ public final class GenerationPrompts {
     }
 
     public static String requirement(String original, String instruction) {
+        return requirement(original, instruction, List.of());
+    }
+
+    /**
+     * 需求 = 原始需求 + 本次要求；最近几次要求只用来理解“再深一点”“刚才那个”这类指代，
+     * 明确告诉模型当前文件才是最新状态，避免旧要求被重新执行。
+     */
+    public static String requirement(String original, String instruction, List<String> history) {
+        StringBuilder prompt = new StringBuilder();
         if (instruction == null || instruction.isBlank()) {
-            return original == null ? "" : original;
+            prompt.append(original == null ? "" : original);
+        } else if (original == null || original.isBlank() || instruction.equals(original)) {
+            prompt.append(instruction);
+        } else {
+            prompt.append("原始需求：\n").append(original)
+                    .append("\n\n本次修改要求：\n").append(instruction);
         }
-        if (original == null || original.isBlank() || instruction.equals(original)) {
-            return instruction;
+        if (history != null && !history.isEmpty()) {
+            prompt.append("\n\n最近几次的要求（仅用于理解指代；当前文件是最新状态，以文件为准，"
+                    + "不要重新执行已生效的旧要求）：\n");
+            for (String item : history) {
+                prompt.append("- ").append(trim(item, 200)).append('\n');
+            }
         }
-        return "原始需求：\n" + original + "\n\n本次修改要求：\n" + instruction;
+        return prompt.toString();
     }
 
     public static String planUser(String requirement, Set<String> existingPaths) {

@@ -35,9 +35,18 @@ public final class EditPrompts {
     }
 
     public static String user(String instruction, ElementRange element, String fragment,
-                              List<CssRule> rules, Map<String, String> files) {
+                              List<CssRule> rules, Map<String, String> files,
+                              List<String> history) {
         StringBuilder prompt = new StringBuilder();
         prompt.append("修改要求：\n").append(instruction).append("\n\n");
+        if (history != null && !history.isEmpty()) {
+            prompt.append("最近几次的要求（仅用于理解指代；当前文件是最新状态）：\n");
+            for (String item : history) {
+                prompt.append("- ").append(item.length() > 200 ? item.substring(0, 200) : item)
+                        .append('\n');
+            }
+            prompt.append('\n');
+        }
         prompt.append("选中元素：\n")
                 .append("- 文件：").append(element.path()).append('\n')
                 .append("- data-oid：").append(element.oid()).append('\n')

@@ -11,18 +11,41 @@ const props = defineProps<{
   statusText: string
   pendingUserText: string
   liveTail: string
+  retryMessageId: number | null
   loadOlder: () => Promise<void>
 }>()
 
-const emit = defineEmits<{ send: [] }>()
+const emit = defineEmits<{
+  send: []
+  retry: [payload: { messageId: number; instruction: string }]
+}>()
 const instruction = defineModel<string>('instruction', { required: true })
 
 const canSend = computed(() => instruction.value.trim().length > 0)
 const orderedMessages = computed(() => [...props.messages].reverse())
 
+const editingId = ref<number | null>(null)
+const retryText = ref('')
+
 function send() {
   if (!canSend.value || props.generating) return
   emit('send')
+}
+
+function beginRetry(message: ChatMessageItem) {
+  editingId.value = message.id
+  retryText.value = message.content
+}
+
+function cancelRetry() {
+  editingId.value = null
+  retryText.value = ''
+}
+
+function submitRetry(message: ChatMessageItem) {
+  if (!retryText.value.trim()) return
+  emit('retry', { messageId: message.id, instruction: retryText.value.trim() })
+  cancelRetry()
 }
 const body = ref<HTMLElement | null>(null)
 const loadMore = ref<HTMLElement | null>(null)
@@ -101,6 +124,27 @@ onBeforeUnmount(() => observer?.disconnect())
       >
         <span class="msg-role eyebrow">{{ message.role === 'user' ? '你' : '生长' }}</span>
         <p class="msg-text">{{ message.content }}</p>
+        <div v-if="message.id === retryMessageId && editingId !== message.id" class="msg-actions">
+          <a-button size="mini" type="text" @click="beginRetry(message)">改一下重试</a-button>
+        </div>
+        <div v-if="editingId === message.id" class="retry-box">
+          <textarea v-model="retryText" rows="3" />
+          <div class="retry-foot">
+            <span class="hint muted">会回到这条消息发出之前的版本，重新生成</span>
+            <span class="retry-buttons">
+              <a-button size="mini" type="text" @click="cancelRetry">取消</a-button>
+              <a-button
+                size="mini"
+                type="primary"
+                :disabled="!retryText.trim()"
+                :loading="starting"
+                @click="submitRetry(message)"
+              >
+                重试
+              </a-button>
+            </span>
+          </div>
+        </div>
       </article>
       <article v-if="pendingUserText" class="msg user">
         <span class="msg-role eyebrow">你</span>
@@ -211,6 +255,44 @@ onBeforeUnmount(() => observer?.disconnect())
   border-radius: 6px 2px 6px 6px;
   background: var(--accent-soft);
   color: var(--ink);
+}
+
+.msg-actions {
+  margin-top: 2px;
+}
+
+.retry-box {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.retry-box textarea {
+  display: block;
+  width: 100%;
+  resize: none;
+  padding: 8px 10px;
+  border: 1px solid var(--accent-line);
+  border-radius: 2px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.7;
+  outline: none;
+}
+
+.retry-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.retry-buttons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .msg.live .msg-text {

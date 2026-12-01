@@ -116,7 +116,7 @@ export function useAppWorkspace() {
   }
 
   async function createTask(
-    payload: { type: string; oid?: string; instruction?: string },
+    payload: { type: string; oid?: string; retryMessageId?: number; instruction?: string },
     pendingText: string,
   ) {
     if (!app.value || generating.value) return false
@@ -150,6 +150,16 @@ export function useAppWorkspace() {
   async function startInitial() {
     if (!app.value || generating.value) return false
     return createTask({ type: 'generate' }, app.value.initPrompt)
+  }
+
+  /** 重试：丢弃这条消息及其之后的对话，从它之前那一版用改过的要求重新生成。 */
+  async function retry(messageId: number, instruction: string) {
+    const text = instruction.trim()
+    if (!text) {
+      Message.warning('先写下要改什么')
+      return false
+    }
+    return createTask({ type: 'generate', retryMessageId: messageId, instruction: text }, text)
   }
 
   /** 点选修改：只带目标 oid 与一句话要求，由后端取片段替换。 */
@@ -297,6 +307,7 @@ export function useAppWorkspace() {
     loadOlder,
     start,
     startInitial,
+    retry,
     startEdit,
   }
 }

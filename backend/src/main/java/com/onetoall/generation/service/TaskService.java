@@ -8,6 +8,7 @@ import com.onetoall.common.security.UserPrincipal;
 import com.onetoall.generation.ai.ModelGateway;
 import com.onetoall.generation.dto.TaskCreateRequest;
 import com.onetoall.generation.dto.TaskVO;
+import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.entity.ChatMessage;
 import com.onetoall.generation.entity.GenerationTask;
 import com.onetoall.generation.mapper.GenerationTaskMapper;
@@ -32,6 +33,7 @@ public class TaskService {
     private final ChatService chatService;
     private final ModelGateway modelGateway;
     private final ObjectMapper objectMapper;
+    private final VersionService versionService;
 
     @Transactional
     public TaskVO create(UserPrincipal principal, Long appId, TaskCreateRequest request,
@@ -71,9 +73,12 @@ public class TaskService {
                     "这个应用还有生成任务没结束");
         }
 
+        if (request.retryMessageId() != null) {
+            payload = prepareRetry(appId, request.retryMessageId(), edit);
+        }
         String instruction = StringUtils.hasText(request.instruction())
                 ? request.instruction().trim()
-                : edit ? "" : app.getInitPrompt();
+                : edit || request.retryMessageId() != null ? "" : app.getInitPrompt();
         if (!StringUtils.hasText(instruction)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "EMPTY_INSTRUCTION",
                     edit ? "请先描述要改什么" : "请先描述需求");
@@ -105,6 +110,31 @@ public class TaskService {
         chatService.add(appId, principal.id(), ChatMessage.ROLE_USER, instruction, task.getId());
         GenerationTask saved = taskMapper.selectById(task.getId());
         return TaskVO.from(saved == null ? task : saved);
+    }
+
+    /**
+     * 重试 = 丢弃这条消息及其之后的对话，从它之前的那一版重新生成。
+     * 返回生成链路用的 payload：基准版本号，0 表示从空白页面开始。
+     */
+    private String prepareRetry(Long appId, Long messageId, boolean edit) {
+        if (edit) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "RETRY_NOT_SUPPORTED",
+                    "点选修改不能重试，请重新选中元素");
+        }
+        ChatMessage target = chatService.find(appId, messageId);
+        if (target == null || !ChatMessage.ROLE_USER.equals(target.getRole())
+                || target.getVersionNo() == null) {
+            throw BusinessException.notFound("这条消息不能重试");
+        }
+        AppVersion latest = versionService.latest(appId);
+        if (latest == null || !latest.getVersionNo().equals(target.getVersionNo())) {
+            throw new BusinessException(HttpStatus.CONFLICT, "RETRY_NOT_LATEST",
+                    "只能重试最近一次生成");
+        }
+        AppVersion base = versionService.previous(appId, target.getVersionNo());
+        int baseVersionNo = base == null ? 0 : base.getVersionNo();
+        chatService.deleteFromVersion(appId, target.getVersionNo());
+        return objectMapper.writeValueAsString(Map.of("baseVersionNo", baseVersionNo));
     }
 
     public GenerationTask requireOwned(UserPrincipal principal, Long taskId) {

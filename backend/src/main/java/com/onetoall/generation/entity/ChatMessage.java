@@ -22,5 +22,6 @@ public class ChatMessage {
     private String role;
     private String content;
     private Long taskId;
+    private Integer versionNo;
     private LocalDateTime createdAt;
 }

@@ -68,10 +68,12 @@ class GenerationServiceTest {
                 new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"));
         RuntimeCheckProperties runtimeCheck =
                 new RuntimeCheckProperties(false, "msedge", 25, 1);
+        ObjectMapper objectMapper = new ObjectMapper();
         generationService = new GenerationService(appMapper, appFileMapper, taskService,
-                versionService, chatService, modelGateway, new CodeProtocol(new ObjectMapper()),
+                versionService, chatService, modelGateway, new CodeProtocol(objectMapper),
                 new StaticChecker(), new TailwindInjector(),
-                new PreviewTokenService(properties), runtimeChecker, properties, runtimeCheck);
+                new PreviewTokenService(properties), runtimeChecker, properties, runtimeCheck,
+                objectMapper);
 
         App app = new App();
         app.setId(1L);

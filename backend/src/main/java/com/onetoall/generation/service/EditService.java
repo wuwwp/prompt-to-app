@@ -91,8 +91,10 @@ public class EditService {
             if (instruction == null || instruction.isBlank()) {
                 throw new GenerationException("EMPTY_INSTRUCTION", "缺少修改要求");
             }
+            List<String> history = chatService.recentInstructions(appId, taskId, 3);
 
-            ElementPatchApplier.Applied applied = applyPatch(element, rules, files, instruction, sink, usage);
+            ElementPatchApplier.Applied applied = applyPatch(element, rules, files, instruction,
+                    history, sink, usage);
             taskService.updateProgress(taskId, 60);
 
             List<String> errors = check(applied);
@@ -117,6 +119,7 @@ public class EditService {
                     applied.files(), VersionService.SOURCE_EDIT);
             succeeded = true;
             addAssistantMessage(appId, task.getUserId(), summary(applied, version), taskId);
+            chatService.attachVersion(taskId, version.getVersionNo());
 
             doneData = new LinkedHashMap<>();
             doneData.put("taskId", taskId);
@@ -155,11 +158,13 @@ public class EditService {
      */
     private ElementPatchApplier.Applied applyPatch(ElementRange element, List<CssRule> rules,
                                                    Map<String, String> files, String instruction,
-                                                   GenerationSink sink, int[] usage) {
+                                                   List<String> history, GenerationSink sink,
+                                                   int[] usage) {
         String repair = null;
         for (int attempt = 0; attempt < PATCH_ATTEMPTS; attempt++) {
             try {
-                ElementPatch patch = requestPatch(element, rules, files, instruction, sink, usage, repair);
+                ElementPatch patch = requestPatch(element, rules, files, instruction, history,
+                        sink, usage, repair);
                 return ElementPatchApplier.apply(files, element, patch, rules);
             } catch (GenerationException ex) {
                 repair = ex.getMessage();
@@ -171,9 +176,10 @@ public class EditService {
 
     private ElementPatch requestPatch(ElementRange element, List<CssRule> rules,
                                       Map<String, String> files, String instruction,
-                                      GenerationSink sink, int[] usage, String repair) {
+                                      List<String> history, GenerationSink sink, int[] usage,
+                                      String repair) {
         String user = EditPrompts.user(instruction, element,
-                element.fragment(files.get(element.path())), rules, files);
+                element.fragment(files.get(element.path())), rules, files, history);
         if (repair != null) {
             user = EditPrompts.repairUser(user, repair);
         }

@@ -11,6 +11,7 @@ import com.onetoall.generation.dto.MessageVO;
 import com.onetoall.generation.dto.VersionDiffVO;
 import com.onetoall.generation.dto.VersionVO;
 import com.onetoall.generation.entity.AppVersion;
+import com.onetoall.generation.entity.ChatMessage;
 import com.onetoall.generation.preview.PreviewTokenService;
 import com.onetoall.generation.service.ChatService;
 import com.onetoall.generation.service.VersionDiffService;
@@ -71,6 +72,10 @@ public class AppContentController {
         UserPrincipal principal = SecurityUtils.current();
         appService.requireOwned(principal, appId);
         AppVersion version = versionService.rollback(appId, principal.id(), versionNo);
+        chatService.deleteAfterVersion(appId, versionNo);
+        chatService.add(appId, principal.id(), ChatMessage.ROLE_ASSISTANT,
+                "已回滚到 v" + versionNo + "，生成 v" + version.getVersionNo() + "。",
+                null, version.getVersionNo());
         return ApiResponse.ok(Map.of(
                 "versionId", version.getId(),
                 "versionNo", version.getVersionNo(),

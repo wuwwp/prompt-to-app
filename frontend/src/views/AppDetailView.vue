@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Message } from '@arco-design/web-vue'
 import { IconArrowLeft } from '@arco-design/web-vue/es/icon'
@@ -35,6 +35,7 @@ const {
   loadOlder,
   start,
   startInitial,
+  retry,
   startEdit,
 } = useAppWorkspace()
 
@@ -74,6 +75,18 @@ async function onRolledBack() {
 
 async function startInitialGeneration() {
   await startInitial()
+}
+
+/** 只有「产出当前最新版本的最近一条用户消息」可以重试。 */
+const retryMessageId = computed(() => {
+  const latest = versions.value[0]?.versionNo
+  if (!latest) return null
+  const newest = [...messages.value].reverse().find((item) => item.role === 'user')
+  return newest && newest.versionNo === latest ? newest.id : null
+})
+
+async function handleRetry(payload: { messageId: number; instruction: string }) {
+  await retry(payload.messageId, payload.instruction)
 }
 
 onMounted(async () => {
@@ -117,8 +130,10 @@ onMounted(async () => {
           :status-text="generation.statusText"
           :pending-user-text="pendingUserText"
           :live-tail="generation.tail"
+          :retry-message-id="retryMessageId"
           :load-older="loadOlderPage"
           @send="send"
+          @retry="handleRetry"
         />
         <StagePanel
           :generating="generating"

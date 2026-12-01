@@ -5,6 +5,7 @@ export interface ChatMessageItem {
   id: number
   role: 'user' | 'assistant' | 'system'
   content: string
+  versionNo: number | null
 }
 
 export interface TaskItem {
@@ -79,7 +80,15 @@ export const chatApi = {
 }
 
 export const taskApi = {
-  create: (appId: number, payload: { type?: string; oid?: string; instruction?: string }) =>
+  create: (
+    appId: number,
+    payload: {
+      type?: string
+      oid?: string
+      retryMessageId?: number
+      instruction?: string
+    },
+  ) =>
     request<TaskItem>({
       url: `/apps/${appId}/tasks`,
       method: 'post',

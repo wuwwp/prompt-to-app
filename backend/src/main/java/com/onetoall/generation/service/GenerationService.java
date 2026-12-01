@@ -26,6 +26,8 @@ import com.onetoall.generation.sse.GenerationSink;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -57,6 +59,7 @@ public class GenerationService {
     private final RuntimeChecker runtimeChecker;
     private final AppProperties appProperties;
     private final RuntimeCheckProperties runtimeCheckProperties;
+    private final ObjectMapper objectMapper;
 
     public void run(GenerationTask task, GenerationSink sink) {
         Long taskId = task.getId();
@@ -75,8 +78,7 @@ public class GenerationService {
             taskService.updateProgress(taskId, 5);
 
             String requirement = requirementOf(task, app);
-            Map<String, String> previous = App.STATUS_READY.equals(app.getStatus())
-                    ? previousFiles(appId) : Map.of();
+            Map<String, String> previous = previousFilesFor(task, app);
 
             GenerationPlan plan = includeExisting(
                     plan(requirement, previous.keySet(), sink, usage), previous);
@@ -109,6 +111,7 @@ public class GenerationService {
                     VersionService.SOURCE_GENERATE);
             succeeded = true;
             addAssistantMessage(appId, task.getUserId(), summary(files, version), taskId);
+            chatService.attachVersion(taskId, version.getVersionNo());
 
             doneData = new LinkedHashMap<>();
             doneData.put("taskId", taskId);
@@ -253,7 +256,34 @@ public class GenerationService {
 
     private String requirementOf(GenerationTask task, App app) {
         return GenerationPrompts.requirement(app.getInitPrompt(),
-                chatService.requirementOf(task.getId()));
+                chatService.requirementOf(task.getId()),
+                chatService.recentInstructions(app.getId(), task.getId(), 3));
+    }
+
+    /**
+     * 重试时从被重试消息之前的版本开始，而不是当前文件树；
+     * 普通生成与修改沿用当前文件树。
+     */
+    private Map<String, String> previousFilesFor(GenerationTask task, App app) {
+        Integer baseVersionNo = baseVersionNo(task);
+        if (baseVersionNo != null) {
+            if (baseVersionNo <= 0) {
+                return Map.of();
+            }
+            AppVersion base = versionService.find(app.getId(), baseVersionNo);
+            return base == null ? Map.of() : versionService.snapshot(base);
+        }
+        return App.STATUS_READY.equals(app.getStatus())
+                ? previousFiles(app.getId()) : Map.of();
+    }
+
+    private Integer baseVersionNo(GenerationTask task) {
+        String payload = task.getPayload();
+        if (payload == null || payload.isBlank()) {
+            return null;
+        }
+        JsonNode node = objectMapper.readTree(payload).get("baseVersionNo");
+        return node == null || node.isNull() ? null : node.asInt();
     }
 
     private Map<String, String> previousFiles(Long appId) {
