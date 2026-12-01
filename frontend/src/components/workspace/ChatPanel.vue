@@ -141,9 +141,13 @@ onBeforeUnmount(() => observer?.disconnect())
           <a-button size="mini" type="text" @click="beginRetry(message)">编辑并重新发送</a-button>
         </div>
         <div v-if="editingId === message.id" class="retry-box">
-          <textarea v-model="retryText" rows="3" />
+          <textarea
+            v-model="retryText"
+            rows="3"
+            @keydown.enter.exact.prevent="submitRetry(message)"
+          />
           <div class="retry-foot">
-            <span class="hint muted">发送后会立即删除这条消息之后的对话，再从这个位置重新生成</span>
+            <span class="hint muted">Enter 发送 · Shift+Enter 换行；发送会先删除这条消息之后的对话</span>
             <span class="retry-buttons">
               <a-button size="mini" type="text" @click="cancelRetry">取消</a-button>
               <a-button

@@ -120,7 +120,7 @@ public class EditService {
             AppVersion version = versionService.save(appId, task.getUserId(), taskId,
                     applied.files(), VersionService.SOURCE_EDIT);
             succeeded = true;
-            addAssistantMessage(appId, task.getUserId(), summary(applied, version), taskId);
+            addAssistantMessage(appId, task.getUserId(), summary(element, applied, version), taskId);
             chatService.attachVersion(taskId, version.getVersionNo());
 
             doneData = new LinkedHashMap<>();
@@ -254,9 +254,11 @@ public class EditService {
         taskService.markFailed(taskId, message);
     }
 
-    private String summary(ElementPatchApplier.Applied applied, AppVersion version) {
-        return "已修改 " + String.join("、", applied.changedFiles())
-                + "，版本 v" + version.getVersionNo() + "。";
+    private String summary(ElementRange element, ElementPatchApplier.Applied applied,
+                           AppVersion version) {
+        return "已修改 " + element.path() + " 里的 " + element.tag()
+                + "（" + element.oid() + "）" + "，版本 v" + version.getVersionNo()
+                + (applied.changedFiles().size() > 1 ? "，样式文件同步更新。" : "。");
     }
 
     private void addAssistantMessage(Long appId, Long userId, String content, Long taskId) {
