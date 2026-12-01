@@ -62,6 +62,6 @@ public class AppContentController {
                 "versionId", latest.getId(),
                 "versionNo", latest.getVersionNo(),
                 "fileCount", latest.getFileCount(),
-                "previewUrl", previewTokenService.url(appId, latest.getVersionNo())));
+                "previewUrl", previewTokenService.latestUrl(appId)));
     }
 }

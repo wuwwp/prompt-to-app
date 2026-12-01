@@ -17,12 +17,16 @@ import tools.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
- * 一次生成的成功产物在这里落盘：先替换当前文件树，再写全量版本快照。
+ * 产物落盘的唯一入口：按 path + hash 把当前文件树补齐成新树，再写全量版本快照。
+ * 只写变化的文件，未改动文件的数据库行与其 id 保持不变。
  * 检查不通过时不会调用本类，因此失败不会留下半成品。
  */
 @Service
@@ -30,6 +34,8 @@ import java.util.Map;
 public class VersionService {
 
     public static final String SOURCE_GENERATE = "generate";
+    public static final String SOURCE_EDIT = "edit";
+    public static final String SOURCE_ROLLBACK = "rollback";
 
     private final AppMapper appMapper;
     private final AppFileMapper appFileMapper;
@@ -37,7 +43,8 @@ public class VersionService {
     private final ObjectMapper objectMapper;
 
     @Transactional
-    public AppVersion save(Long appId, Long userId, Long taskId, Map<String, String> files) {
+    public AppVersion save(Long appId, Long userId, Long taskId,
+                           Map<String, String> files, String source) {
         App app = appMapper.selectOne(Wrappers.<App>lambdaQuery()
                 .eq(App::getId, appId)
                 .last("for update"));
@@ -45,17 +52,21 @@ public class VersionService {
             throw new GenerationException("APP_NOT_FOUND", "应用已不存在，产物未保存");
         }
 
-        appFileMapper.delete(Wrappers.<AppFile>lambdaQuery().eq(AppFile::getAppId, appId));
-        int sizeBytes = 0;
-        for (Map.Entry<String, String> entry : files.entrySet()) {
-            byte[] bytes = entry.getValue().getBytes(StandardCharsets.UTF_8);
-            AppFile file = new AppFile();
+        FileDiff diff = diff(files, existingRows(appId));
+        for (AppFile file : diff.inserts()) {
             file.setAppId(appId);
-            file.setPath(entry.getKey());
-            file.setContent(entry.getValue());
-            file.setHash(sha256(bytes));
             appFileMapper.insert(file);
-            sizeBytes += bytes.length;
+        }
+        for (AppFile file : diff.updates()) {
+            appFileMapper.update(null, Wrappers.<AppFile>lambdaUpdate()
+                    .eq(AppFile::getId, file.getId())
+                    .set(AppFile::getContent, file.getContent())
+                    .set(AppFile::getHash, file.getHash()));
+        }
+        if (!diff.deleteIds().isEmpty()) {
+            appFileMapper.delete(Wrappers.<AppFile>lambdaQuery()
+                    .eq(AppFile::getAppId, appId)
+                    .in(AppFile::getId, diff.deleteIds()));
         }
 
         AppVersion last = latest(appId);
@@ -64,11 +75,11 @@ public class VersionService {
         AppVersion version = new AppVersion();
         version.setAppId(appId);
         version.setVersionNo(nextNo);
-        version.setSource(SOURCE_GENERATE);
+        version.setSource(source);
         version.setTaskId(taskId);
         version.setSnapshot(objectMapper.writeValueAsString(files));
         version.setFileCount(files.size());
-        version.setSizeBytes(sizeBytes);
+        version.setSizeBytes(diff.sizeBytes());
         version.setCreatedBy(userId);
         appVersionMapper.insert(version);
 
@@ -76,6 +87,48 @@ public class VersionService {
                 .eq("id", appId)
                 .set("status", App.STATUS_READY));
         return version;
+    }
+
+    private List<AppFile> existingRows(Long appId) {
+        return appFileMapper.selectList(Wrappers.<AppFile>lambdaQuery()
+                .select(AppFile::getId, AppFile::getPath, AppFile::getHash)
+                .eq(AppFile::getAppId, appId));
+    }
+
+    /**
+     * 新树与现有行的差异：内容相同的不动，路径消失的删掉。
+     * 单独抽出来是为了不碰数据库也能验证“未改动文件不会被重写”。
+     */
+    static FileDiff diff(Map<String, String> files, List<AppFile> existing) {
+        Map<String, AppFile> byPath = existing.stream()
+                .collect(Collectors.toMap(AppFile::getPath, file -> file,
+                        (first, second) -> first, LinkedHashMap::new));
+        List<AppFile> inserts = new ArrayList<>();
+        List<AppFile> updates = new ArrayList<>();
+        int sizeBytes = 0;
+        for (Map.Entry<String, String> entry : files.entrySet()) {
+            byte[] bytes = entry.getValue().getBytes(StandardCharsets.UTF_8);
+            sizeBytes += bytes.length;
+            String hash = sha256(bytes);
+            AppFile row = byPath.remove(entry.getKey());
+            if (row == null) {
+                AppFile file = new AppFile();
+                file.setPath(entry.getKey());
+                file.setContent(entry.getValue());
+                file.setHash(hash);
+                inserts.add(file);
+            } else if (!hash.equals(row.getHash())) {
+                row.setContent(entry.getValue());
+                row.setHash(hash);
+                updates.add(row);
+            }
+        }
+        List<Long> deleteIds = byPath.values().stream().map(AppFile::getId).toList();
+        return new FileDiff(inserts, updates, deleteIds, sizeBytes);
+    }
+
+    record FileDiff(List<AppFile> inserts, List<AppFile> updates, List<Long> deleteIds,
+                    int sizeBytes) {
     }
 
     public List<VersionVO> list(Long appId) {
@@ -93,6 +146,14 @@ public class VersionService {
     public AppVersion latest(Long appId) {
         return appVersionMapper.selectOne(Wrappers.<AppVersion>lambdaQuery()
                 .select(AppVersion::getId, AppVersion::getVersionNo, AppVersion::getFileCount)
+                .eq(AppVersion::getAppId, appId)
+                .orderByDesc(AppVersion::getVersionNo)
+                .last("limit 1"));
+    }
+
+    /** 预览需要快照正文，这里的查询与 {@link #latest} 的区别就是多取 snapshot。 */
+    public AppVersion latestWithSnapshot(Long appId) {
+        return appVersionMapper.selectOne(Wrappers.<AppVersion>lambdaQuery()
                 .eq(AppVersion::getAppId, appId)
                 .orderByDesc(AppVersion::getVersionNo)
                 .last("limit 1"));

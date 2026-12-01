@@ -96,14 +96,15 @@ class GenerationServiceTest {
         AppVersion version = new AppVersion();
         version.setId(99L);
         version.setVersionNo(1);
-        when(versionService.save(eq(1L), eq(2L), eq(7L), any())).thenReturn(version);
+        when(versionService.save(eq(1L), eq(2L), eq(7L), any(), eq(VersionService.SOURCE_GENERATE))).thenReturn(version);
 
         CapturingSink sink = new CapturingSink();
         generationService.run(task, sink);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, String>> files = ArgumentCaptor.forClass(Map.class);
-        verify(versionService).save(eq(1L), eq(2L), eq(7L), files.capture());
+        verify(versionService).save(eq(1L), eq(2L), eq(7L), files.capture(),
+                eq(VersionService.SOURCE_GENERATE));
         assertThat(files.getValue()).containsKeys("index.html", "style.css", "app.js");
         assertThat(sink.planFiles).hasSize(3);
         assertThat(sink.files).containsExactly("index.html", "style.css", "app.js");
@@ -134,7 +135,7 @@ class GenerationServiceTest {
         AppVersion version = new AppVersion();
         version.setId(99L);
         version.setVersionNo(2);
-        when(versionService.save(eq(1L), eq(2L), eq(7L), any())).thenReturn(version);
+        when(versionService.save(eq(1L), eq(2L), eq(7L), any(), eq(VersionService.SOURCE_GENERATE))).thenReturn(version);
 
         generationService.run(task, new CapturingSink());
 
@@ -154,14 +155,14 @@ class GenerationServiceTest {
         AppVersion version = new AppVersion();
         version.setId(99L);
         version.setVersionNo(1);
-        when(versionService.save(eq(1L), eq(2L), eq(7L), any())).thenReturn(version);
+        when(versionService.save(eq(1L), eq(2L), eq(7L), any(), eq(VersionService.SOURCE_GENERATE))).thenReturn(version);
 
         CapturingSink sink = new CapturingSink();
         generationService.run(task, sink);
 
         verify(runtimeChecker, times(2)).check(any());
         verify(modelGateway, times(7)).stream(anyString(), anyString(), any());
-        verify(versionService).save(eq(1L), eq(2L), eq(7L), any());
+        verify(versionService).save(eq(1L), eq(2L), eq(7L), any(), eq(VersionService.SOURCE_GENERATE));
         assertThat(sink.done).isNotNull();
         assertThat(sink.error).isNull();
     }
@@ -175,7 +176,7 @@ class GenerationServiceTest {
         CapturingSink sink = new CapturingSink();
         generationService.run(task, sink);
 
-        verify(versionService, never()).save(any(), any(), any(), any());
+        verify(versionService, never()).save(any(), any(), any(), any(), any());
         verify(taskService).markFailed(eq(7L), anyString());
         assertThat(sink.done).isNull();
         assertThat(sink.error).isNotNull();

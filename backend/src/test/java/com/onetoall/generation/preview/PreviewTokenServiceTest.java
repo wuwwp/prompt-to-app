@@ -35,6 +35,23 @@ class PreviewTokenServiceTest {
         assertThat(service.verify(12L, 3, "")).isFalse();
     }
 
+    @Test
+    void latestUrlResolvesWithoutVersionNumber() {
+        String url = service.latestUrl(12L);
+        String token = url.substring(url.lastIndexOf('/', url.length() - 2) + 1, url.length() - 1);
+
+        assertThat(url).startsWith("http://127.0.0.1:8081/preview/12/latest/").endsWith("/");
+        assertThat(service.verifyLatest(12L, token)).isTrue();
+    }
+
+    @Test
+    void latestTokenIsNotAValidVersionToken() {
+        String token = service.latestToken(12L);
+
+        assertThat(service.verify(12L, 1, token)).isFalse();
+        assertThat(service.verifyLatest(13L, token)).isFalse();
+    }
+
     private AppProperties properties() {
         return new AppProperties(
                 new AppProperties.Jwt("test-secret", 3600, "token", false),

@@ -105,7 +105,8 @@ public class GenerationService {
             }
             taskService.updateProgress(taskId, 90);
 
-            AppVersion version = versionService.save(appId, task.getUserId(), taskId, files);
+            AppVersion version = versionService.save(appId, task.getUserId(), taskId, files,
+                    VersionService.SOURCE_GENERATE);
             succeeded = true;
             addAssistantMessage(appId, task.getUserId(), summary(files, version), taskId);
 
@@ -113,7 +114,7 @@ public class GenerationService {
             doneData.put("taskId", taskId);
             doneData.put("versionId", version.getId());
             doneData.put("versionNo", version.getVersionNo());
-            doneData.put("previewUrl", previewTokenService.url(appId, version.getVersionNo()));
+            doneData.put("previewUrl", previewTokenService.latestUrl(appId));
             doneData.put("fileCount", files.size());
             doneData.put("promptTokens", usage[0]);
             doneData.put("completionTokens", usage[1]);

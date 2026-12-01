@@ -35,12 +35,33 @@ public class PreviewTokenService {
         return baseUrl + "/preview/" + appId + "/" + versionNo + "/" + token(appId, versionNo) + "/";
     }
 
+    /** 跟随最新版本：编辑产出新版本后，同一个地址继续有效。 */
+    public String latestUrl(Long appId) {
+        return baseUrl + "/preview/" + appId + "/latest/" + latestToken(appId) + "/";
+    }
+
     public String token(Long appId, Integer versionNo) {
-        long expires = Instant.now().plus(TTL).getEpochSecond();
-        return expires + "." + sign(appId + ":" + versionNo + ":" + expires);
+        return sign(appId + ":" + versionNo);
+    }
+
+    public String latestToken(Long appId) {
+        return sign(appId + ":latest");
     }
 
     public boolean verify(Long appId, Integer versionNo, String token) {
+        return matches(appId + ":" + versionNo, token);
+    }
+
+    public boolean verifyLatest(Long appId, String token) {
+        return matches(appId + ":latest", token);
+    }
+
+    private String sign(String scope) {
+        long expires = Instant.now().plus(TTL).getEpochSecond();
+        return expires + "." + signExpires(scope, expires);
+    }
+
+    private boolean matches(String scope, String token) {
         if (!StringUtils.hasText(token)) {
             return false;
         }
@@ -57,15 +78,16 @@ public class PreviewTokenService {
         if (expires < Instant.now().getEpochSecond()) {
             return false;
         }
-        String expected = sign(appId + ":" + versionNo + ":" + expires);
+        String expected = signExpires(scope, expires);
         return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
                 token.substring(dot + 1).getBytes(StandardCharsets.UTF_8));
     }
 
-    private String sign(String payload) {
+    private String signExpires(String scope, long expires) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            String payload = scope + ":" + expires;
             return Base64.getUrlEncoder().withoutPadding()
                     .encodeToString(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
         } catch (GeneralSecurityException ex) {

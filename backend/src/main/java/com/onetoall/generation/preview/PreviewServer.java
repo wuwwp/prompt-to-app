@@ -40,6 +40,7 @@ public class PreviewServer {
     private final VersionService versionService;
     private final PreviewTokenService tokenService;
     private final DraftPreviewStore draftStore;
+    private final PreviewEditor editor;
     private final ObjectMapper objectMapper;
     private final Map<Long, Map<String, String>> snapshotCache = new ConcurrentHashMap<>();
 
@@ -79,31 +80,50 @@ public class PreviewServer {
                 return;
             }
             String path = exchange.getRequestURI().getPath();
-            String[] segments = path.split("/", -1);
-            if (segments.length >= 3 && "draft".equals(segments[1])) {
-                serveDraft(exchange, path, method, segments);
+            if (PreviewEditor.SCRIPT_PATH.equals(path)) {
+                sendScript(exchange, editor.script());
                 return;
             }
-            // ["", "preview", appId, versionNo, token, ...file]
+            String[] segments = path.split("/", -1);
+            PreviewMode mode = PreviewMode.of(exchange.getRequestURI().getRawQuery());
+            if (segments.length >= 3 && "draft".equals(segments[1])) {
+                serveDraft(exchange, path, segments, mode);
+                return;
+            }
+            // ["", "preview", appId, versionNo | latest, token, ...file]
             if (segments.length < 5 || !"preview".equals(segments[1])) {
                 sendText(exchange, 404, "Not Found");
                 return;
             }
             long appId;
-            int versionNo;
             try {
                 appId = Long.parseLong(segments[2]);
-                versionNo = Integer.parseInt(segments[3]);
             } catch (NumberFormatException ex) {
                 sendText(exchange, 404, "Not Found");
                 return;
             }
             String token = segments[4];
-            if (token.isEmpty() || !tokenService.verify(appId, versionNo, token)) {
-                sendText(exchange, 403, "链接已失效");
-                return;
+            AppVersion version;
+            if ("latest".equals(segments[3])) {
+                if (!tokenService.verifyLatest(appId, token)) {
+                    sendText(exchange, 403, "链接已失效");
+                    return;
+                }
+                version = versionService.latestWithSnapshot(appId);
+            } else {
+                int versionNo;
+                try {
+                    versionNo = Integer.parseInt(segments[3]);
+                } catch (NumberFormatException ex) {
+                    sendText(exchange, 404, "Not Found");
+                    return;
+                }
+                if (!tokenService.verify(appId, versionNo, token)) {
+                    sendText(exchange, 403, "链接已失效");
+                    return;
+                }
+                version = versionService.find(appId, versionNo);
             }
-            AppVersion version = versionService.find(appId, versionNo);
             if (version == null) {
                 sendText(exchange, 404, "版本不存在");
                 return;
@@ -115,14 +135,14 @@ public class PreviewServer {
                     id -> objectMapper.readValue(version.getSnapshot(),
                             new TypeReference<Map<String, String>>() {
                             }));
-            serveFromMap(exchange, path, method, segments, 5, snapshot);
+            serveFromMap(exchange, path, segments, 5, snapshot, mode);
         } finally {
             exchange.close();
         }
     }
 
-    private void serveDraft(HttpExchange exchange, String path, String method,
-                            String[] segments) throws IOException {
+    private void serveDraft(HttpExchange exchange, String path,
+                            String[] segments, PreviewMode mode) throws IOException {
         if (segments[2].isEmpty()) {
             sendText(exchange, 404, "Not Found");
             return;
@@ -132,12 +152,12 @@ public class PreviewServer {
             sendText(exchange, 404, "草稿已失效");
             return;
         }
-        serveFromMap(exchange, path, method, segments, 3, files);
+        serveFromMap(exchange, path, segments, 3, files, mode);
     }
 
-    private static void serveFromMap(HttpExchange exchange, String path, String method,
-                                     String[] segments, int start,
-                                     Map<String, String> files) throws IOException {
+    private void serveFromMap(HttpExchange exchange, String path,
+                              String[] segments, int start,
+                              Map<String, String> files, PreviewMode mode) throws IOException {
         if (segments.length == start) {
             exchange.getResponseHeaders().set("Location", path + "/");
             exchange.sendResponseHeaders(302, -1);
@@ -156,22 +176,21 @@ public class PreviewServer {
             sendText(exchange, 404, "文件不存在");
             return;
         }
-        serveContent(exchange, method, file, content);
+        serveContent(exchange, file, content, mode);
     }
 
-    private static void serveContent(HttpExchange exchange, String method,
-                                     String file, String content) throws IOException {
-        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+    private void serveContent(HttpExchange exchange, String file, String content,
+                              PreviewMode mode) throws IOException {
         exchange.getResponseHeaders().set("Content-Type", contentType(file));
         securityHeaders(exchange);
-        if ("HEAD".equals(method)) {
-            exchange.sendResponseHeaders(200, -1);
-            return;
-        }
-        exchange.sendResponseHeaders(200, bytes.length);
-        try (OutputStream out = exchange.getResponseBody()) {
-            out.write(bytes);
-        }
+        write(exchange, 200, editor.decorate(file, content, mode));
+    }
+
+    private static void sendScript(HttpExchange exchange, String body) throws IOException {
+        exchange.getResponseHeaders().set("Content-Type", "application/javascript; charset=utf-8");
+        exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+        exchange.getResponseHeaders().set("Cache-Control", "no-store");
+        write(exchange, 200, body);
     }
 
     private static String fileOf(String[] segments, int start) {
@@ -214,8 +233,18 @@ public class PreviewServer {
     }
 
     private static void sendText(HttpExchange exchange, int status, String body) throws IOException {
-        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
+        exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+        exchange.getResponseHeaders().set("Cache-Control", "no-store");
+        write(exchange, status, body);
+    }
+
+    private static void write(HttpExchange exchange, int status, String body) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        if ("HEAD".equals(exchange.getRequestMethod())) {
+            exchange.sendResponseHeaders(status, -1);
+            return;
+        }
         exchange.sendResponseHeaders(status, bytes.length);
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(bytes);
