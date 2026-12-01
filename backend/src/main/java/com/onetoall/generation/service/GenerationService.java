@@ -6,6 +6,7 @@ import com.onetoall.app.mapper.AppMapper;
 import com.onetoall.common.exception.ClientGoneException;
 import com.onetoall.common.exception.GenerationException;
 import com.onetoall.config.AppProperties;
+import com.onetoall.config.RuntimeCheckProperties;
 import com.onetoall.generation.ai.GenerationPrompts;
 import com.onetoall.generation.ai.ModelGateway;
 import com.onetoall.generation.check.StaticChecker;
@@ -55,6 +56,7 @@ public class GenerationService {
     private final PreviewTokenService previewTokenService;
     private final RuntimeChecker runtimeChecker;
     private final AppProperties appProperties;
+    private final RuntimeCheckProperties runtimeCheckProperties;
 
     public void run(GenerationTask task, GenerationSink sink) {
         Long taskId = task.getId();
@@ -84,30 +86,20 @@ public class GenerationService {
             Map<String, String> files = generateFiles(taskId, plan, requirement, previous,
                     10, 70, sink, usage);
 
-            List<String> errors = staticChecker.checkProduct(files);
-            if (!errors.isEmpty()) {
-                sink.check(false, errors);
-                throw new GenerationException("CHECK_FAILED", String.join("；", errors));
-            }
-            sink.check(true, List.of());
+            ensureStaticCheck(files, sink);
 
             RuntimeReport runtime = runtimeChecker.check(files);
-            sink.runtime(runtime.passed(), runtime.skipped(), runtime.errors());
-            int repairRounds = Math.max(0, appProperties.runtimeCheck().maxRepairRounds());
-            for (int round = 0; round < repairRounds
-                    && !runtime.passed() && !runtime.skipped(); round++) {
-                String repairRequirement = repairRequirement(requirement, runtime.errors());
+            sink.runtime(runtime);
+            int repairRounds = Math.max(0, runtimeCheckProperties.maxRepairRounds());
+            for (int round = 0; round < repairRounds && runtime.failed(); round++) {
+                String repairRequirement = GenerationPrompts.runtimeRepairUser(
+                        requirement, runtime.errors());
                 files = generateFiles(taskId, plan, repairRequirement, files, 75, 10, sink, usage);
-                errors = staticChecker.checkProduct(files);
-                if (!errors.isEmpty()) {
-                    sink.check(false, errors);
-                    throw new GenerationException("CHECK_FAILED", String.join("；", errors));
-                }
-                sink.check(true, List.of());
+                ensureStaticCheck(files, sink);
                 runtime = runtimeChecker.check(files);
-                sink.runtime(runtime.passed(), runtime.skipped(), runtime.errors());
+                sink.runtime(runtime);
             }
-            if (!runtime.passed() && !runtime.skipped()) {
+            if (runtime.failed()) {
                 throw new GenerationException("RUNTIME_CHECK_FAILED",
                         "页面运行检查未通过：" + String.join("；", runtime.errors()));
             }
@@ -157,6 +149,15 @@ public class GenerationService {
         }
     }
 
+    private void ensureStaticCheck(Map<String, String> files, GenerationSink sink) {
+        List<String> errors = staticChecker.checkProduct(files);
+        if (!errors.isEmpty()) {
+            sink.check(false, errors);
+            throw new GenerationException("CHECK_FAILED", String.join("；", errors));
+        }
+        sink.check(true, List.of());
+    }
+
     private Map<String, String> generateFiles(Long taskId, GenerationPlan plan, String requirement,
                                               Map<String, String> previous, int progressBase,
                                               int progressSpan, GenerationSink sink, int[] usage) {
@@ -176,16 +177,6 @@ public class GenerationService {
             taskService.updateProgress(taskId, progressBase + (index + 1) * progressSpan / total);
         }
         return files;
-    }
-
-    private static String repairRequirement(String requirement, List<String> errors) {
-        StringBuilder prompt = new StringBuilder(requirement);
-        prompt.append("\n\n上一版页面运行检查失败：\n");
-        for (String error : errors) {
-            prompt.append("- ").append(error).append('\n');
-        }
-        prompt.append("请修复这些问题，保持其它功能与结构不变，输出完整文件。");
-        return prompt.toString();
     }
 
     private void fail(GenerationTask task, GenerationSink sink, String code, String message, Exception cause) {

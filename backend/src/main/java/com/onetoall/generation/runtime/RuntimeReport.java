@@ -2,17 +2,29 @@ package com.onetoall.generation.runtime;
 
 import java.util.List;
 
-public record RuntimeReport(boolean passed, boolean skipped, List<String> errors) {
+public record RuntimeReport(Status status, List<String> errors, String reason) {
 
-    public static RuntimeReport unavailable() {
-        return new RuntimeReport(true, true, List.of());
-    }
-
-    public static RuntimeReport failed(List<String> errors) {
-        return new RuntimeReport(false, false, errors);
+    public enum Status {
+        PASSED, FAILED, SKIPPED
     }
 
     public static RuntimeReport ok() {
-        return new RuntimeReport(true, false, List.of());
+        return new RuntimeReport(Status.PASSED, List.of(), "");
+    }
+
+    public static RuntimeReport failed(List<String> errors) {
+        return new RuntimeReport(Status.FAILED, List.copyOf(errors), "");
+    }
+
+    public static RuntimeReport skipped(String reason) {
+        return new RuntimeReport(Status.SKIPPED, List.of(), reason);
+    }
+
+    public boolean failed() {
+        return status == Status.FAILED;
+    }
+
+    public boolean skipped() {
+        return status == Status.SKIPPED;
     }
 }

@@ -243,11 +243,13 @@ function connect(taskId: number) {
 
   es.addEventListener('runtime', (event) => {
     const data = JSON.parse((event as MessageEvent).data)
-    if (data.skipped) {
-      generation.statusText = '运行检查不可用，已跳过'
+    if (data.status === 'skipped') {
+      generation.statusText = data.reason
+        ? `运行检查跳过：${data.reason}`
+        : '运行检查不可用，已跳过'
       return
     }
-    if (data.passed) {
+    if (data.status === 'passed') {
       generation.errors = []
       generation.statusText = '页面运行检查通过，正在保存版本'
       return

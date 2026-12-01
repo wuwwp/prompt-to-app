@@ -40,7 +40,6 @@ class PreviewTokenServiceTest {
                 new AppProperties.Jwt("test-secret", 3600, "token", false),
                 new AppProperties.Admin("", ""),
                 new AppProperties.Generation(2, 180),
-                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"),
-                new AppProperties.RuntimeCheck(false, "msedge", 25, 1));
+                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"));
     }
 }

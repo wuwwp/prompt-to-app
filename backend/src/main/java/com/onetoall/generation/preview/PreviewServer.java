@@ -103,16 +103,6 @@ public class PreviewServer {
                 sendText(exchange, 403, "链接已失效");
                 return;
             }
-            if (segments.length == 5) {
-                exchange.getResponseHeaders().set("Location", path + "/");
-                exchange.sendResponseHeaders(302, -1);
-                return;
-            }
-            String file = fileOf(segments, 5);
-            if (file == null) {
-                sendText(exchange, 404, "Not Found");
-                return;
-            }
             AppVersion version = versionService.find(appId, versionNo);
             if (version == null) {
                 sendText(exchange, 404, "版本不存在");
@@ -125,15 +115,7 @@ public class PreviewServer {
                     id -> objectMapper.readValue(version.getSnapshot(),
                             new TypeReference<Map<String, String>>() {
                             }));
-            String content = snapshot.get(file);
-            if (content == null && !file.contains(".") && snapshot.containsKey(file + ".html")) {
-                content = snapshot.get(file + ".html");
-            }
-            if (content == null) {
-                sendText(exchange, 404, "文件不存在");
-                return;
-            }
-            serveContent(exchange, method, file, content);
+            serveFromMap(exchange, path, method, segments, 5, snapshot);
         } finally {
             exchange.close();
         }
@@ -141,20 +123,29 @@ public class PreviewServer {
 
     private void serveDraft(HttpExchange exchange, String path, String method,
                             String[] segments) throws IOException {
-        if (segments.length < 3 || segments[2].isEmpty()) {
+        if (segments[2].isEmpty()) {
             sendText(exchange, 404, "Not Found");
             return;
         }
-        String token = segments[2];
-        if (segments.length == 3) {
+        Map<String, String> files = draftStore.get(segments[2]);
+        if (files == null) {
+            sendText(exchange, 404, "草稿已失效");
+            return;
+        }
+        serveFromMap(exchange, path, method, segments, 3, files);
+    }
+
+    private static void serveFromMap(HttpExchange exchange, String path, String method,
+                                     String[] segments, int start,
+                                     Map<String, String> files) throws IOException {
+        if (segments.length == start) {
             exchange.getResponseHeaders().set("Location", path + "/");
             exchange.sendResponseHeaders(302, -1);
             return;
         }
-        String file = fileOf(segments, 3);
-        Map<String, String> files = draftStore.get(token);
-        if (file == null || files == null) {
-            sendText(exchange, 404, "草稿已失效");
+        String file = fileOf(segments, start);
+        if (file == null) {
+            sendText(exchange, 404, "Not Found");
             return;
         }
         String content = files.get(file);

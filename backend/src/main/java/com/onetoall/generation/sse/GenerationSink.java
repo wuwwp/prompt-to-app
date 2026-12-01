@@ -18,8 +18,7 @@ public interface GenerationSink {
 
     void check(boolean passed, List<String> errors);
 
-    default void runtime(boolean passed, boolean skipped, List<String> errors) {
-    }
+    void runtime(com.onetoall.generation.runtime.RuntimeReport report);
 
     void done(Map<String, Object> data);
 

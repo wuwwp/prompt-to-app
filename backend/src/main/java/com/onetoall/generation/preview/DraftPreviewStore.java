@@ -15,6 +15,8 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class DraftPreviewStore {
 
+    public static final String PATH_PREFIX = "/draft/";
+
     private static final Duration TTL = Duration.ofMinutes(10);
 
     private final Map<String, Draft> drafts = new ConcurrentHashMap<>();
@@ -40,6 +42,10 @@ public class DraftPreviewStore {
 
     public void remove(String token) {
         drafts.remove(token);
+    }
+
+    public String url(String baseUrl, String token) {
+        return baseUrl + PATH_PREFIX + token + "/";
     }
 
     private void cleanup() {

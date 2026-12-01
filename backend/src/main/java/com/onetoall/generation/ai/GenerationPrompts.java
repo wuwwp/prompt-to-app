@@ -141,12 +141,23 @@ public final class GenerationPrompts {
     }
 
     public static String retryUser(String basePrompt, List<String> errors) {
+        return feedbackUser(basePrompt, "上一次生成没有通过静态检查", errors,
+                "请修正这些问题，并重新输出完整文件内容。");
+    }
+
+    public static String runtimeRepairUser(String requirement, List<String> errors) {
+        return feedbackUser(requirement, "上一版页面运行检查失败", errors,
+                "请修复这些问题，保持其它功能与结构不变，输出完整文件内容。");
+    }
+
+    private static String feedbackUser(String basePrompt, String title, List<String> errors,
+                                       String closing) {
         StringBuilder prompt = new StringBuilder(basePrompt);
-        prompt.append("\n\n上一次生成没有通过静态检查：\n");
+        prompt.append("\n\n").append(title).append("：\n");
         for (String error : errors) {
             prompt.append("- ").append(error).append('\n');
         }
-        prompt.append("请修正这些问题，并重新输出完整文件内容。");
+        prompt.append(closing);
         return prompt.toString();
     }
 

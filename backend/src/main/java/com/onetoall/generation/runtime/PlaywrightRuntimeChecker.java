@@ -10,6 +10,7 @@ import com.microsoft.playwright.PlaywrightException;
 import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.WaitUntilState;
 import com.onetoall.config.AppProperties;
+import com.onetoall.config.RuntimeCheckProperties;
 import com.onetoall.generation.preview.DraftPreviewStore;
 import com.onetoall.generation.protocol.GeneratedResources;
 import jakarta.annotation.PreDestroy;
@@ -18,10 +19,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 用本机浏览器打开临时预览：收集控制台错误、未捕获异常和空页面。
@@ -35,24 +37,24 @@ public class PlaywrightRuntimeChecker implements RuntimeChecker {
     private static final int MAX_ERRORS = 5;
 
     private final AppProperties properties;
+    private final RuntimeCheckProperties runtimeCheck;
     private final DraftPreviewStore draftStore;
 
-    private Playwright playwright;
-    private Browser browser;
+    private volatile Playwright playwright;
+    private volatile Browser browser;
     private boolean unavailable;
 
     @Override
     public RuntimeReport check(Map<String, String> files) {
-        AppProperties.RuntimeCheck config = properties.runtimeCheck();
-        if (!config.enabled()) {
-            return RuntimeReport.unavailable();
+        if (!runtimeCheck.enabled()) {
+            return RuntimeReport.skipped("运行检查已关闭");
         }
         if (!ensureBrowser()) {
-            return RuntimeReport.unavailable();
+            return RuntimeReport.skipped("没有可用的浏览器（" + runtimeCheck.channel() + "）");
         }
         String token = draftStore.put(files);
-        String url = previewBase() + "/draft/" + token + "/";
-        List<String> errors = new CopyOnWriteArrayList<>();
+        String url = draftStore.url(properties.preview().baseUrl(), token);
+        List<String> errors = Collections.synchronizedList(new ArrayList<>());
         BrowserContext context = browser.newContext();
         try {
             Page page = context.newPage();
@@ -67,9 +69,11 @@ public class PlaywrightRuntimeChecker implements RuntimeChecker {
             page.onPageError(error -> addError(errors, "JS 异常：" + error));
             page.navigate(url, new Page.NavigateOptions()
                     .setWaitUntil(WaitUntilState.DOMCONTENTLOADED)
-                    .setTimeout(config.timeoutSeconds() * 1000.0));
+                    .setTimeout(runtimeCheck.timeoutSeconds() * 1000.0));
             page.waitForTimeout(800);
-            if (page.locator("body").innerText().isBlank()) {
+            boolean visible = (boolean) page.evaluate(
+                    "() => !!(document.body && document.body.innerText.trim())");
+            if (!visible) {
                 addError(errors, "页面没有可见内容");
             }
             return errors.isEmpty() ? RuntimeReport.ok() : RuntimeReport.failed(errors);
@@ -82,34 +86,26 @@ public class PlaywrightRuntimeChecker implements RuntimeChecker {
         }
     }
 
-    private boolean ensureBrowser() {
+    private synchronized boolean ensureBrowser() {
         if (browser != null) {
             return true;
         }
         if (unavailable) {
             return false;
         }
-        synchronized (this) {
-            if (browser != null) {
-                return true;
-            }
-            if (unavailable) {
-                return false;
-            }
-            try {
-                // 使用系统浏览器（Edge/Chrome），不在启动时下载 200MB Chromium
-                playwright = Playwright.create(new Playwright.CreateOptions()
-                        .setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
-                browser = playwright.chromium().launch(new BrowserType.LaunchOptions()
-                        .setChannel(properties.runtimeCheck().channel())
-                        .setHeadless(true));
-                return true;
-            } catch (RuntimeException ex) {
-                unavailable = true;
-                log.warn("browser unavailable, runtime check disabled: {}", ex.getMessage());
-                close();
-                return false;
-            }
+        try {
+            // 使用系统浏览器（Edge/Chrome），不在启动时下载 200MB Chromium
+            playwright = Playwright.create(new Playwright.CreateOptions()
+                    .setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
+            browser = playwright.chromium().launch(new BrowserType.LaunchOptions()
+                    .setChannel(runtimeCheck.channel())
+                    .setHeadless(true));
+            return true;
+        } catch (RuntimeException ex) {
+            unavailable = true;
+            log.warn("browser unavailable, runtime check disabled: {}", ex.getMessage());
+            close();
+            return false;
         }
     }
 
@@ -118,24 +114,17 @@ public class PlaywrightRuntimeChecker implements RuntimeChecker {
             return;
         }
         String location = message.location() == null ? "" : message.location();
-        if (location.contains("favicon.ico") || isExternal(location)) {
+        if (location.contains("favicon.ico") || !isSelf(location)) {
             return;
         }
         addError(errors, "控制台：" + message.text());
     }
 
-    private static boolean isExternal(String location) {
+    private boolean isSelf(String location) {
         if (location == null || location.isBlank()) {
             return false;
         }
-        try {
-            URI uri = URI.create(location);
-            String host = uri.getHost();
-            // 只关心生成页面自己的控制台错误；CDN/字体加载失败交给静态检查与人工
-            return host != null && !host.equals("127.0.0.1") && !host.equals("localhost");
-        } catch (IllegalArgumentException ex) {
-            return false;
-        }
+        return isSelfHost(hostOf(location));
     }
 
     private boolean allowed(Route route) {
@@ -143,18 +132,24 @@ public class PlaywrightRuntimeChecker implements RuntimeChecker {
         if (url.startsWith("data:") || url.startsWith("about:") || url.startsWith("blob:")) {
             return true;
         }
-        try {
-            URI uri = URI.create(url);
-            String host = uri.getHost();
-            return host != null && (host.equals("127.0.0.1") || host.equals("localhost")
-                    || GeneratedResources.ALLOWED_HOSTS.contains(host));
-        } catch (IllegalArgumentException ex) {
-            return false;
-        }
+        String host = hostOf(url);
+        return isSelfHost(host) || (host != null && GeneratedResources.ALLOWED_HOSTS.contains(host));
     }
 
-    private String previewBase() {
-        return properties.preview().baseUrl();
+    private boolean isSelfHost(String host) {
+        if (host == null) {
+            return false;
+        }
+        String previewHost = hostOf(properties.preview().baseUrl());
+        return host.equals(previewHost) || host.equals("127.0.0.1") || host.equals("localhost");
+    }
+
+    private static String hostOf(String url) {
+        try {
+            return URI.create(url).getHost();
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 
     private static void addError(List<String> errors, String message) {

@@ -62,9 +62,12 @@ public class SseGenerationSink implements GenerationSink {
     }
 
     @Override
-    public void runtime(boolean passed, boolean skipped, List<String> errors) {
+    public void runtime(com.onetoall.generation.runtime.RuntimeReport report) {
         flushDelta();
-        emit("runtime", Map.of("passed", passed, "skipped", skipped, "errors", errors));
+        emit("runtime", Map.of(
+                "status", report.status().name().toLowerCase(),
+                "errors", report.errors(),
+                "reason", report.reason()));
     }
 
     @Override

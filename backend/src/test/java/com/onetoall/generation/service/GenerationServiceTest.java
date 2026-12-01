@@ -3,6 +3,7 @@ package com.onetoall.generation.service;
 import com.onetoall.app.entity.App;
 import com.onetoall.app.mapper.AppMapper;
 import com.onetoall.config.AppProperties;
+import com.onetoall.config.RuntimeCheckProperties;
 import com.onetoall.generation.ai.ModelGateway;
 import com.onetoall.generation.check.StaticChecker;
 import com.onetoall.generation.entity.AppFile;
@@ -64,12 +65,13 @@ class GenerationServiceTest {
                 new AppProperties.Jwt("secret", 3600, "token", false),
                 new AppProperties.Admin("", ""),
                 new AppProperties.Generation(2, 180),
-                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"),
-                new AppProperties.RuntimeCheck(false, "msedge", 25, 1));
+                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"));
+        RuntimeCheckProperties runtimeCheck =
+                new RuntimeCheckProperties(false, "msedge", 25, 1);
         generationService = new GenerationService(appMapper, appFileMapper, taskService,
                 versionService, chatService, modelGateway, new CodeProtocol(new ObjectMapper()),
                 new StaticChecker(), new TailwindInjector(),
-                new PreviewTokenService(properties), runtimeChecker, properties);
+                new PreviewTokenService(properties), runtimeChecker, properties, runtimeCheck);
 
         App app = new App();
         app.setId(1L);
@@ -238,6 +240,7 @@ class GenerationServiceTest {
         private List<GenerationPlan.FileSpec> planFiles = List.of();
         private final List<String> files = new ArrayList<>();
         private boolean checkPassed;
+        private RuntimeReport runtime;
         private Map<String, Object> done;
         private Map<String, Object> error;
 
@@ -258,6 +261,11 @@ class GenerationServiceTest {
         @Override
         public void check(boolean passed, List<String> errors) {
             this.checkPassed = passed;
+        }
+
+        @Override
+        public void runtime(RuntimeReport report) {
+            this.runtime = report;
         }
 
         @Override
