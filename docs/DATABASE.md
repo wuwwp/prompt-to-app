@@ -117,10 +117,12 @@ create table chat_message
     role       varchar(16)     not null comment 'user / assistant / system',
     content    mediumtext      not null,
     task_id    bigint unsigned null,
+    version_no int             null comment '该消息产出的版本号',
     created_at datetime(3)     not null default current_timestamp(3),
     primary key (id),
     key idx_app_id (app_id, id),
-    key idx_task_id (task_id)
+    key idx_task_id (task_id),
+    key idx_app_version (app_id, version_no)
 ) engine = innodb;
 
 create table quota_account
@@ -172,7 +174,8 @@ create table deploy
 - 版本快照保存完整文件树 JSON，单次几 KB 到几十 KB；回滚生成新版本，不覆盖历史
 - 回滚版本用 `source_version_no` 记录来源版本，`source=rollback`；历史中可以直接看出「v11 回滚自 v2」
 - `app_file` 只保存当前状态；历史在 `app_version`
-- `generation_task.payload` 存任务参数 JSON（点选修改的 `{"oid":"..."}`），避免为每种任务加大段字段；`type` 区分 `generate` / `edit`
+- `generation_task.payload` 存任务参数 JSON（点选修改的 `{"oid":"..."}`、重试的 `{"baseVersionNo":2}`），避免为每种任务加大段字段；`type` 区分 `generate` / `edit`
+- `chat_message.version_no` 记录这条消息产出的版本；回滚时删除目标版本之后的对话，重试时按它定位「回到哪一版」
 - 保存时按 `(app_id, path)` 与 `hash` 比对：新增插入、内容变化更新、消失删除，未改动文件的数据库行与自增 id 不动；整次操作在应用行锁内完成
 - 金额与成本使用 `decimal(12,6)`，单位为元
 - 关键路径校验一律在应用层完成，数据库约束作为兜底

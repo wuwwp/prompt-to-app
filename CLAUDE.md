@@ -45,6 +45,8 @@ docs/       公开文档；docs/internal/ 为本地笔记，不提交
 - 是否注入编辑脚本只看 URL：`?edit=1` 由 `PreviewEditor` 给 HTML 加 `/editor.js`，查看模式原样返回；下载与部署的产物保持纯净，注入逻辑只允许放在 `PreviewEditor`
 - `app_file` 按 `(app_id, path)` + `hash` 增量写入：新增插入、变化更新、消失删除，不得整体删插
 - 版本 `source` 取 `generate` / `edit` / `rollback`，落盘统一走 `VersionService.save`
+- 生成上下文 = 原始需求 + 本次要求 + 最近 3 条用户要求；历史只用于理解指代，当前文件是唯一事实来源
+- `chat_message.version_no` 绑定产出版本；回滚删除目标版本之后的对话，重试删除被重试消息及之后的对话并从它之前那版生成（`payload.baseVersionNo`），版本永不删除
 - patch 失败时，磁盘文件保持原样；点选修改的片段非法、静态检查或运行检查不通过，都不写版本
 - 点选修改里模型只返回新的元素源码与样式规则内容，偏移量一律由平台索引（`DataOidIndex`）决定，不接受模型给的位置
 - 生成要求 `<body>` 带 `data-oid`（页面背景可点选），由 `StaticChecker.checkRoot` 在生成链路检查；历史产物不追溯，修改其它元素时也不因缺它而失败
