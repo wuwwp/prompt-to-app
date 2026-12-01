@@ -31,13 +31,13 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/apps/{id}/versions` | 版本列表（最近 50 个） |
-| GET | `/api/apps/{id}/versions/{versionNo}/diff` | 与该版本的上一个版本做行级对比 |
+| GET | `/api/apps/{id}/versions` | 版本列表（最近 50 个），含 `source` 与 `sourceVersionNo` |
+| GET | `/api/apps/{id}/versions/{versionNo}/diff?base=` | 行级对比，`base` 缺省为上一个版本 |
 | POST | `/api/apps/{id}/versions/{versionNo}/rollback` | 生成一个新版本，内容取自目标版本 |
 | GET | `/api/versions/{id}/download` | 下载纯净源码 ZIP（阶段 3） |
 
-- `diff` 返回 `{versionNo, baseVersionNo, files:[{path, status, added, removed, truncated, lines:[{type, text}]}]}`，`status` 为 `added / removed / modified`，只包含有变化的文件
-- 回滚不移动指针：读取历史快照，按当前最大版本号 +1 生成新版本，`source=rollback`，旧版本与已部署内容不受影响
+- `diff` 返回 `{versionNo, baseVersionNo, files:[{path, status, added, removed, truncated, lines:[{type, text}]}]}`，`status` 为 `added / removed / modified`，只包含有变化的文件；含义是「`baseVersionNo` 的内容变成 `versionNo` 的内容」；`base` 与目标相同返回 400 `SAME_VERSION`，`base` 不存在返回 404
+- 回滚不移动指针：读取历史快照，按当前最大版本号 +1 生成新版本，`source=rollback`，`sourceVersionNo` 记录回滚来源；回滚到当前最新版本返回 409 `ALREADY_CURRENT`；旧版本与已部署内容不受影响
 
 ## 任务
 
