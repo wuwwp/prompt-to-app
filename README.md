@@ -62,7 +62,7 @@ cd frontend && npm install && npm run dev
 - `ONETOALL_JWT_SECRET`：至少 32 字节
 - `ONETOALL_MYSQL_*`、`ONETOALL_REDIS_*`：数据库与 Redis
 - `ONETOALL_AI_API_KEY`（或 `DASHSCOPE_API_KEY`）：OpenAI 兼容模型服务
-- 可选：`ONETOALL_AI_BASE_URL`、`ONETOALL_AI_MODEL`、`ONETOALL_PREVIEW_BASE_URL`
+- 可选：`ONETOALL_AI_BASE_URL`、`ONETOALL_AI_MODEL`（默认 `qwen3.8-flash`）、`ONETOALL_PREVIEW_BASE_URL`
 
 运行检查使用本机 Edge/Chrome：默认 `ONETOALL_BROWSER_CHANNEL=msedge`，没有浏览器时自动跳过；可用 `ONETOALL_RUNTIME_CHECK=false` 关闭，`ONETOALL_RUNTIME_RETRIES` 控制自动修复轮数。
 

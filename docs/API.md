@@ -59,7 +59,7 @@
 
 - `type=generate` 使用应用的 `initPrompt` 或新的 `instruction`
 - `type=edit` 必须带 `oid`，`instruction` 为修改要求（阶段 2）
-- `retryMessageId`：重试某条用户消息。服务端校验它产出的就是最新版本，用 `instruction` 从**这条消息之前最近的一个有效版本**重新生成；成功后把被重试的版本标记为已作废（`abandoned=1`）并删除它的对话，失败则保持原样
+- `retryMessageId`：编辑并重试任意一条产出版本的用户消息。用 `instruction` 从**这条消息之前最近的有效版本**重新生成；成功后把 `[这条消息的版本, 新版本)` 区间的版本标记为已作废、删除这段对话，失败则保持原样
 - 客户端发送 `Idempotency-Key`，相同 key 返回同一任务，不重复扣费；key 属于其它用户或应用时返回 409 `IDEMPOTENCY_CONFLICT`
 - 同一应用同时只允许一个未结束的任务，冲突返回 409 `TASK_IN_PROGRESS`
 - 阶段 1 中生成在 `GET /events` 的请求线程内执行：第一个订阅者把任务从 `queued` 改成 `running` 并开始工作，其它订阅者回放并跟随事件日志
