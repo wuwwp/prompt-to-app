@@ -159,7 +159,24 @@ export function useAppWorkspace() {
       Message.warning('先写下要改什么')
       return false
     }
-    return createTask({ type: 'generate', retryMessageId: messageId, instruction: text }, text)
+    const ok = await createTask({ type: 'generate', retryMessageId: messageId, instruction: text }, text)
+    if (ok) {
+      // 后端在创建任务时已删掉旧对话，界面立即同步，不必等生成结束
+      pendingUserText.value = ''
+      try {
+        await reloadMessages()
+      } catch {
+        // 刷新失败不阻断生成，结束时会再拉一次
+      }
+    }
+    return ok
+  }
+
+  async function reloadMessages() {
+    if (!app.value) return
+    const page = await chatApi.page(app.value.id)
+    messages.value = page.items
+    nextCursor.value = page.nextCursor
   }
 
   /** 点选修改：只带目标 oid 与一句话要求，由后端取片段替换。 */
