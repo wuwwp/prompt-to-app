@@ -38,7 +38,7 @@
 
 - `diff` 返回 `{versionNo, baseVersionNo, files:[{path, status, added, removed, truncated, lines:[{type, text}]}]}`，`status` 为 `added / removed / modified`，只包含有变化的文件；含义是「`baseVersionNo` 的内容变成 `versionNo` 的内容」；`base` 与目标相同返回 400 `SAME_VERSION`，`base` 不存在返回 404
 - 回滚不移动指针：读取历史快照，按当前最大版本号 +1 生成新版本，`source=rollback`，`sourceVersionNo` 记录回滚来源；回滚到当前最新版本返回 409 `ALREADY_CURRENT`；回滚到已作废版本返回 409 `VERSION_ABANDONED`；旧版本与已部署内容不受影响
-- 版本列表每项带 `abandoned`：被重试放弃的版本仍可见、可对比，但不能回滚
+- 版本列表只返回有效版本（`abandoned=0`）；被重试放弃的版本保留在库里（部署与审计仍可引用），但不再展示，直接按版本号回滚会返回 409 `VERSION_ABANDONED`
 - 回滚同时删除目标版本之后的聊天记录，并写一条「已回滚到 vN」的助手消息，让对话与当前代码保持一致
 
 ## 任务
@@ -59,7 +59,7 @@
 
 - `type=generate` 使用应用的 `initPrompt` 或新的 `instruction`
 - `type=edit` 必须带 `oid`，`instruction` 为修改要求（阶段 2）
-- `retryMessageId`：编辑并重试任意一条产出版本的用户消息。用 `instruction` 从**这条消息之前最近的有效版本**重新生成；成功后把 `[这条消息的版本, 新版本)` 区间的版本标记为已作废、删除这段对话，失败则保持原样
+- `retryMessageId`：编辑并重新发送任意一条产出版本的用户消息。**发送时立即删除**这条消息及其之后的对话，用 `instruction` 从这条消息之前最近的有效版本重新生成；成功后把 `[这条消息的版本, 新版本)` 区间的版本标记为已作废，失败时版本保持原样、仍可回滚
 - 客户端发送 `Idempotency-Key`，相同 key 返回同一任务，不重复扣费；key 属于其它用户或应用时返回 409 `IDEMPOTENCY_CONFLICT`
 - 同一应用同时只允许一个未结束的任务，冲突返回 409 `TASK_IN_PROGRESS`
 - 阶段 1 中生成在 `GET /events` 的请求线程内执行：第一个订阅者把任务从 `queued` 改成 `running` 并开始工作，其它订阅者回放并跟随事件日志
