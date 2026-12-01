@@ -7,7 +7,7 @@
 ## 功能
 
 - 描述需求，生成多文件网页应用（HTML / CSS / JavaScript + Tailwind）
-- 生成过程流式可见
+- 生成过程流式可见；静态检查 + 浏览器运行检查，失败自动修复一轮
 - 在预览中点选元素，用自然语言精确修改
 - 版本历史与一键回滚
 - 一键部署，获得可访问地址
@@ -19,7 +19,7 @@ JDK 21 · Spring Boot 4.2 · Spring AI 2.1 · MyBatis-Plus · MySQL · Redis · 
 
 ## 项目状态
 
-阶段 1（生成闭环）已完成：描述需求即可生成多文件网页应用，过程流式可见，产物在 8081 独立源预览。进度见 [docs/STATUS.md](docs/STATUS.md)，路线见 [docs/ROADMAP.md](docs/ROADMAP.md)。
+阶段 1（生成闭环）已完成：描述需求即可生成多文件网页应用，过程流式可见，产物经过静态与浏览器运行检查，在 8081 独立源预览。进度见 [docs/STATUS.md](docs/STATUS.md)，路线见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
 ## 文档
 

@@ -67,4 +67,6 @@ cd frontend && npm run dev                 # 5173，/api 代理到 8123
 cd frontend && npm run build
 ```
 
+运行检查默认使用本机 Edge（`ONETOALL_BROWSER_CHANNEL=msedge`），没有浏览器时自动跳过；不会在启动时下载 Chromium。
+
 数据库在远程机器时，先做 SSH 本地转发：`ssh -N -L 3307:127.0.0.1:3307 -L 6381:127.0.0.1:6381 <user>@<host>`。
