@@ -19,6 +19,8 @@ import com.onetoall.generation.protocol.CodeProtocol;
 import com.onetoall.generation.protocol.FilePaths;
 import com.onetoall.generation.protocol.GenerationPlan;
 import com.onetoall.generation.protocol.TailwindInjector;
+import com.onetoall.generation.runtime.RuntimeChecker;
+import com.onetoall.generation.runtime.RuntimeReport;
 import com.onetoall.generation.sse.GenerationSink;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,6 +53,7 @@ public class GenerationService {
     private final StaticChecker staticChecker;
     private final TailwindInjector tailwindInjector;
     private final PreviewTokenService previewTokenService;
+    private final RuntimeChecker runtimeChecker;
     private final AppProperties appProperties;
 
     public void run(GenerationTask task, GenerationSink sink) {
@@ -78,21 +81,8 @@ public class GenerationService {
             sink.plan(plan.files());
             taskService.updateProgress(taskId, 10);
 
-            Map<String, String> files = new LinkedHashMap<>();
-            Set<String> planned = plan.files().stream().map(GenerationPlan.FileSpec::path)
-                    .collect(Collectors.toSet());
-            int total = plan.files().size();
-            for (int index = 0; index < total; index++) {
-                GenerationPlan.FileSpec spec = plan.files().get(index);
-                String basePrompt = GenerationPrompts.fileUser(requirement, plan, spec, files, previous);
-                String content = generateFile(spec.path(), basePrompt, planned, sink, usage);
-                if (FilePaths.isHtml(spec.path())) {
-                    content = tailwindInjector.inject(content);
-                }
-                files.put(spec.path(), content);
-                sink.file(spec.path(), content.getBytes(StandardCharsets.UTF_8).length);
-                taskService.updateProgress(taskId, 10 + (index + 1) * 70 / total);
-            }
+            Map<String, String> files = generateFiles(taskId, plan, requirement, previous,
+                    10, 70, sink, usage);
 
             List<String> errors = staticChecker.checkProduct(files);
             if (!errors.isEmpty()) {
@@ -100,6 +90,27 @@ public class GenerationService {
                 throw new GenerationException("CHECK_FAILED", String.join("；", errors));
             }
             sink.check(true, List.of());
+
+            RuntimeReport runtime = runtimeChecker.check(files);
+            sink.runtime(runtime.passed(), runtime.skipped(), runtime.errors());
+            int repairRounds = Math.max(0, appProperties.runtimeCheck().maxRepairRounds());
+            for (int round = 0; round < repairRounds
+                    && !runtime.passed() && !runtime.skipped(); round++) {
+                String repairRequirement = repairRequirement(requirement, runtime.errors());
+                files = generateFiles(taskId, plan, repairRequirement, files, 75, 10, sink, usage);
+                errors = staticChecker.checkProduct(files);
+                if (!errors.isEmpty()) {
+                    sink.check(false, errors);
+                    throw new GenerationException("CHECK_FAILED", String.join("；", errors));
+                }
+                sink.check(true, List.of());
+                runtime = runtimeChecker.check(files);
+                sink.runtime(runtime.passed(), runtime.skipped(), runtime.errors());
+            }
+            if (!runtime.passed() && !runtime.skipped()) {
+                throw new GenerationException("RUNTIME_CHECK_FAILED",
+                        "页面运行检查未通过：" + String.join("；", runtime.errors()));
+            }
             taskService.updateProgress(taskId, 90);
 
             AppVersion version = versionService.save(appId, task.getUserId(), taskId, files);
@@ -144,6 +155,37 @@ public class GenerationService {
             }
             fail(task, sink, "INTERNAL_ERROR", "生成失败，请稍后重试", ex);
         }
+    }
+
+    private Map<String, String> generateFiles(Long taskId, GenerationPlan plan, String requirement,
+                                              Map<String, String> previous, int progressBase,
+                                              int progressSpan, GenerationSink sink, int[] usage) {
+        Map<String, String> files = new LinkedHashMap<>();
+        Set<String> planned = plan.files().stream().map(GenerationPlan.FileSpec::path)
+                .collect(Collectors.toSet());
+        int total = plan.files().size();
+        for (int index = 0; index < total; index++) {
+            GenerationPlan.FileSpec spec = plan.files().get(index);
+            String basePrompt = GenerationPrompts.fileUser(requirement, plan, spec, files, previous);
+            String content = generateFile(spec.path(), basePrompt, planned, sink, usage);
+            if (FilePaths.isHtml(spec.path())) {
+                content = tailwindInjector.inject(content);
+            }
+            files.put(spec.path(), content);
+            sink.file(spec.path(), content.getBytes(StandardCharsets.UTF_8).length);
+            taskService.updateProgress(taskId, progressBase + (index + 1) * progressSpan / total);
+        }
+        return files;
+    }
+
+    private static String repairRequirement(String requirement, List<String> errors) {
+        StringBuilder prompt = new StringBuilder(requirement);
+        prompt.append("\n\n上一版页面运行检查失败：\n");
+        for (String error : errors) {
+            prompt.append("- ").append(error).append('\n');
+        }
+        prompt.append("请修复这些问题，保持其它功能与结构不变，输出完整文件。");
+        return prompt.toString();
     }
 
     private void fail(GenerationTask task, GenerationSink sink, String code, String message, Exception cause) {

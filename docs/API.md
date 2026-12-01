@@ -77,12 +77,17 @@ event: check
 id: 260
 data: {"passed":false,"errors":["index.html 至少需要 3 个 data-oid 标记"]}
 
+event: runtime
+id: 280
+data: {"passed":false,"skipped":false,"errors":["控制台：Uncaught TypeError"]}
+
 event: done
 id: 300
 data: {"taskId":42,"versionId":7,"versionNo":3,"previewUrl":"http://host:8081/preview/12/3/<token>/","fileCount":3,"promptTokens":3080,"completionTokens":2149}
 ```
 
-- 事件顺序：`plan` → `delta` / `file`（逐文件）→ `check` → `done`；任一环节失败发 `error` 后结束
+- 事件顺序：`plan` → `delta` / `file`（逐文件）→ `check` → `runtime` → `done`；任一环节失败发 `error` 后结束
+- `runtime`：用无头浏览器打开临时预览后的结果；`skipped=true` 表示本机没有可用浏览器，检查未执行
 - `delta.scope` 为 `plan` 或文件路径，前端用于实时展示模型输出；不参与回放逻辑的消费方可忽略
 - 每 15 秒发送一次 `: ping` 心跳注释行
 - 断线重连携带 `Last-Event-ID`，服务端从任务日志回放；任务已结束但没有终态事件时补发 `error`

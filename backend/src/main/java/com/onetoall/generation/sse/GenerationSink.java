@@ -18,6 +18,9 @@ public interface GenerationSink {
 
     void check(boolean passed, List<String> errors);
 
+    default void runtime(boolean passed, boolean skipped, List<String> errors) {
+    }
+
     void done(Map<String, Object> data);
 
     void error(String code, String message);

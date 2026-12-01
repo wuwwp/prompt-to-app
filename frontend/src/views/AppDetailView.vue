@@ -241,6 +241,21 @@ function connect(taskId: number) {
     generation.statusText = data.passed ? '静态检查通过，正在保存版本' : '检查未通过，准备重试'
   })
 
+  es.addEventListener('runtime', (event) => {
+    const data = JSON.parse((event as MessageEvent).data)
+    if (data.skipped) {
+      generation.statusText = '运行检查不可用，已跳过'
+      return
+    }
+    if (data.passed) {
+      generation.errors = []
+      generation.statusText = '页面运行检查通过，正在保存版本'
+      return
+    }
+    generation.errors = data.errors ?? []
+    generation.statusText = '页面运行有问题，正在自动修复'
+  })
+
   es.addEventListener('done', (event) => {
     const data = JSON.parse((event as MessageEvent).data) as TaskDone
     finishSuccess(data)

@@ -39,6 +39,7 @@ public class PreviewServer {
     private final AppProperties properties;
     private final VersionService versionService;
     private final PreviewTokenService tokenService;
+    private final DraftPreviewStore draftStore;
     private final ObjectMapper objectMapper;
     private final Map<Long, Map<String, String>> snapshotCache = new ConcurrentHashMap<>();
 
@@ -79,6 +80,10 @@ public class PreviewServer {
             }
             String path = exchange.getRequestURI().getPath();
             String[] segments = path.split("/", -1);
+            if (segments.length >= 3 && "draft".equals(segments[1])) {
+                serveDraft(exchange, path, method, segments);
+                return;
+            }
             // ["", "preview", appId, versionNo, token, ...file]
             if (segments.length < 5 || !"preview".equals(segments[1])) {
                 sendText(exchange, 404, "Not Found");
@@ -103,7 +108,7 @@ public class PreviewServer {
                 exchange.sendResponseHeaders(302, -1);
                 return;
             }
-            String file = fileOf(segments);
+            String file = fileOf(segments, 5);
             if (file == null) {
                 sendText(exchange, 404, "Not Found");
                 return;
@@ -128,25 +133,59 @@ public class PreviewServer {
                 sendText(exchange, 404, "文件不存在");
                 return;
             }
-            byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().set("Content-Type", contentType(file));
-            securityHeaders(exchange);
-            if ("HEAD".equals(method)) {
-                exchange.sendResponseHeaders(200, -1);
-                return;
-            }
-            exchange.sendResponseHeaders(200, bytes.length);
-            try (OutputStream out = exchange.getResponseBody()) {
-                out.write(bytes);
-            }
+            serveContent(exchange, method, file, content);
         } finally {
             exchange.close();
         }
     }
 
-    private static String fileOf(String[] segments) {
+    private void serveDraft(HttpExchange exchange, String path, String method,
+                            String[] segments) throws IOException {
+        if (segments.length < 3 || segments[2].isEmpty()) {
+            sendText(exchange, 404, "Not Found");
+            return;
+        }
+        String token = segments[2];
+        if (segments.length == 3) {
+            exchange.getResponseHeaders().set("Location", path + "/");
+            exchange.sendResponseHeaders(302, -1);
+            return;
+        }
+        String file = fileOf(segments, 3);
+        Map<String, String> files = draftStore.get(token);
+        if (file == null || files == null) {
+            sendText(exchange, 404, "草稿已失效");
+            return;
+        }
+        String content = files.get(file);
+        if (content == null && !file.contains(".") && files.containsKey(file + ".html")) {
+            content = files.get(file + ".html");
+        }
+        if (content == null) {
+            sendText(exchange, 404, "文件不存在");
+            return;
+        }
+        serveContent(exchange, method, file, content);
+    }
+
+    private static void serveContent(HttpExchange exchange, String method,
+                                     String file, String content) throws IOException {
+        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", contentType(file));
+        securityHeaders(exchange);
+        if ("HEAD".equals(method)) {
+            exchange.sendResponseHeaders(200, -1);
+            return;
+        }
+        exchange.sendResponseHeaders(200, bytes.length);
+        try (OutputStream out = exchange.getResponseBody()) {
+            out.write(bytes);
+        }
+    }
+
+    private static String fileOf(String[] segments, int start) {
         List<String> parts = new java.util.ArrayList<>();
-        for (int i = 5; i < segments.length; i++) {
+        for (int i = start; i < segments.length; i++) {
             String part = segments[i];
             if (part.isEmpty()) {
                 continue;

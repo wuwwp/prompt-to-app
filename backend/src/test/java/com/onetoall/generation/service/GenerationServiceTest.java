@@ -13,6 +13,8 @@ import com.onetoall.generation.preview.PreviewTokenService;
 import com.onetoall.generation.protocol.CodeProtocol;
 import com.onetoall.generation.protocol.GenerationPlan;
 import com.onetoall.generation.protocol.TailwindInjector;
+import com.onetoall.generation.runtime.RuntimeChecker;
+import com.onetoall.generation.runtime.RuntimeReport;
 import com.onetoall.generation.sse.GenerationSink;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -42,6 +45,7 @@ class GenerationServiceTest {
     private VersionService versionService;
     private ChatService chatService;
     private ModelGateway modelGateway;
+    private RuntimeChecker runtimeChecker;
     private GenerationService generationService;
     private GenerationTask task;
 
@@ -53,16 +57,19 @@ class GenerationServiceTest {
         versionService = mock(VersionService.class);
         chatService = mock(ChatService.class);
         modelGateway = mock(ModelGateway.class);
+        runtimeChecker = mock(RuntimeChecker.class);
+        when(runtimeChecker.check(any())).thenReturn(RuntimeReport.ok());
 
         AppProperties properties = new AppProperties(
                 new AppProperties.Jwt("secret", 3600, "token", false),
                 new AppProperties.Admin("", ""),
                 new AppProperties.Generation(2, 180),
-                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"));
+                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"),
+                new AppProperties.RuntimeCheck(false, "msedge", 25, 1));
         generationService = new GenerationService(appMapper, appFileMapper, taskService,
                 versionService, chatService, modelGateway, new CodeProtocol(new ObjectMapper()),
                 new StaticChecker(), new TailwindInjector(),
-                new PreviewTokenService(properties), properties);
+                new PreviewTokenService(properties), runtimeChecker, properties);
 
         App app = new App();
         app.setId(1L);
@@ -133,6 +140,28 @@ class GenerationServiceTest {
                 .contains("原始需求：")
                 .contains("本次修改要求：")
                 .contains("OLD-MARKER"));
+    }
+
+    @Test
+    void runtimeFailureTriggersOneRepairAndThenSaves() {
+        when(runtimeChecker.check(any())).thenReturn(
+                RuntimeReport.failed(List.of("控制台：Uncaught TypeError")),
+                RuntimeReport.ok());
+        when(modelGateway.stream(anyString(), anyString(), any())).thenAnswer(invocation ->
+                reply(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
+        AppVersion version = new AppVersion();
+        version.setId(99L);
+        version.setVersionNo(1);
+        when(versionService.save(eq(1L), eq(2L), eq(7L), any())).thenReturn(version);
+
+        CapturingSink sink = new CapturingSink();
+        generationService.run(task, sink);
+
+        verify(runtimeChecker, times(2)).check(any());
+        verify(modelGateway, times(7)).stream(anyString(), anyString(), any());
+        verify(versionService).save(eq(1L), eq(2L), eq(7L), any());
+        assertThat(sink.done).isNotNull();
+        assertThat(sink.error).isNull();
     }
 
     @Test

@@ -62,6 +62,12 @@ public class SseGenerationSink implements GenerationSink {
     }
 
     @Override
+    public void runtime(boolean passed, boolean skipped, List<String> errors) {
+        flushDelta();
+        emit("runtime", Map.of("passed", passed, "skipped", skipped, "errors", errors));
+    }
+
+    @Override
     public void done(Map<String, Object> data) {
         flushDelta();
         emit("done", data);
