@@ -1,0 +1,282 @@
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import { Message } from '@arco-design/web-vue'
+import { appApi, type AppItem } from '../api/apps'
+import {
+  chatApi,
+  taskApi,
+  versionApi,
+  type ChatMessageItem,
+  type PlanFile,
+  type TaskDone,
+  type VersionItem,
+} from '../api/generation'
+
+export interface GenerationState {
+  plan: PlanFile[]
+  doneFiles: Record<string, number>
+  tail: string
+  checked: boolean
+  errors: string[]
+  statusText: string
+  startedAt: number
+  elapsed: number
+}
+
+/**
+ * 应用工作台的数据与实时事件：加载、对话分页、创建任务、订阅 SSE。
+ * 视图状态（输入框、滚动、iframe 就绪）留在组件里。
+ */
+export function useAppWorkspace() {
+  const app = ref<AppItem | null>(null)
+  const loading = ref(true)
+  const refreshing = ref(false)
+  const starting = ref(false)
+
+  const messages = ref<ChatMessageItem[]>([])
+  const nextCursor = ref<string | null>(null)
+  const versions = ref<VersionItem[]>([])
+  const previewUrl = ref('')
+  const previewVersion = ref<number | null>(null)
+  const pendingUserText = ref('')
+  const generating = ref(false)
+
+  const generation = reactive<GenerationState>({
+    plan: [],
+    doneFiles: {},
+    tail: '',
+    checked: false,
+    errors: [],
+    statusText: '正在准备…',
+    startedAt: 0,
+    elapsed: 0,
+  })
+
+  const fileCount = computed(() => versions.value[0]?.fileCount ?? 0)
+  const hasVersions = computed(() => versions.value.length > 0)
+  const elapsedLabel = computed(() => {
+    const total = generation.elapsed
+    const minutes = String(Math.floor(total / 60)).padStart(2, '0')
+    const seconds = String(total % 60).padStart(2, '0')
+    return `${minutes}:${seconds}`
+  })
+
+  let source: EventSource | null = null
+  let timer: number | undefined
+
+  async function fetchWorkspace(appId: number, withPreview = true) {
+    const [detail, page, versionList, preview] = await Promise.all([
+      appApi.get(appId),
+      chatApi.page(appId),
+      versionApi.list(appId),
+      withPreview ? versionApi.preview(appId).catch(() => null) : Promise.resolve(null),
+    ])
+    return { detail, page, versionList, preview }
+  }
+
+  function applyWorkspace(
+    data: Awaited<ReturnType<typeof fetchWorkspace>>,
+    keepPreview = false,
+  ) {
+    app.value = data.detail
+    messages.value = data.page.items
+    pendingUserText.value = ''
+    nextCursor.value = data.page.nextCursor
+    versions.value = data.versionList
+    if (!keepPreview) {
+      previewUrl.value = data.preview?.previewUrl ?? ''
+      previewVersion.value = data.preview?.versionNo ?? null
+    }
+  }
+
+  async function load(appId: number) {
+    loading.value = true
+    try {
+      applyWorkspace(await fetchWorkspace(appId))
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function refreshAll(keepPreview = false) {
+    if (!app.value) return
+    refreshing.value = true
+    try {
+      applyWorkspace(await fetchWorkspace(app.value.id, !keepPreview), keepPreview)
+    } catch (error) {
+      Message.error((error as Error).message)
+    } finally {
+      refreshing.value = false
+    }
+  }
+
+  async function loadOlder() {
+    if (!app.value || !nextCursor.value) return
+    const page = await chatApi.page(app.value.id, nextCursor.value)
+    messages.value = [...messages.value, ...page.items]
+    nextCursor.value = page.nextCursor
+  }
+
+  async function start(text: string, initial = false) {
+    if (!app.value || generating.value) return false
+    const instruction = text.trim()
+    if (!initial && !instruction && versions.value.length === 0) {
+      Message.warning('先写下你想做什么')
+      return false
+    }
+    pendingUserText.value = instruction || app.value.initPrompt
+
+    starting.value = true
+    try {
+      const task = await taskApi.create(app.value.id, {
+        type: 'generate',
+        instruction: instruction || undefined,
+      })
+      resetGeneration()
+      connect(task.id)
+      return true
+    } catch (error) {
+      pendingUserText.value = ''
+      Message.error((error as Error).message)
+      return false
+    } finally {
+      starting.value = false
+    }
+  }
+
+  function resetGeneration() {
+    generation.plan = []
+    generation.doneFiles = {}
+    generation.tail = ''
+    generation.checked = false
+    generation.errors = []
+    generation.statusText = '正在规划文件…'
+    generation.startedAt = Date.now()
+    generation.elapsed = 0
+    generating.value = true
+    if (app.value) app.value.status = 'generating'
+    clearInterval(timer)
+    timer = window.setInterval(() => {
+      generation.elapsed = Math.floor((Date.now() - generation.startedAt) / 1000)
+    }, 1000)
+  }
+
+  function connect(taskId: number) {
+    closeSource()
+    const es = new EventSource(`/api/tasks/${taskId}/events`)
+    source = es
+
+    es.addEventListener('plan', (event) => {
+      const data = JSON.parse((event as MessageEvent).data)
+      generation.plan = data.files ?? []
+      generation.statusText = '文件清单已确定，开始逐个生成'
+    })
+
+    es.addEventListener('delta', (event) => {
+      const data = JSON.parse((event as MessageEvent).data)
+      const scope = data.scope === 'plan' ? '规划中' : data.scope
+      generation.statusText = `正在生成 ${scope}`
+      generation.tail = (generation.tail + data.text).slice(-3000)
+    })
+
+    es.addEventListener('file', (event) => {
+      const data = JSON.parse((event as MessageEvent).data)
+      generation.doneFiles[data.path] = data.bytes
+      generation.statusText = `${data.path} 已写出`
+    })
+
+    es.addEventListener('check', (event) => {
+      const data = JSON.parse((event as MessageEvent).data)
+      generation.checked = true
+      generation.errors = data.errors ?? []
+      generation.statusText = data.passed ? '静态检查通过，正在保存版本' : '检查未通过，准备重试'
+    })
+
+    es.addEventListener('runtime', (event) => {
+      const data = JSON.parse((event as MessageEvent).data)
+      if (data.status === 'skipped') {
+        generation.statusText = data.reason
+          ? `运行检查跳过：${data.reason}`
+          : '运行检查不可用，已跳过'
+        return
+      }
+      if (data.status === 'passed') {
+        generation.errors = []
+        generation.statusText = '页面运行检查通过，正在保存版本'
+        return
+      }
+      generation.errors = data.errors ?? []
+      generation.statusText = '页面运行有问题，正在自动修复'
+    })
+
+    es.addEventListener('done', (event) => {
+      const data = JSON.parse((event as MessageEvent).data) as TaskDone
+      finishSuccess(data)
+    })
+
+    es.addEventListener('error', (event) => {
+      const payload = (event as MessageEvent).data
+      if (payload) {
+        const data = JSON.parse(payload)
+        finishFailure(data.message ?? '生成失败')
+        return
+      }
+      if (generating.value) {
+        generation.statusText = '连接中断，正在重连…'
+      }
+    })
+  }
+
+  function finishSuccess(data: TaskDone) {
+    stopGeneration()
+    previewUrl.value = data.previewUrl
+    previewVersion.value = data.versionNo
+    Message.success(`版本 v${data.versionNo} 已生成`)
+    refreshAll(true)
+  }
+
+  function finishFailure(message: string) {
+    stopGeneration()
+    Message.error(message)
+    refreshAll()
+  }
+
+  function stopGeneration() {
+    closeSource()
+    generating.value = false
+    clearInterval(timer)
+  }
+
+  function closeSource() {
+    if (source) {
+      source.close()
+      source = null
+    }
+  }
+
+  onBeforeUnmount(() => {
+    closeSource()
+    clearInterval(timer)
+  })
+
+  return {
+    app,
+    loading,
+    refreshing,
+    starting,
+    messages,
+    nextCursor,
+    versions,
+    previewUrl,
+    previewVersion,
+    pendingUserText,
+    generating,
+    generation,
+    fileCount,
+    hasVersions,
+    elapsedLabel,
+    load,
+    refreshAll,
+    loadOlder,
+    start,
+  }
+}

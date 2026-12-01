@@ -1,0 +1,282 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { ChatMessageItem } from '../../api/generation'
+
+const props = defineProps<{
+  messages: ChatMessageItem[]
+  nextCursor: string | null
+  loading: boolean
+  generating: boolean
+  starting: boolean
+  statusText: string
+  pendingUserText: string
+  hasVersions: boolean
+  liveTail: string
+  loadOlder: () => Promise<void>
+}>()
+
+const emit = defineEmits<{ send: [] }>()
+const instruction = defineModel<string>('instruction', { required: true })
+
+const orderedMessages = computed(() => [...props.messages].reverse())
+const body = ref<HTMLElement | null>(null)
+const loadMore = ref<HTMLElement | null>(null)
+const loadingOlder = ref(false)
+
+let observer: IntersectionObserver | null = null
+
+function scrollToBottom() {
+  nextTick(() => {
+    if (body.value) body.value.scrollTop = body.value.scrollHeight
+  })
+}
+
+async function loadOlderMessages() {
+  if (!props.nextCursor || loadingOlder.value) return
+  const container = body.value
+  const previousHeight = container?.scrollHeight ?? 0
+  const previousTop = container?.scrollTop ?? 0
+  loadingOlder.value = true
+  try {
+    await props.loadOlder()
+    await nextTick()
+    if (container) {
+      container.scrollTop = previousTop + (container.scrollHeight - previousHeight)
+    }
+  } finally {
+    loadingOlder.value = false
+  }
+}
+
+function setupObserver() {
+  observer?.disconnect()
+  if (!body.value || !loadMore.value) return
+  observer = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) {
+      loadOlderMessages()
+    }
+  }, { root: body.value, rootMargin: '80px' })
+  observer.observe(loadMore.value)
+}
+
+watch(() => props.liveTail, scrollToBottom)
+watch(() => props.statusText, scrollToBottom)
+watch(() => props.pendingUserText, scrollToBottom)
+watch(() => props.generating, (value) => {
+  if (value) scrollToBottom()
+})
+watch(() => props.loading, (value) => {
+  if (!value) {
+    scrollToBottom()
+    nextTick(setupObserver)
+  }
+})
+
+onMounted(() => nextTick(setupObserver))
+onBeforeUnmount(() => observer?.disconnect())
+</script>
+
+<template>
+  <section class="chat card">
+    <div ref="body" class="chat-body">
+      <div ref="loadMore" class="load-more">
+        <template v-if="nextCursor">
+          {{ loadingOlder ? '正在加载更早的对话…' : '向上滚动，加载更早的对话' }}
+        </template>
+      </div>
+      <div class="chat-intro">
+        <span class="seal seal--outline serif">种</span>
+        <p class="serif">把想法说清楚，剩下的交给它。</p>
+      </div>
+      <article
+        v-for="message in orderedMessages"
+        :key="message.id"
+        class="msg"
+        :class="message.role"
+      >
+        <span class="msg-role eyebrow">{{ message.role === 'user' ? '你' : '生长' }}</span>
+        <p class="msg-text">{{ message.content }}</p>
+      </article>
+      <article v-if="pendingUserText" class="msg user">
+        <span class="msg-role eyebrow">你</span>
+        <p class="msg-text">{{ pendingUserText }}</p>
+      </article>
+      <article v-if="generating" class="msg assistant live">
+        <span class="msg-role eyebrow">生长中</span>
+        <p class="msg-text">
+          <span class="live-dot" />
+          {{ statusText }}
+        </p>
+      </article>
+    </div>
+
+    <div class="composer">
+      <textarea
+        v-model="instruction"
+        rows="3"
+        :disabled="generating"
+        placeholder="描述要改的地方；会在当前版本上重新生成"
+        @keydown.enter.exact.prevent="emit('send')"
+      />
+      <div class="composer-foot">
+        <span class="hint muted">{{ generating ? '生成中，先等它长完' : 'Enter 发送 · Shift+Enter 换行' }}</span>
+        <a-button
+          type="primary"
+          :loading="starting || generating"
+          :disabled="generating"
+          @click="emit('send')"
+        >
+          {{ hasVersions ? '重新生成' : '开始生成' }}
+        </a-button>
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chat-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 20px 8px;
+}
+
+.chat-intro {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 18px;
+  border-bottom: 1px dashed var(--line);
+  margin-bottom: 18px;
+}
+
+.chat-intro p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.load-more {
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+.msg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-bottom: 18px;
+}
+
+.msg.user {
+  align-items: flex-end;
+}
+
+.msg-role {
+  display: block;
+  margin-bottom: 5px;
+}
+
+.msg-text {
+  max-width: 88%;
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 2px 6px 6px 6px;
+  background: var(--fill-field);
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.msg.user .msg-text {
+  border-color: var(--accent-line);
+  border-radius: 6px 2px 6px 6px;
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.msg.live .msg-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: blink 1.2s ease-in-out infinite;
+}
+
+.composer {
+  border-top: 1px solid var(--line);
+  padding: 12px 16px 14px;
+  background: var(--surface);
+}
+
+.composer textarea {
+  display: block;
+  width: 100%;
+  resize: none;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--fill-field);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.7;
+  outline: none;
+}
+
+.composer textarea:focus {
+  border-color: var(--ink);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.composer textarea:disabled {
+  opacity: 0.6;
+}
+
+.composer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.hint {
+  font-size: 10px;
+}
+
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 960px) {
+  .chat {
+    max-height: 52vh;
+  }
+}
+</style>
