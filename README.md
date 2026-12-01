@@ -19,7 +19,7 @@ JDK 21 · Spring Boot 4.2 · Spring AI 2.1 · MyBatis-Plus · MySQL · Redis · 
 
 ## 项目状态
 
-阶段 1（生成闭环）已完成：描述需求即可生成多文件网页应用，过程流式可见，产物经过静态与浏览器运行检查，在 8081 独立源预览。进度见 [docs/STATUS.md](docs/STATUS.md)，路线见 [docs/ROADMAP.md](docs/ROADMAP.md)。
+阶段 1（生成闭环）与阶段 2（编辑与版本）已完成：描述需求生成多文件网页应用，产物经过静态与浏览器运行检查；预览里点选元素即可局部修改，每次修改都是一个新版本，可对比上一版、随时回滚。进度见 [docs/STATUS.md](docs/STATUS.md)，路线见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
 ## 文档
 

@@ -4,9 +4,9 @@
 
 ## 当前
 
-- 阶段：1 生成闭环（已完成）；阶段 2 未开始
+- 阶段：2 编辑与版本（R10–R13 已通过；源码下载、部署留给阶段 3）
 - 最近更新：2026-12-01
-- 进行中：无
+- 进行中：阶段 2 收尾（文档、演示路径）
 - 阻塞：无
 
 ## 已完成
@@ -16,6 +16,8 @@
 - 运行检查：内存草稿经 8081 临时路由提供，无头 Edge 收集控制台/页面异常；失败重写一轮，仍失败不写版本，浏览器不可用时跳过
 - 修改上下文：补充要求会带上原需求与当前文件树，优先在原文件上改；仍是全量生成，不是片段 patch
 - 阶段 2 前置重构（2026-12-01）：`app_file` 改为按 path + hash 增量写入；预览支持 `latest` 地址与 `?edit=1` 注入点选脚本；详情页拆为 `useAppWorkspace` + `ChatPanel` + `StagePanel`
+- 阶段 2 点选修改：`DataOidIndex` 建 `oid → 文件 + 字符区间` 索引，`StyleRules` 抽相关样式并编号；模型只返回片段与规则内容，`ElementPatchApplier` 按区间替换；静态检查 + 运行检查，失败不写版本；解析或替换不合法重试一次
+- 阶段 2 版本能力：版本列表、与上一版的行级对比、回滚（生成新版本，`source=rollback`）；前端 `VersionPanel` 提供对比与回滚入口
 - 性能基线：`docs/PERFORMANCE.md` 记录 SSE 合并、事件回放、检查器、预览缓存、请求数与线程数的前后数字
 - 后端清理：游标分页、令牌解析、Cookie 构造、错误响应统一
 - 并发兜底：重复注册 409；改名后重查为空 404；同一应用并发创建任务被应用行锁串行化
@@ -30,6 +32,7 @@
 |---|---|---|---|---|---|
 | 0 地基 | 2026-11-29 | R1–R5 通过 | 本地 5173 | 集成测试未自动化；CSRF 关闭依赖 SameSite=Strict | 阶段 1：模型接入与生成任务 |
 | 1 生成闭环 | 2026-11-29（12-01 补运行检查） | R6–R9 通过；42 个单元测试 | 本地 5173 | 生成在请求线程内，断线中止；预览签名 2 小时；产物样式依赖 Tailwind CDN；运行检查需要本机浏览器 | 阶段 2：点选修改与版本 |
+| 2 编辑与版本 | 2026-12-01 | R10–R13 通过；85 个单元测试 | 本地 5173 | 点选只支持 HTML 片段与已有 CSS 规则；JS 不改；源码下载在阶段 3 | 阶段 3：部署发布 |
 | 视觉重做 | 2026-11-29 | 首页、登录、注册、详情通过 | 本地 5173 | 前端包体偏大 | — |
 
 ### 阶段 1 验收数据
@@ -49,9 +52,10 @@
 
 ## 当前交接（compact 前）
 
-- 当前测试：58 个后端单元测试通过；前端 `npm run build` 通过
-- 下一步：阶段 2——生成时解析 `data-oid` 建立索引，平台端消费预览上报的选中元素，做片段替换，补版本列表、对比、回滚与源码下载
-- 阶段 2 已攒好的底子：`PreviewEditor` 负责预览装饰（`?edit=1` 注入 `/editor.js`），编辑脚本已能上报 `{oid, tag, text}`；`VersionService.save` 已支持 `source` 与增量写入
+- 当前测试：85 个后端单元测试通过；前端 `npm run build` 通过
+- 下一步：阶段 3——部署到独立源目录、`deployKey`、部署记录、纯净源码 ZIP 下载
+- 阶段 2 演示路径：生成应用 → 预览头部「点选修改」→ 点页面元素 → 填要求提交 → 观察 `delta / file / check / runtime / done` → 头部「版本」查看列表、对比上一版、回滚
+- 阶段 2 遗留：源码下载随阶段 3 的 ZIP 一起做；点选修改暂不支持改 JS 文件与新增样式规则
 - 运行方式：
   - 数据库隧道：`ssh -N -L 3307:127.0.0.1:3307 -L 6381:127.0.0.1:6381 <user>@<host>`
   - 后端：`cd backend && bash run-local.sh`（同时启动 8081 预览服务）
@@ -64,12 +68,14 @@
   - 所有应用的预览共用 8081 源，localStorage 相互可见；阶段 3 引入按应用子域或沙箱隔离
   - 集成测试仍靠手工；CSRF 依赖 SameSite=Strict；开发环境 Cookie 未开 Secure
   - 并发改名仍是最后写入者胜出，乐观锁未做
-  - 文本修改会带上当前文件树重新生成，仍不是精确 patch；点选修改在阶段 2
+  - 文本修改会带上当前文件树重新生成，仍不是精确 patch；精确修改走点选
+  - 点选修改只覆盖 HTML 片段与已有 CSS 规则；行为要求模型用内联脚本；畸形 HTML 里可能找不到元素
+  - 版本对比只与上一版比较，暂不支持任选两个版本
   - 前端 JS 约 961 KB（Arco 全量引入），字体 3.6 MB
   - 运行检查依赖本机 Edge/Chrome；Playwright 驱动包较大，没有浏览器时只能跳过检查
   - 自动修复最多 1 轮，只处理运行时冒烟错误，视觉与交互仍靠人工
-- 关键入口：`GenerationService`、`TaskController`、`StaticChecker`、`PlaywrightRuntimeChecker`、`DraftPreviewStore`、`PreviewServer`、`PreviewEditor`、`VersionService`、`useAppWorkspace.ts`、`AppDetailView.vue`
-- 决策变更：生成物使用 Tailwind 工具类时自动注入 CDN 脚本；预览令牌放在路径里；只规划 `index.html` 时样式与脚本必须内联；运行检查使用系统浏览器而非下载 Chromium；预览地址改为跟随最新版本（`/preview/{appId}/latest/{token}/`），编辑模式用查询参数 `?edit=1` 而不是独立地址
+- 关键入口：`GenerationService`、`EditService`、`DataOidIndex`、`StyleRules`、`ElementPatchApplier`、`TaskController`、`StaticChecker`、`PlaywrightRuntimeChecker`、`PreviewServer`、`PreviewEditor`、`VersionService`、`VersionDiffService`、`useAppWorkspace.ts`、`StagePanel.vue`、`VersionPanel.vue`
+- 决策变更：生成物使用 Tailwind 工具类时自动注入 CDN 脚本；预览令牌放在路径里；只规划 `index.html` 时样式与脚本必须内联；运行检查使用系统浏览器而非下载 Chromium；预览地址改为跟随最新版本（`/preview/{appId}/latest/{token}/`），编辑模式用查询参数 `?edit=1` 而不是独立地址；点选修改让模型只返回片段，偏移量由平台索引决定；版本对比默认比上一版
 
 ## 交接记录模板
 

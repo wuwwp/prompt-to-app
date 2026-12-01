@@ -89,6 +89,7 @@ create table generation_task
     app_id          bigint unsigned not null,
     user_id         bigint unsigned not null,
     type            varchar(16)     not null comment 'generate / edit / build / deploy',
+    payload         varchar(1024)   not null default '' comment '任务参数 JSON，如点选修改的 oid',
     status          varchar(16)     not null comment 'queued / running / succeeded / failed / canceled',
     progress        tinyint         not null default 0 comment '0-100',
     model           varchar(64)     not null default '',
@@ -169,6 +170,7 @@ create table deploy
 - 对话分页游标使用自增 `id`，索引 `(app_id, id)`；`id` 单调递增，比时间戳更稳定
 - 版本快照保存完整文件树 JSON，单次几 KB 到几十 KB；回滚生成新版本，不覆盖历史
 - `app_file` 只保存当前状态；历史在 `app_version`
+- `generation_task.payload` 存任务参数 JSON（点选修改的 `{"oid":"..."}`），避免为每种任务加大段字段；`type` 区分 `generate` / `edit`
 - 保存时按 `(app_id, path)` 与 `hash` 比对：新增插入、内容变化更新、消失删除，未改动文件的数据库行与自增 id 不动；整次操作在应用行锁内完成
 - 金额与成本使用 `decimal(12,6)`，单位为元
 - 关键路径校验一律在应用层完成，数据库约束作为兜底

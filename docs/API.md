@@ -31,9 +31,13 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/versions/{id}` | 版本详情与文件清单 |
+| GET | `/api/apps/{id}/versions` | 版本列表（最近 50 个） |
+| GET | `/api/apps/{id}/versions/{versionNo}/diff` | 与该版本的上一个版本做行级对比 |
 | POST | `/api/apps/{id}/versions/{versionNo}/rollback` | 生成一个新版本，内容取自目标版本 |
-| GET | `/api/versions/{id}/download` | 下载纯净源码 ZIP |
+| GET | `/api/versions/{id}/download` | 下载纯净源码 ZIP（阶段 3） |
+
+- `diff` 返回 `{versionNo, baseVersionNo, files:[{path, status, added, removed, truncated, lines:[{type, text}]}]}`，`status` 为 `added / removed / modified`，只包含有变化的文件
+- 回滚不移动指针：读取历史快照，按当前最大版本号 +1 生成新版本，`source=rollback`，旧版本与已部署内容不受影响
 
 ## 任务
 
@@ -83,10 +87,11 @@ data: {"status":"failed","errors":["控制台：Uncaught TypeError"],"reason":""
 
 event: done
 id: 300
-data: {"taskId":42,"versionId":7,"versionNo":3,"previewUrl":"http://host:8081/preview/12/latest/<token>/","fileCount":3,"promptTokens":3080,"completionTokens":2149}
+data: {"taskId":42,"versionId":7,"versionNo":3,"previewUrl":"http://host:8081/preview/12/latest/<token>/","fileCount":3,"changedFiles":["index.html"],"promptTokens":3080,"completionTokens":2149}
 ```
 
 - 事件顺序：`plan` → `delta` / `file`（逐文件）→ `check` → `runtime` → `done`；任一环节失败发 `error` 后结束
+- `type=edit` 没有 `plan` 事件，`delta.scope` 是目标元素所在文件，`done.changedFiles` 列出本次实际改动的文件；`file` 事件在检查通过后才发
 - `runtime`：用无头浏览器打开临时预览后的结果，`status` 为 `passed / failed / skipped`；`skipped` 时 `reason` 说明原因。失败后可能再出现一轮 `check → runtime`（自动修复）
 - `delta.scope` 为 `plan` 或文件路径，前端用于实时展示模型输出；不参与回放逻辑的消费方可忽略
 - 每 15 秒发送一次 `: ping` 心跳注释行
