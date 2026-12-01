@@ -40,7 +40,6 @@ function sourceLabel(version: VersionItem) {
 }
 
 function rollbackTitle(version: VersionItem, index: number) {
-  if (version.abandoned) return '已被重试作废，不能回滚'
   if (isCurrent(index)) return '这已经是最新版本'
   return `回滚到 v${version.versionNo}`
 }
@@ -142,13 +141,12 @@ async function rollback(version: VersionItem) {
         v-for="(version, index) in versions"
         :key="version.id"
         class="version-row"
-        :class="{ current: isCurrent(index), abandoned: version.abandoned }"
+        :class="{ current: isCurrent(index) }"
       >
         <span class="mono v-no">v{{ version.versionNo }}</span>
         <span class="v-source">
           {{ sourceLabel(version) }}
           <span v-if="isCurrent(index)" class="current-tag">当前</span>
-          <span v-if="version.abandoned" class="abandoned-tag">已作废</span>
         </span>
         <span class="v-meta muted">
           {{ version.fileCount }} 个文件 · {{ formatBytes(version.sizeBytes) }} ·
@@ -168,7 +166,7 @@ async function rollback(version: VersionItem) {
           <a-button
             size="mini"
             type="text"
-            :disabled="isCurrent(index) || version.abandoned"
+            :disabled="isCurrent(index)"
             :loading="rollingBack"
             :title="rollbackTitle(version, index)"
             @click="confirmRollback(version)"
@@ -207,19 +205,7 @@ async function rollback(version: VersionItem) {
   background: var(--accent-soft);
 }
 
-.version-row.abandoned {
-  opacity: 0.55;
-}
 
-.abandoned-tag {
-  margin-left: 6px;
-  padding: 0 4px;
-  border: 1px solid var(--line);
-  border-radius: 2px;
-  font-size: 10px;
-  color: var(--ink-3);
-  text-decoration: line-through;
-}
 
 .current-tag {
   margin-left: 6px;

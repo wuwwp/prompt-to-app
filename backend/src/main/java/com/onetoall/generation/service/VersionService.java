@@ -164,6 +164,7 @@ public class VersionService {
                                 AppVersion::getFileCount, AppVersion::getSizeBytes,
                                 AppVersion::getCreatedAt)
                         .eq(AppVersion::getAppId, appId)
+                        .eq(AppVersion::getAbandoned, 0)
                         .orderByDesc(AppVersion::getVersionNo)
                         .last("limit 50"))
                 .stream().map(VersionVO::from).toList();
@@ -238,6 +239,7 @@ public class VersionService {
                 .select(AppVersion::getId, AppVersion::getVersionNo, AppVersion::getSnapshot)
                 .eq(AppVersion::getAppId, appId)
                 .lt(AppVersion::getVersionNo, versionNo)
+                .eq(AppVersion::getAbandoned, 0)
                 .orderByDesc(AppVersion::getVersionNo)
                 .last("limit 1"));
     }

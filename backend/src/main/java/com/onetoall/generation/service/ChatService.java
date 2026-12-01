@@ -83,12 +83,11 @@ public class ChatService {
                 .gt(ChatMessage::getVersionNo, versionNo));
     }
 
-    /** 重试成功后，被放弃的 [from, to) 区间内的对话；不含刚生成的新版本。 */
-    public void deleteBetweenVersions(Long appId, Integer fromVersionNo, Integer toVersionNo) {
+    /** 重新发送时立刻删除这条消息及其之后的对话，新的提问随后单独写入。 */
+    public void deleteFromVersion(Long appId, Integer fromVersionNo) {
         chatMessageMapper.delete(Wrappers.<ChatMessage>lambdaQuery()
                 .eq(ChatMessage::getAppId, appId)
-                .ge(ChatMessage::getVersionNo, fromVersionNo)
-                .lt(ChatMessage::getVersionNo, toVersionNo));
+                .ge(ChatMessage::getVersionNo, fromVersionNo));
     }
 
     /** 最近的用户要求，按时间正序返回，不含当前任务自己的那条。 */

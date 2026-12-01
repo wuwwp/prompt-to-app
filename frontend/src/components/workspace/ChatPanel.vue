@@ -46,10 +46,10 @@ function submitRetry(message: ChatMessageItem) {
   const instruction = retryText.value.trim()
   if (!instruction) return
   Modal.confirm({
-    title: '编辑并重试这条消息',
-    content: '会从这条消息之前的版本重新生成。这条消息之后生成的版本会标记为已作废，'
-      + '仍然可以查看和对比，但不能回滚。',
-    okText: '重试',
+    title: '编辑并重新发送这条消息',
+    content: '发送后会立即删除这条消息之后的对话，并从它之前的版本重新生成。'
+      + '生成失败时这些版本仍然保留，可以回滚。',
+    okText: '重新发送',
     cancelText: '取消',
     onOk: () => {
       emit('retry', { messageId: message.id, instruction })
@@ -138,12 +138,12 @@ onBeforeUnmount(() => observer?.disconnect())
           v-if="message.role === 'user' && message.versionNo !== null && editingId !== message.id"
           class="msg-actions"
         >
-          <a-button size="mini" type="text" @click="beginRetry(message)">编辑并重试</a-button>
+          <a-button size="mini" type="text" @click="beginRetry(message)">编辑并重新发送</a-button>
         </div>
         <div v-if="editingId === message.id" class="retry-box">
           <textarea v-model="retryText" rows="3" />
           <div class="retry-foot">
-            <span class="hint muted">会回到这条消息发出之前的版本，重新生成</span>
+            <span class="hint muted">发送后会立即删除这条消息之后的对话，再从这个位置重新生成</span>
             <span class="retry-buttons">
               <a-button size="mini" type="text" @click="cancelRetry">取消</a-button>
               <a-button

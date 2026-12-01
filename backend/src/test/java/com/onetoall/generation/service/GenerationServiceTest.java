@@ -170,7 +170,6 @@ class GenerationServiceTest {
         generationService.run(task, new CapturingSink());
 
         assertThat(captured).anySatisfy(prompt -> assertThat(prompt).contains("BASE-MARKER"));
-        verify(chatService).deleteBetweenVersions(1L, 2, 3);
         verify(versionService).abandonBetween(1L, 2, 3);
     }
 

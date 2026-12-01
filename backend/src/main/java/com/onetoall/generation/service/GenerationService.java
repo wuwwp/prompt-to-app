@@ -299,7 +299,6 @@ public class GenerationService {
         if (from == null) {
             return;
         }
-        chatService.deleteBetweenVersions(appId, from, newVersionNo);
         versionService.abandonBetween(appId, from, newVersionNo);
     }
 

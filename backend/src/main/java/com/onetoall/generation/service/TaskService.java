@@ -128,7 +128,8 @@ public class TaskService {
         }
         AppVersion base = versionService.previousActive(appId, target.getVersionNo());
         int baseVersionNo = base == null ? 0 : base.getVersionNo();
-        // 这条消息之后的版本在生成成功后才作废、旧消息才删除；失败时保持原样
+        // 对话在发送时立即删除；被放弃的版本等生成成功后再作废，失败时仍可回滚
+        chatService.deleteFromVersion(appId, target.getVersionNo());
         return objectMapper.writeValueAsString(Map.of(
                 "baseVersionNo", baseVersionNo,
                 "abandonFromVersionNo", target.getVersionNo()));
