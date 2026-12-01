@@ -7,6 +7,7 @@ import com.onetoall.common.security.SecurityUtils;
 import com.onetoall.generation.dto.TaskCreateRequest;
 import com.onetoall.generation.dto.TaskVO;
 import com.onetoall.generation.entity.GenerationTask;
+import com.onetoall.generation.service.EditService;
 import com.onetoall.generation.service.GenerationService;
 import com.onetoall.generation.service.TaskService;
 import com.onetoall.generation.sse.SseGenerationSink;
@@ -40,6 +41,7 @@ public class TaskController {
 
     private final TaskService taskService;
     private final GenerationService generationService;
+    private final EditService editService;
     private final TaskEventStore eventStore;
     private final ObjectMapper objectMapper;
 
@@ -83,7 +85,12 @@ public class TaskController {
                 return;
             }
             if (taskService.claim(taskId)) {
-                generationService.run(task, new SseGenerationSink(taskId, eventStore, writer));
+                SseGenerationSink sink = new SseGenerationSink(taskId, eventStore, writer);
+                if ("edit".equals(task.getType())) {
+                    editService.run(task, sink);
+                } else {
+                    generationService.run(task, sink);
+                }
                 return;
             }
             follow(taskId, lastSeq, writer);

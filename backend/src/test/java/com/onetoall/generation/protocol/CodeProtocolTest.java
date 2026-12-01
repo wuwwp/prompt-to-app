@@ -73,4 +73,36 @@ class CodeProtocolTest {
                 .isInstanceOf(GenerationException.class)
                 .hasMessageContaining("JSON");
     }
+
+    @Test
+    void parsePatchReadsElementAndStyles() {
+        String raw = """
+                好的：
+                ```json
+                {"element":"<h1 data-oid=\\"title-1\\">新标题</h1>",
+                 "styles":[{"id":"css-1","content":".title { color: red; }"}]}
+                ```
+                """;
+
+        var patch = protocol.parsePatch(raw);
+
+        assertThat(patch.element()).isEqualTo("<h1 data-oid=\"title-1\">新标题</h1>");
+        assertThat(patch.styles()).hasSize(1);
+        assertThat(patch.styles().get(0).id()).isEqualTo("css-1");
+    }
+
+    @Test
+    void parsePatchAcceptsHtmlKeyAndMissingStyles() {
+        var patch = protocol.parsePatch("{\"html\":\"<p data-oid=\\\"p-1\\\">hi</p>\"}");
+
+        assertThat(patch.element()).contains("p-1");
+        assertThat(patch.styles()).isEmpty();
+    }
+
+    @Test
+    void parsePatchRejectsMissingElement() {
+        assertThatThrownBy(() -> protocol.parsePatch("{\"styles\":[]}"))
+                .isInstanceOf(GenerationException.class)
+                .hasMessageContaining("element");
+    }
 }

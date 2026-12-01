@@ -23,6 +23,7 @@ public class GenerationTask {
     private Long appId;
     private Long userId;
     private String type;
+    private String payload;
     private String status;
     private Integer progress;
     private String model;

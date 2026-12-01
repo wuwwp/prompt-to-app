@@ -5,16 +5,20 @@ import com.onetoall.common.api.ApiResponse;
 import com.onetoall.common.api.PageResult;
 import com.onetoall.common.exception.BusinessException;
 import com.onetoall.common.security.SecurityUtils;
+import com.onetoall.common.security.UserPrincipal;
 import com.onetoall.generation.dto.FileVO;
 import com.onetoall.generation.dto.MessageVO;
+import com.onetoall.generation.dto.VersionDiffVO;
 import com.onetoall.generation.dto.VersionVO;
 import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.preview.PreviewTokenService;
 import com.onetoall.generation.service.ChatService;
+import com.onetoall.generation.service.VersionDiffService;
 import com.onetoall.generation.service.VersionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -30,6 +34,7 @@ public class AppContentController {
     private final AppService appService;
     private final ChatService chatService;
     private final VersionService versionService;
+    private final VersionDiffService versionDiffService;
     private final PreviewTokenService previewTokenService;
 
     @GetMapping("/files")
@@ -49,6 +54,27 @@ public class AppContentController {
     public ApiResponse<List<VersionVO>> versions(@PathVariable Long appId) {
         appService.requireOwned(SecurityUtils.current(), appId);
         return ApiResponse.ok(versionService.list(appId));
+    }
+
+    @GetMapping("/versions/{versionNo}/diff")
+    public ApiResponse<VersionDiffVO> diff(@PathVariable Long appId,
+                                           @PathVariable Integer versionNo) {
+        appService.requireOwned(SecurityUtils.current(), appId);
+        return ApiResponse.ok(versionDiffService.diff(appId, versionNo));
+    }
+
+    /** 回滚产生新版本，历史版本保持可访问。 */
+    @PostMapping("/versions/{versionNo}/rollback")
+    public ApiResponse<Map<String, Object>> rollback(@PathVariable Long appId,
+                                                     @PathVariable Integer versionNo) {
+        UserPrincipal principal = SecurityUtils.current();
+        appService.requireOwned(principal, appId);
+        AppVersion version = versionService.rollback(appId, principal.id(), versionNo);
+        return ApiResponse.ok(Map.of(
+                "versionId", version.getId(),
+                "versionNo", version.getVersionNo(),
+                "fileCount", version.getFileCount(),
+                "previewUrl", previewTokenService.latestUrl(appId)));
     }
 
     @GetMapping("/preview")

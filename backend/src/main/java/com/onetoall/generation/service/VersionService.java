@@ -12,6 +12,7 @@ import com.onetoall.generation.mapper.AppVersionMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
@@ -36,6 +37,9 @@ public class VersionService {
     public static final String SOURCE_GENERATE = "generate";
     public static final String SOURCE_EDIT = "edit";
     public static final String SOURCE_ROLLBACK = "rollback";
+
+    private static final TypeReference<Map<String, String>> MAP_TYPE = new TypeReference<>() {
+    };
 
     private final AppMapper appMapper;
     private final AppFileMapper appFileMapper;
@@ -151,10 +155,36 @@ public class VersionService {
                 .last("limit 1"));
     }
 
+    /**
+     * 回滚不移动指针：读取历史版本的快照，按当前版本号生成一个新版本。
+     * 历史行保持不可变，部署与对比引用的旧版本始终有效。
+     */
+    @Transactional
+    public AppVersion rollback(Long appId, Long userId, Integer versionNo) {
+        AppVersion target = find(appId, versionNo);
+        if (target == null) {
+            throw new GenerationException("VERSION_NOT_FOUND", "版本不存在");
+        }
+        return save(appId, userId, null, snapshot(target), SOURCE_ROLLBACK);
+    }
+
+    public Map<String, String> snapshot(AppVersion version) {
+        return objectMapper.readValue(version.getSnapshot(), MAP_TYPE);
+    }
+
     /** 预览需要快照正文，这里的查询与 {@link #latest} 的区别就是多取 snapshot。 */
     public AppVersion latestWithSnapshot(Long appId) {
         return appVersionMapper.selectOne(Wrappers.<AppVersion>lambdaQuery()
                 .eq(AppVersion::getAppId, appId)
+                .orderByDesc(AppVersion::getVersionNo)
+                .last("limit 1"));
+    }
+
+    public AppVersion previous(Long appId, Integer versionNo) {
+        return appVersionMapper.selectOne(Wrappers.<AppVersion>lambdaQuery()
+                .select(AppVersion::getId, AppVersion::getVersionNo, AppVersion::getSnapshot)
+                .eq(AppVersion::getAppId, appId)
+                .lt(AppVersion::getVersionNo, versionNo)
                 .orderByDesc(AppVersion::getVersionNo)
                 .last("limit 1"));
     }

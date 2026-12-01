@@ -17,9 +17,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -29,6 +31,7 @@ public class TaskService {
     private final AppService appService;
     private final ChatService chatService;
     private final ModelGateway modelGateway;
+    private final ObjectMapper objectMapper;
 
     @Transactional
     public TaskVO create(UserPrincipal principal, Long appId, TaskCreateRequest request,
@@ -36,9 +39,18 @@ public class TaskService {
         // 锁住应用行，串行化“检查进行中任务 + 插入任务”，避免并发创建两个任务
         App app = appService.requireOwnedForUpdate(principal, appId);
         String type = StringUtils.hasText(request.type()) ? request.type() : "generate";
-        if (!"generate".equals(type)) {
+        boolean edit = "edit".equals(type);
+        if (!edit && !"generate".equals(type)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_TASK",
-                    "当前阶段只支持生成任务");
+                    "当前阶段只支持生成与点选修改");
+        }
+        String payload = "";
+        if (edit) {
+            if (!StringUtils.hasText(request.oid())) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "EMPTY_TARGET",
+                        "请先选中要修改的元素");
+            }
+            payload = objectMapper.writeValueAsString(Map.of("oid", request.oid().trim()));
         }
         if (StringUtils.hasText(idempotencyKey)) {
             if (idempotencyKey.length() > 64) {
@@ -61,15 +73,17 @@ public class TaskService {
 
         String instruction = StringUtils.hasText(request.instruction())
                 ? request.instruction().trim()
-                : app.getInitPrompt();
+                : edit ? "" : app.getInitPrompt();
         if (!StringUtils.hasText(instruction)) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "EMPTY_INSTRUCTION", "请先描述需求");
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "EMPTY_INSTRUCTION",
+                    edit ? "请先描述要改什么" : "请先描述需求");
         }
 
         GenerationTask task = new GenerationTask();
         task.setAppId(appId);
         task.setUserId(principal.id());
-        task.setType("generate");
+        task.setType(type);
+        task.setPayload(payload);
         task.setStatus(GenerationTask.STATUS_QUEUED);
         task.setProgress(0);
         task.setModel(modelGateway.modelName());
