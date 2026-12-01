@@ -10,7 +10,6 @@ const props = defineProps<{
   starting: boolean
   statusText: string
   pendingUserText: string
-  hasVersions: boolean
   liveTail: string
   loadOlder: () => Promise<void>
 }>()
@@ -18,7 +17,13 @@ const props = defineProps<{
 const emit = defineEmits<{ send: [] }>()
 const instruction = defineModel<string>('instruction', { required: true })
 
+const canSend = computed(() => instruction.value.trim().length > 0)
 const orderedMessages = computed(() => [...props.messages].reverse())
+
+function send() {
+  if (!canSend.value || props.generating) return
+  emit('send')
+}
 const body = ref<HTMLElement | null>(null)
 const loadMore = ref<HTMLElement | null>(null)
 const loadingOlder = ref(false)
@@ -115,18 +120,18 @@ onBeforeUnmount(() => observer?.disconnect())
         v-model="instruction"
         rows="3"
         :disabled="generating"
-        placeholder="描述要改的地方；会在当前版本上重新生成"
-        @keydown.enter.exact.prevent="emit('send')"
+        placeholder="写下要做什么或要改什么；发送后会基于当前版本生成新版本"
+        @keydown.enter.exact.prevent="send"
       />
       <div class="composer-foot">
         <span class="hint muted">{{ generating ? '生成中，先等它长完' : 'Enter 发送 · Shift+Enter 换行' }}</span>
         <a-button
           type="primary"
           :loading="starting || generating"
-          :disabled="generating"
-          @click="emit('send')"
+          :disabled="generating || !canSend"
+          @click="send"
         >
-          {{ hasVersions ? '重新生成' : '开始生成' }}
+          发送
         </a-button>
       </div>
     </div>

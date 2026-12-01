@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Message } from '@arco-design/web-vue'
-import { IconArrowLeft, IconRefresh } from '@arco-design/web-vue/es/icon'
+import { IconArrowLeft } from '@arco-design/web-vue/es/icon'
 import ChatPanel from '../components/workspace/ChatPanel.vue'
 import StagePanel from '../components/workspace/StagePanel.vue'
 import VersionPanel from '../components/workspace/VersionPanel.vue'
@@ -29,12 +29,12 @@ const {
   generating,
   generation,
   fileCount,
-  hasVersions,
   elapsedLabel,
   load,
   refreshAll,
   loadOlder,
   start,
+  startInitial,
   startEdit,
 } = useAppWorkspace()
 
@@ -47,8 +47,8 @@ async function loadWorkspace() {
   }
 }
 
-async function generate(initial = false) {
-  const ok = await start(instruction.value, initial)
+async function send() {
+  const ok = await start(instruction.value)
   if (ok) instruction.value = ''
 }
 
@@ -72,11 +72,15 @@ async function onRolledBack() {
   await refresh()
 }
 
+async function startInitialGeneration() {
+  await startInitial()
+}
+
 onMounted(async () => {
   await loadWorkspace()
   if (route.query.start === '1' && app.value) {
     await router.replace({ path: `/apps/${app.value.id}` })
-    await generate(true)
+    await startInitialGeneration()
   }
 })
 </script>
@@ -100,16 +104,6 @@ onMounted(async () => {
           {{ versions.length }} 个版本 · {{ fileCount }} 个文件 · {{ formatDateTime(app.updatedAt) }}
         </span>
         <a-button size="small" type="text" @click="versionsOpen = true">版本</a-button>
-        <a-button
-          v-if="previewUrl && !generating"
-          size="small"
-          type="outline"
-          :loading="starting"
-          @click="generate(true)"
-        >
-          <IconRefresh class="icon" />
-          重新生成
-        </a-button>
       </header>
 
       <div class="panes">
@@ -122,10 +116,9 @@ onMounted(async () => {
           :starting="starting"
           :status-text="generation.statusText"
           :pending-user-text="pendingUserText"
-          :has-versions="hasVersions"
           :live-tail="generation.tail"
           :load-older="loadOlderPage"
-          @send="generate()"
+          @send="send"
         />
         <StagePanel
           :generating="generating"
@@ -137,7 +130,7 @@ onMounted(async () => {
           :starting="starting"
           :refreshing="refreshing"
           @refresh="refresh"
-          @start="generate(true)"
+          @start="startInitialGeneration"
           @edit="applyEdit"
         />
       </div>

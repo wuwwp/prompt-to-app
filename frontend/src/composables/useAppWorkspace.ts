@@ -52,7 +52,6 @@ export function useAppWorkspace() {
   })
 
   const fileCount = computed(() => versions.value[0]?.fileCount ?? 0)
-  const hasVersions = computed(() => versions.value.length > 0)
   const elapsedLabel = computed(() => {
     const total = generation.elapsed
     const minutes = String(Math.floor(total / 60)).padStart(2, '0')
@@ -137,17 +136,20 @@ export function useAppWorkspace() {
     }
   }
 
-  async function start(text: string, initial = false) {
-    if (!app.value || generating.value) return false
+  /** 工作台里的发送：必须有内容，改什么由这句话决定。 */
+  async function start(text: string) {
     const instruction = text.trim()
-    if (!initial && !instruction && versions.value.length === 0) {
-      Message.warning('先写下你想做什么')
+    if (!instruction) {
+      Message.warning('先写下要做什么')
       return false
     }
-    return createTask(
-      { type: 'generate', instruction: instruction || undefined },
-      instruction || app.value.initPrompt,
-    )
+    return createTask({ type: 'generate', instruction }, instruction)
+  }
+
+  /** 第一次生成：还没有任何版本时，用应用创建时写的初始需求。 */
+  async function startInitial() {
+    if (!app.value || generating.value) return false
+    return createTask({ type: 'generate' }, app.value.initPrompt)
   }
 
   /** 点选修改：只带目标 oid 与一句话要求，由后端取片段替换。 */
@@ -289,12 +291,12 @@ export function useAppWorkspace() {
     generating,
     generation,
     fileCount,
-    hasVersions,
     elapsedLabel,
     load,
     refreshAll,
     loadOlder,
     start,
+    startInitial,
     startEdit,
   }
 }
