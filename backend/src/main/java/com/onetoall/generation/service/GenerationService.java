@@ -19,6 +19,7 @@ import com.onetoall.generation.preview.PreviewTokenService;
 import com.onetoall.generation.protocol.CodeProtocol;
 import com.onetoall.generation.protocol.FilePaths;
 import com.onetoall.generation.protocol.GenerationPlan;
+import com.onetoall.generation.protocol.OidDeduplicator;
 import com.onetoall.generation.protocol.TailwindInjector;
 import com.onetoall.generation.runtime.RuntimeChecker;
 import com.onetoall.generation.runtime.RuntimeReport;
@@ -103,7 +104,8 @@ public class GenerationService {
             }
             if (runtime.failed()) {
                 throw new GenerationException("RUNTIME_CHECK_FAILED",
-                        "页面运行检查未通过：" + String.join("；", runtime.errors()));
+                        "页面运行检查未通过：" + String.join("；", runtime.errors())
+                                + "（已自动修复 " + repairRounds + " 轮仍未通过，可以补充说明后再发一次）");
             }
             taskService.updateProgress(taskId, 90);
 
@@ -231,6 +233,10 @@ public class GenerationService {
             addUsage(usage, reply);
             try {
                 String code = codeProtocol.extractCode(reply.content(), FilePaths.extension(path));
+                if (FilePaths.isHtml(path)) {
+                    // 重复的 data-oid 由平台机械修复，检查之前就要处理掉
+                    code = OidDeduplicator.dedupe(code);
+                }
                 errors = new ArrayList<>(staticChecker.checkFile(path, code));
                 errors.addAll(staticChecker.checkRoot(path, code));
                 errors.addAll(staticChecker.checkReferences(path, code, planned));
@@ -243,8 +249,11 @@ public class GenerationService {
             if (attempt == retries) {
                 sink.check(false, errors);
                 throw new GenerationException("CHECK_FAILED",
-                        path + " 未通过检查：" + String.join("；", errors));
+                        path + " 未通过检查：" + String.join("；", errors)
+                                + "（已自动重试 " + retries + " 次仍未通过，可以补充说明后再发一次）");
             }
+            // 让前端看到“检查未通过、正在重试”，而不是长时间沉默
+            sink.check(false, errors);
             log.info("file check failed, retrying, path={}, errors={}", path, errors);
         }
         throw new GenerationException("CHECK_FAILED", path + " 未通过检查");

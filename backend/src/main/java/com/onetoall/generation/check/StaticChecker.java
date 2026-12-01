@@ -2,6 +2,7 @@ package com.onetoall.generation.check;
 
 import com.onetoall.generation.protocol.FilePaths;
 import com.onetoall.generation.protocol.GeneratedResources;
+import com.onetoall.generation.protocol.HtmlOids;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -29,6 +30,9 @@ public class StaticChecker {
 
     private static final Pattern OID = Pattern.compile("data-oid\\s*=\\s*[\"']([^\"']*)[\"']");
     private static final Pattern BODY_TAG = Pattern.compile("<body[^>]*>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern BY_ID = Pattern.compile("getElementById\\(\\s*[\"']([^\"']+)[\"']\\s*\\)");
+    private static final Pattern SELECTOR_ID =
+            Pattern.compile("querySelector(?:All)?\\(\\s*[\"']#([A-Za-z0-9_-]+)[\"']\\s*\\)");
     private static final Pattern EXTERNAL = Pattern.compile(
             "(?:src|href)\\s*=\\s*[\"'](https?://[^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
     private static final Pattern LOCAL_REF = Pattern.compile(
@@ -161,11 +165,11 @@ public class StaticChecker {
         if (count(lower, "<style") != count(lower, "</style>")) {
             errors.add(path + " 的 style 标签未闭合");
         }
-        Matcher oid = OID.matcher(content);
+        // 只数标签属性；脚本里的 [data-oid="x"] 选择器不算标记
         Set<String> seen = new HashSet<>();
         int count = 0;
-        while (oid.find()) {
-            String value = oid.group(1).trim();
+        for (String raw : HtmlOids.values(content)) {
+            String value = raw.trim();
             count++;
             if (value.isEmpty()) {
                 errors.add(path + " 存在空的 data-oid");
@@ -175,6 +179,28 @@ public class StaticChecker {
         }
         if (count < 3) {
             errors.add(path + " 至少需要 3 个 data-oid 标记，当前 " + count + " 个");
+        }
+        checkScriptIds(path, content, errors);
+    }
+
+    /**
+     * 脚本按 id 取元素、HTML 里却没有这个 id，是生成里最常见的一类运行错误。
+     * 在这里查出来可以按文件重试，比等浏览器报 null 再整页重写更便宜。
+     */
+    private void checkScriptIds(String path, String content, List<String> errors) {
+        Set<String> ids = new HashSet<>(HtmlOids.ids(content));
+        Set<String> missing = new LinkedHashSet<>();
+        for (Pattern pattern : new Pattern[]{BY_ID, SELECTOR_ID}) {
+            Matcher matcher = pattern.matcher(content);
+            while (matcher.find()) {
+                String id = matcher.group(1);
+                if (!ids.contains(id)) {
+                    missing.add(id);
+                }
+            }
+        }
+        for (String id : missing) {
+            errors.add(path + " 的脚本引用了不存在的元素 id：" + id);
         }
     }
 

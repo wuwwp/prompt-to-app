@@ -108,6 +108,46 @@ class StaticCheckerTest {
     }
 
     @Test
+    void oidSelectorsInsideScriptsDoNotCountAsDuplicates() {
+        String html = page("""
+                <h1 data-oid="time-1">时钟</h1>
+                <p data-oid="date-1">日期</p>
+                <span data-oid="weekday-1">星期</span>
+                <script>
+                  document.querySelector('[data-oid="time-1"]').textContent = '12:00';
+                  document.querySelector('[data-oid="date-1"]').textContent = '1月1日';
+                </script>
+                """);
+
+        assertThat(checker.checkFile("index.html", html)).isEmpty();
+    }
+
+    @Test
+    void scriptReferencingMissingIdIsReported() {
+        String html = page("""
+                <h1 data-oid="title-1">时钟</h1>
+                <p data-oid="hint-1">提示</p>
+                <button data-oid="btn-1">按钮</button>
+                <script>document.getElementById('clock').textContent = '12:00';</script>
+                """);
+
+        assertThat(checker.checkFile("index.html", html))
+                .anyMatch(error -> error.contains("不存在的元素 id：clock"));
+    }
+
+    @Test
+    void scriptReferencingExistingIdPasses() {
+        String html = page("""
+                <h1 data-oid="title-1" id="clock">时钟</h1>
+                <p data-oid="hint-1">提示</p>
+                <button data-oid="btn-1">按钮</button>
+                <script>document.getElementById('clock').textContent = '12:00';</script>
+                """);
+
+        assertThat(checker.checkFile("index.html", html)).isEmpty();
+    }
+
+    @Test
     void rootRequiresOidSoTheBackgroundIsClickable() {
         String html = page("<h1 data-oid=\"title-1\">待办</h1>");
 

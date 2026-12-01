@@ -21,6 +21,7 @@ import com.onetoall.generation.entity.GenerationTask;
 import com.onetoall.generation.mapper.AppFileMapper;
 import com.onetoall.generation.preview.PreviewTokenService;
 import com.onetoall.generation.protocol.CodeProtocol;
+import com.onetoall.generation.protocol.OidDeduplicator;
 import com.onetoall.generation.runtime.RuntimeChecker;
 import com.onetoall.generation.runtime.RuntimeReport;
 import com.onetoall.generation.sse.GenerationSink;
@@ -93,8 +94,9 @@ public class EditService {
             }
             List<String> history = chatService.recentInstructions(appId, taskId, 3);
 
-            ElementPatchApplier.Applied applied = applyPatch(element, rules, files, instruction,
-                    history, sink, usage);
+            ElementPatchApplier.Applied applied = normalize(
+                    applyPatch(element, rules, files, instruction, history, sink, usage),
+                    element.path());
             taskService.updateProgress(taskId, 60);
 
             List<String> errors = check(applied);
@@ -188,6 +190,19 @@ public class EditService {
         usage[0] += reply.promptTokens();
         usage[1] += reply.completionTokens();
         return codeProtocol.parsePatch(reply.content());
+    }
+
+    /** 片段里复制元素时可能带出重复的 data-oid，先机械去重，别为这种错误再跑一轮模型。 */
+    private static ElementPatchApplier.Applied normalize(ElementPatchApplier.Applied applied,
+                                                         String htmlPath) {
+        String html = applied.files().get(htmlPath);
+        String deduped = OidDeduplicator.dedupe(html);
+        if (deduped.equals(html)) {
+            return applied;
+        }
+        Map<String, String> files = new LinkedHashMap<>(applied.files());
+        files.put(htmlPath, deduped);
+        return new ElementPatchApplier.Applied(files, applied.changedFiles());
     }
 
     private List<String> check(ElementPatchApplier.Applied applied) {

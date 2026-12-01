@@ -167,7 +167,9 @@ public final class GenerationPrompts {
 
     public static String runtimeRepairUser(String requirement, List<String> errors) {
         return feedbackUser(requirement, "上一版页面运行检查失败", errors,
-                "请修复这些问题，保持其它功能与结构不变，输出完整文件内容。");
+                "请修复这些问题，保持其它功能与结构不变，输出完整文件内容。\n"
+                        + "常见原因：脚本在元素出现之前执行，getElementById 返回 null；"
+                        + "把脚本放在 </body> 之前，或等 DOMContentLoaded 之后再执行。");
     }
 
     private static String feedbackUser(String basePrompt, String title, List<String> errors,

@@ -76,6 +76,11 @@ public class PlaywrightRuntimeChecker implements RuntimeChecker {
             if (!visible) {
                 addError(errors, "页面没有可见内容");
             }
+            if (!errors.isEmpty()) {
+                String html = page.content();
+                log.debug("runtime check errors, url={}, html={}", url,
+                        html.substring(0, Math.min(4000, html.length())));
+            }
             return errors.isEmpty() ? RuntimeReport.ok() : RuntimeReport.failed(errors);
         } catch (PlaywrightException ex) {
             log.warn("runtime check failed, url={}", url, ex);

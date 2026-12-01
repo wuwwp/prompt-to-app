@@ -213,6 +213,38 @@ class GenerationServiceTest {
         assertThat(sink.checkPassed).isFalse();
     }
 
+    @Test
+    void duplicateOidsAreRenamedInsteadOfFailing() {
+        when(modelGateway.stream(anyString(), anyString(), any())).thenAnswer(invocation -> {
+            String system = invocation.getArgument(0);
+            Consumer<String> onDelta = invocation.getArgument(2);
+            onDelta.accept("chunk");
+            String content = system.contains("JSON")
+                    ? "{\"files\":[{\"path\":\"index.html\",\"role\":\"页面\"}]}"
+                    : page("""
+                    <h1 data-oid="clock-1">时钟</h1>
+                    <p data-oid="clock-1">重复了</p>
+                    <span data-oid="clock-2">秒</span>
+                    """);
+            return new ModelGateway.ModelReply(content, 10, 20);
+        });
+        AppVersion version = new AppVersion();
+        version.setId(99L);
+        version.setVersionNo(1);
+        when(versionService.save(eq(1L), eq(2L), eq(7L), any(),
+                eq(VersionService.SOURCE_GENERATE))).thenReturn(version);
+
+        CapturingSink sink = new CapturingSink();
+        generationService.run(task, sink);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, String>> files = ArgumentCaptor.forClass(Map.class);
+        verify(versionService).save(eq(1L), eq(2L), eq(7L), files.capture(),
+                eq(VersionService.SOURCE_GENERATE));
+        assertThat(files.getValue().get("index.html")).contains("data-oid=\"clock-1-2\"");
+        assertThat(sink.error).isNull();
+    }
+
     private ModelGateway.ModelReply reply(String system, String user, Consumer<String> onDelta) {
         return reply(system, user, onDelta, false);
     }
@@ -234,8 +266,9 @@ class GenerationServiceTest {
         } else if (user.contains("本次只生成：index.html")) {
             content = brokenHtml ? page("""
                     <h1 data-oid="title-1">待办</h1>
-                    <p data-oid="title-1">重复</p>
+                    <p data-oid="hint-1">今天要做什么？</p>
                     <button data-oid="btn-1">添加</button>
+                    <script src="https://evil.example/x.js"></script>
                     <link rel="stylesheet" href="style.css">
                     <script src="app.js"></script>
                     """) : page("""
