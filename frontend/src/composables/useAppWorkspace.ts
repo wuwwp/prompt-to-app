@@ -116,21 +116,15 @@ export function useAppWorkspace() {
     nextCursor.value = page.nextCursor
   }
 
-  async function start(text: string, initial = false) {
+  async function createTask(
+    payload: { type: string; oid?: string; instruction?: string },
+    pendingText: string,
+  ) {
     if (!app.value || generating.value) return false
-    const instruction = text.trim()
-    if (!initial && !instruction && versions.value.length === 0) {
-      Message.warning('先写下你想做什么')
-      return false
-    }
-    pendingUserText.value = instruction || app.value.initPrompt
-
+    pendingUserText.value = pendingText
     starting.value = true
     try {
-      const task = await taskApi.create(app.value.id, {
-        type: 'generate',
-        instruction: instruction || undefined,
-      })
+      const task = await taskApi.create(app.value.id, payload)
       resetGeneration()
       connect(task.id)
       return true
@@ -141,6 +135,29 @@ export function useAppWorkspace() {
     } finally {
       starting.value = false
     }
+  }
+
+  async function start(text: string, initial = false) {
+    if (!app.value || generating.value) return false
+    const instruction = text.trim()
+    if (!initial && !instruction && versions.value.length === 0) {
+      Message.warning('先写下你想做什么')
+      return false
+    }
+    return createTask(
+      { type: 'generate', instruction: instruction || undefined },
+      instruction || app.value.initPrompt,
+    )
+  }
+
+  /** 点选修改：只带目标 oid 与一句话要求，由后端取片段替换。 */
+  async function startEdit(oid: string, instruction: string) {
+    const text = instruction.trim()
+    if (!text) {
+      Message.warning('先说一句要改成什么')
+      return false
+    }
+    return createTask({ type: 'edit', oid, instruction: text }, text)
   }
 
   function resetGeneration() {
@@ -278,5 +295,6 @@ export function useAppWorkspace() {
     refreshAll,
     loadOlder,
     start,
+    startEdit,
   }
 }

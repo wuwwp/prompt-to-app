@@ -12,10 +12,41 @@ export interface TaskItem {
 }
 
 export interface VersionItem {
+  id: number
+  versionNo: number
+  source: 'generate' | 'edit' | 'rollback'
+  taskId: number | null
   fileCount: number
+  sizeBytes: number
+  createdAt: string
 }
 
 export interface PreviewInfo {
+  versionNo: number
+  previewUrl: string
+}
+
+export interface DiffLine {
+  type: 'same' | 'added' | 'removed'
+  text: string
+}
+
+export interface DiffFile {
+  path: string
+  status: 'added' | 'removed' | 'modified'
+  added: number
+  removed: number
+  truncated: boolean
+  lines: DiffLine[]
+}
+
+export interface VersionDiff {
+  versionNo: number
+  baseVersionNo: number | null
+  files: DiffFile[]
+}
+
+export interface RollbackResult {
   versionNo: number
   previewUrl: string
 }
@@ -47,7 +78,7 @@ export const chatApi = {
 }
 
 export const taskApi = {
-  create: (appId: number, payload: { type?: string; instruction?: string }) =>
+  create: (appId: number, payload: { type?: string; oid?: string; instruction?: string }) =>
     request<TaskItem>({
       url: `/apps/${appId}/tasks`,
       method: 'post',
@@ -59,4 +90,11 @@ export const taskApi = {
 export const versionApi = {
   list: (appId: number) => request<VersionItem[]>({ url: `/apps/${appId}/versions`, method: 'get' }),
   preview: (appId: number) => request<PreviewInfo>({ url: `/apps/${appId}/preview`, method: 'get' }),
+  diff: (appId: number, versionNo: number) =>
+    request<VersionDiff>({ url: `/apps/${appId}/versions/${versionNo}/diff`, method: 'get' }),
+  rollback: (appId: number, versionNo: number) =>
+    request<RollbackResult>({
+      url: `/apps/${appId}/versions/${versionNo}/rollback`,
+      method: 'post',
+    }),
 }

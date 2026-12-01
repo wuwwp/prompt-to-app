@@ -5,6 +5,7 @@ import { Message } from '@arco-design/web-vue'
 import { IconArrowLeft, IconRefresh } from '@arco-design/web-vue/es/icon'
 import ChatPanel from '../components/workspace/ChatPanel.vue'
 import StagePanel from '../components/workspace/StagePanel.vue'
+import VersionPanel from '../components/workspace/VersionPanel.vue'
 import StatusDot from '../components/StatusDot.vue'
 import { useAppWorkspace } from '../composables/useAppWorkspace'
 import { formatDate } from '../utils/date'
@@ -12,6 +13,7 @@ import { formatDate } from '../utils/date'
 const route = useRoute()
 const router = useRouter()
 const instruction = ref('')
+const versionsOpen = ref(false)
 
 const {
   app,
@@ -33,6 +35,7 @@ const {
   refreshAll,
   loadOlder,
   start,
+  startEdit,
 } = useAppWorkspace()
 
 async function loadWorkspace() {
@@ -59,6 +62,14 @@ async function loadOlderPage() {
 
 async function refresh() {
   await refreshAll()
+}
+
+async function applyEdit(payload: { oid: string; instruction: string }) {
+  await startEdit(payload.oid, payload.instruction)
+}
+
+async function onRolledBack() {
+  await refresh()
 }
 
 onMounted(async () => {
@@ -88,6 +99,7 @@ onMounted(async () => {
         <span class="meta mono ellipsis">
           {{ versions.length }} 个版本 · {{ fileCount }} 个文件 · {{ formatDate(app.updatedAt) }}
         </span>
+        <a-button size="small" type="text" @click="versionsOpen = true">版本</a-button>
         <a-button
           v-if="previewUrl && !generating"
           size="small"
@@ -126,8 +138,15 @@ onMounted(async () => {
           :refreshing="refreshing"
           @refresh="refresh"
           @start="generate(true)"
+          @edit="applyEdit"
         />
       </div>
+
+      <VersionPanel
+        v-model:visible="versionsOpen"
+        :app-id="app.id"
+        @rolled-back="onRolledBack"
+      />
     </template>
   </div>
 </template>
