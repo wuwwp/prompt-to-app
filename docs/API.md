@@ -83,7 +83,7 @@ data: {"status":"failed","errors":["控制台：Uncaught TypeError"],"reason":""
 
 event: done
 id: 300
-data: {"taskId":42,"versionId":7,"versionNo":3,"previewUrl":"http://host:8081/preview/12/3/<token>/","fileCount":3,"promptTokens":3080,"completionTokens":2149}
+data: {"taskId":42,"versionId":7,"versionNo":3,"previewUrl":"http://host:8081/preview/12/latest/<token>/","fileCount":3,"promptTokens":3080,"completionTokens":2149}
 ```
 
 - 事件顺序：`plan` → `delta` / `file`（逐文件）→ `check` → `runtime` → `done`；任一环节失败发 `error` 后结束
@@ -101,6 +101,8 @@ data: {"taskId":42,"versionId":7,"versionNo":3,"previewUrl":"http://host:8081/pr
 | GET | `/api/apps/{id}/deploys` | 部署历史 |
 
 - 预览地址：`http://{host}:8081/preview/{appId}/{versionNo}/{token}/`，`token` 由服务端签名，默认 2 小时有效
+- 跟随最新版本：`/preview/{appId}/latest/{token}/`，地址不变，编辑产生新版本后自动展示新内容；`/api/apps/{id}/preview` 与生成完成事件都返回这一形式
+- 编辑模式：在上面的地址后加 `?edit=1`，HTML 会被注入点选脚本 `/editor.js`；不带参数时返回纯净副本
 - 部署地址：`http://{host}:8081/apps/{deployKey}/`（阶段 3）
 - 预览与部署内容与平台不同源；页面内资源必须使用相对路径，令牌会随路径自动带到子资源
 

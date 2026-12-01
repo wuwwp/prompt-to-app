@@ -15,6 +15,7 @@
 - 阶段 1：规划 → 逐文件生成 → 静态检查与重试 → 运行检查与一次修复 → 版本快照；SSE 实时事件；预览服务固定 8081 独立源；对话历史与文件/版本接口
 - 运行检查：内存草稿经 8081 临时路由提供，无头 Edge 收集控制台/页面异常；失败重写一轮，仍失败不写版本，浏览器不可用时跳过
 - 修改上下文：补充要求会带上原需求与当前文件树，优先在原文件上改；仍是全量生成，不是片段 patch
+- 阶段 2 前置重构（2026-12-01）：`app_file` 改为按 path + hash 增量写入；预览支持 `latest` 地址与 `?edit=1` 注入点选脚本；详情页拆为 `useAppWorkspace` + `ChatPanel` + `StagePanel`
 - 性能基线：`docs/PERFORMANCE.md` 记录 SSE 合并、事件回放、检查器、预览缓存、请求数与线程数的前后数字
 - 后端清理：游标分页、令牌解析、Cookie 构造、错误响应统一
 - 并发兜底：重复注册 409；改名后重查为空 404；同一应用并发创建任务被应用行锁串行化
@@ -48,7 +49,9 @@
 
 ## 当前交接（compact 前）
 
-- 下一步：阶段 2——生成时约束 `data-oid` 索引，预览注入编辑脚本，点选元素后做片段替换，补版本列表、对比、回滚与源码下载
+- 当前测试：58 个后端单元测试通过；前端 `npm run build` 通过
+- 下一步：阶段 2——生成时解析 `data-oid` 建立索引，平台端消费预览上报的选中元素，做片段替换，补版本列表、对比、回滚与源码下载
+- 阶段 2 已攒好的底子：`PreviewEditor` 负责预览装饰（`?edit=1` 注入 `/editor.js`），编辑脚本已能上报 `{oid, tag, text}`；`VersionService.save` 已支持 `source` 与增量写入
 - 运行方式：
   - 数据库隧道：`ssh -N -L 3307:127.0.0.1:3307 -L 6381:127.0.0.1:6381 <user>@<host>`
   - 后端：`cd backend && bash run-local.sh`（同时启动 8081 预览服务）
@@ -65,8 +68,8 @@
   - 前端 JS 约 961 KB（Arco 全量引入），字体 3.6 MB
   - 运行检查依赖本机 Edge/Chrome；Playwright 驱动包较大，没有浏览器时只能跳过检查
   - 自动修复最多 1 轮，只处理运行时冒烟错误，视觉与交互仍靠人工
-- 关键入口：`GenerationService`、`TaskController`、`StaticChecker`、`PlaywrightRuntimeChecker`、`DraftPreviewStore`、`PreviewServer`、`AppDetailView.vue`
-- 决策变更：生成物使用 Tailwind 工具类时自动注入 CDN 脚本；预览令牌放在路径里；只规划 `index.html` 时样式与脚本必须内联；运行检查使用系统浏览器而非下载 Chromium
+- 关键入口：`GenerationService`、`TaskController`、`StaticChecker`、`PlaywrightRuntimeChecker`、`DraftPreviewStore`、`PreviewServer`、`PreviewEditor`、`VersionService`、`useAppWorkspace.ts`、`AppDetailView.vue`
+- 决策变更：生成物使用 Tailwind 工具类时自动注入 CDN 脚本；预览令牌放在路径里；只规划 `index.html` 时样式与脚本必须内联；运行检查使用系统浏览器而非下载 Chromium；预览地址改为跟随最新版本（`/preview/{appId}/latest/{token}/`），编辑模式用查询参数 `?edit=1` 而不是独立地址
 
 ## 交接记录模板
 
