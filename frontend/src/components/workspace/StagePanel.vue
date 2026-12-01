@@ -24,6 +24,7 @@ const frameReady = ref(false)
 const frame = ref<HTMLIFrameElement | null>(null)
 const editing = ref(false)
 const selected = ref<{ oid: string; tag: string; text: string } | null>(null)
+const missed = ref(false)
 const editInstruction = ref('')
 
 const frameSrc = computed(() =>
@@ -57,14 +58,20 @@ function onFrameLoad() {
 function toggleEditing() {
   editing.value = !editing.value
   selected.value = null
+  missed.value = false
   if (!editing.value) setEditMode(false)
 }
 
 function onMessage(event: MessageEvent) {
   if (!editing.value || event.origin !== previewOrigin()) return
   const data = event.data ?? {}
+  if (data.type === 'element-missed') {
+    missed.value = true
+    return
+  }
   if (data.type !== 'element-selected' || !data.oid) return
   selected.value = { oid: data.oid, tag: data.tag ?? '', text: data.text ?? '' }
+  missed.value = false
   editInstruction.value = ''
 }
 
@@ -172,7 +179,13 @@ function openPreview() {
             </a-button>
           </div>
         </template>
-        <p v-else class="edit-hint">单击页面里想改的元素，再描述要改成什么</p>
+        <p v-else class="edit-hint">
+          {{
+            missed
+              ? '这块区域没有可编辑标记：试试点里面的文字、按钮或卡片；重新生成的应用，整页背景也能点选'
+              : '单击页面里想改的元素，再描述要改成什么'
+          }}
+        </p>
       </div>
       <div class="frame-wrap">
         <div v-if="!frameReady" class="frame-loading">

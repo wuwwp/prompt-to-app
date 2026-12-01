@@ -228,6 +228,7 @@ public class GenerationService {
             try {
                 String code = codeProtocol.extractCode(reply.content(), FilePaths.extension(path));
                 errors = new ArrayList<>(staticChecker.checkFile(path, code));
+                errors.addAll(staticChecker.checkRoot(path, code));
                 errors.addAll(staticChecker.checkReferences(path, code, planned));
                 if (errors.isEmpty()) {
                     return code;

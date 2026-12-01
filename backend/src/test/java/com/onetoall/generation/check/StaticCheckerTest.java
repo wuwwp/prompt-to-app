@@ -107,6 +107,27 @@ class StaticCheckerTest {
                 .isEmpty();
     }
 
+    @Test
+    void rootRequiresOidSoTheBackgroundIsClickable() {
+        String html = page("<h1 data-oid=\"title-1\">待办</h1>");
+
+        assertThat(checker.checkRoot("index.html", html))
+                .anyMatch(error -> error.contains("<body> 缺少 data-oid"));
+    }
+
+    @Test
+    void rootWithOidPasses() {
+        String html = page("<h1 data-oid=\"title-1\">待办</h1>")
+                .replace("<body>", "<body data-oid=\"page-1\">");
+
+        assertThat(checker.checkRoot("index.html", html)).isEmpty();
+    }
+
+    @Test
+    void rootCheckIgnoresNonHtmlFiles() {
+        assertThat(checker.checkRoot("style.css", "body { margin: 0; }")).isEmpty();
+    }
+
     private Map<String, String> validFiles() {
         Map<String, String> files = new LinkedHashMap<>();
         files.put("index.html", page("""

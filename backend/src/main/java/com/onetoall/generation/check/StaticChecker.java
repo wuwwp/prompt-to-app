@@ -28,6 +28,7 @@ public class StaticChecker {
     public static final int MAX_TOTAL_BYTES = 2 * 1024 * 1024;
 
     private static final Pattern OID = Pattern.compile("data-oid\\s*=\\s*[\"']([^\"']*)[\"']");
+    private static final Pattern BODY_TAG = Pattern.compile("<body[^>]*>", Pattern.CASE_INSENSITIVE);
     private static final Pattern EXTERNAL = Pattern.compile(
             "(?:src|href)\\s*=\\s*[\"'](https?://[^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
     private static final Pattern LOCAL_REF = Pattern.compile(
@@ -99,6 +100,21 @@ public class StaticChecker {
         return ref.isEmpty() || ref.startsWith("//") || ref.startsWith("data:")
                 || ref.startsWith("mailto:") || ref.startsWith("javascript:")
                 || ref.startsWith("http://") || ref.startsWith("https://") || ref.startsWith("#");
+    }
+
+    /**
+     * 页面根元素要可点选：body 上没有 data-oid，用户点空白处就选不中任何东西。
+     * 只用于生成链路；历史产物里没有这个标记也不影响后续修改其它元素。
+     */
+    public List<String> checkRoot(String path, String content) {
+        if (!FilePaths.isHtml(path) || content == null) {
+            return List.of();
+        }
+        Matcher body = BODY_TAG.matcher(content);
+        if (!body.find() || OID.matcher(body.group()).find()) {
+            return List.of();
+        }
+        return List.of(path + " 的 <body> 缺少 data-oid，页面空白处无法点选");
     }
 
     public List<String> checkFile(String path, String content) {

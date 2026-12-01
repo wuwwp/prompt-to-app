@@ -26,6 +26,8 @@ public final class GenerationPrompts {
                只能引用“完整文件清单”里出现的文件；清单里没有的样式或脚本，必须内联在 HTML 中。
             2. 所有可见、可能需要修改的元素（标题、段落、按钮、输入框、卡片、列表项）都必须带 data-oid，
                值唯一，格式为“语义-序号”，例如 title-1、btn-2、card-3。
+               <body> 标签本身也必须带 data-oid（例如 page-1）；页面背景色、整体字体与铺满视口的布局
+               写在这个 body 上，而不是靠外层容器，这样用户点页面空白处也能选中整页。
             3. 交互只在前端完成，不使用 fetch、XMLHttpRequest、WebSocket 等网络请求；数据可以存在 localStorage。
                需求里出现的新增、删除、计时、切换、拖拽等交互，必须写出真正可用的 JavaScript，
                不能只放一个没有反应的外观按钮。

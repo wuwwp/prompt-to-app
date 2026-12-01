@@ -35,7 +35,14 @@
   document.addEventListener('click', function (event) {
     if (!enabled) return;
     var el = closestOid(event.target);
-    if (!el) return;
+    if (!el) {
+      window.parent.postMessage({
+        source: 'onetoall-preview',
+        type: 'element-missed',
+        tag: event.target && event.target.tagName ? event.target.tagName.toLowerCase() : ''
+      }, '*');
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     window.parent.postMessage({
