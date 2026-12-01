@@ -73,6 +73,7 @@ create table app_version
     version_no  int             not null comment '应用内递增',
     source      varchar(16)     not null comment 'generate / edit / rollback',
     source_version_no int       null comment '回滚时来源的版本号',
+    abandoned   tinyint         not null default 0 comment '1=被重试作废，不可回滚',
     task_id     bigint unsigned null comment '产出该版本的任务',
     snapshot    longtext        not null comment 'JSON：{path: content}',
     file_count  int             not null default 0,
@@ -173,6 +174,7 @@ create table deploy
 - 对话分页游标使用自增 `id`，索引 `(app_id, id)`；`id` 单调递增，比时间戳更稳定
 - 版本快照保存完整文件树 JSON，单次几 KB 到几十 KB；回滚生成新版本，不覆盖历史
 - 回滚版本用 `source_version_no` 记录来源版本，`source=rollback`；历史中可以直接看出「v11 回滚自 v2」
+- 被重试放弃的版本置 `abandoned=1`：内容保留、可对比，但不参与回滚；重试的起点会跳过作废版本
 - `app_file` 只保存当前状态；历史在 `app_version`
 - `generation_task.payload` 存任务参数 JSON（点选修改的 `{"oid":"..."}`、重试的 `{"baseVersionNo":2}`），避免为每种任务加大段字段；`type` 区分 `generate` / `edit`
 - `chat_message.version_no` 记录这条消息产出的版本；回滚时删除目标版本之后的对话，重试时按它定位「回到哪一版」
