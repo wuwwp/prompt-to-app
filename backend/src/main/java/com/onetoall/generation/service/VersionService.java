@@ -160,8 +160,9 @@ public class VersionService {
         return appVersionMapper.selectList(Wrappers.<AppVersion>lambdaQuery()
                         .select(AppVersion::getId, AppVersion::getAppId, AppVersion::getVersionNo,
                                 AppVersion::getSource, AppVersion::getSourceVersionNo,
-                                AppVersion::getTaskId, AppVersion::getFileCount,
-                                AppVersion::getSizeBytes, AppVersion::getCreatedAt)
+                                AppVersion::getAbandoned, AppVersion::getTaskId,
+                                AppVersion::getFileCount, AppVersion::getSizeBytes,
+                                AppVersion::getCreatedAt)
                         .eq(AppVersion::getAppId, appId)
                         .orderByDesc(AppVersion::getVersionNo)
                         .last("limit 50"))
@@ -186,6 +187,10 @@ public class VersionService {
         if (target == null) {
             throw new GenerationException("VERSION_NOT_FOUND", "版本不存在");
         }
+        if (Integer.valueOf(1).equals(target.getAbandoned())) {
+            throw new BusinessException(HttpStatus.CONFLICT, "VERSION_ABANDONED",
+                    "v" + versionNo + " 已被重试作废，不能再回滚");
+        }
         if (isCurrent(latest(appId), versionNo)) {
             throw alreadyCurrent(versionNo);
         }
@@ -200,6 +205,26 @@ public class VersionService {
     public AppVersion latestWithSnapshot(Long appId) {
         return appVersionMapper.selectOne(Wrappers.<AppVersion>lambdaQuery()
                 .eq(AppVersion::getAppId, appId)
+                .orderByDesc(AppVersion::getVersionNo)
+                .last("limit 1"));
+    }
+
+    /** 重试时把被放弃的版本标记作废：它仍然可见、可对比，但不能回滚回来。 */
+    @Transactional
+    public void abandon(Long appId, Integer versionNo) {
+        appVersionMapper.update(null, Wrappers.<AppVersion>lambdaUpdate()
+                .eq(AppVersion::getAppId, appId)
+                .eq(AppVersion::getVersionNo, versionNo)
+                .set(AppVersion::getAbandoned, 1));
+    }
+
+    /** 重试的起点：跳过已作废的版本，避免把被放弃的分支又接回来。 */
+    public AppVersion previousActive(Long appId, Integer versionNo) {
+        return appVersionMapper.selectOne(Wrappers.<AppVersion>lambdaQuery()
+                .select(AppVersion::getId, AppVersion::getVersionNo)
+                .eq(AppVersion::getAppId, appId)
+                .lt(AppVersion::getVersionNo, versionNo)
+                .eq(AppVersion::getAbandoned, 0)
                 .orderByDesc(AppVersion::getVersionNo)
                 .last("limit 1"));
     }

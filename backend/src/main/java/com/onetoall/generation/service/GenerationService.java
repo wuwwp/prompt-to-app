@@ -112,6 +112,7 @@ public class GenerationService {
             succeeded = true;
             addAssistantMessage(appId, task.getUserId(), summary(files, version), taskId);
             chatService.attachVersion(taskId, version.getVersionNo());
+            abandonRetried(task, appId);
 
             doneData = new LinkedHashMap<>();
             doneData.put("taskId", taskId);
@@ -278,11 +279,27 @@ public class GenerationService {
     }
 
     private Integer baseVersionNo(GenerationTask task) {
+        return payloadInt(task, "baseVersionNo");
+    }
+
+    /**
+     * 重试成功后，把被放弃的版本作废并删掉它的对话；失败时保持原样，用户还能继续用它。
+     */
+    private void abandonRetried(GenerationTask task, Long appId) {
+        Integer abandoned = payloadInt(task, "abandonVersionNo");
+        if (abandoned == null) {
+            return;
+        }
+        chatService.deleteVersionMessages(appId, abandoned);
+        versionService.abandon(appId, abandoned);
+    }
+
+    private Integer payloadInt(GenerationTask task, String key) {
         String payload = task.getPayload();
         if (payload == null || payload.isBlank()) {
             return null;
         }
-        JsonNode node = objectMapper.readTree(payload).get("baseVersionNo");
+        JsonNode node = objectMapper.readTree(payload).get(key);
         return node == null || node.isNull() ? null : node.asInt();
     }
 

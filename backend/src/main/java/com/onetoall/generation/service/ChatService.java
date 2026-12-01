@@ -83,11 +83,11 @@ public class ChatService {
                 .gt(ChatMessage::getVersionNo, versionNo));
     }
 
-    /** 重试时连同被重试的那条消息一起丢弃。 */
-    public void deleteFromVersion(Long appId, Integer versionNo) {
+    /** 重试成功后被放弃的那条版本对应的提问与回复。 */
+    public void deleteVersionMessages(Long appId, Integer versionNo) {
         chatMessageMapper.delete(Wrappers.<ChatMessage>lambdaQuery()
                 .eq(ChatMessage::getAppId, appId)
-                .ge(ChatMessage::getVersionNo, versionNo));
+                .eq(ChatMessage::getVersionNo, versionNo));
     }
 
     /** 最近的用户要求，按时间正序返回，不含当前任务自己的那条。 */

@@ -131,10 +131,12 @@ public class TaskService {
             throw new BusinessException(HttpStatus.CONFLICT, "RETRY_NOT_LATEST",
                     "只能重试最近一次生成");
         }
-        AppVersion base = versionService.previous(appId, target.getVersionNo());
+        AppVersion base = versionService.previousActive(appId, target.getVersionNo());
         int baseVersionNo = base == null ? 0 : base.getVersionNo();
-        chatService.deleteFromVersion(appId, target.getVersionNo());
-        return objectMapper.writeValueAsString(Map.of("baseVersionNo", baseVersionNo));
+        // 被重试的版本在生成成功后才作废、旧消息才删除；失败时保持原样
+        return objectMapper.writeValueAsString(Map.of(
+                "baseVersionNo", baseVersionNo,
+                "abandonVersionNo", target.getVersionNo()));
     }
 
     public GenerationTask requireOwned(UserPrincipal principal, Long taskId) {

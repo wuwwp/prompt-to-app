@@ -17,6 +17,7 @@ export interface VersionItem {
   versionNo: number
   source: 'generate' | 'edit' | 'rollback'
   sourceVersionNo: number | null
+  abandoned: boolean
   taskId: number | null
   fileCount: number
   sizeBytes: number

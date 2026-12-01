@@ -148,6 +148,33 @@ class GenerationServiceTest {
     }
 
     @Test
+    void retryStartsFromTheBaseVersionAndAbandonsThePreviousOne() {
+        task.setPayload("{\"baseVersionNo\":1,\"abandonVersionNo\":2}");
+        AppVersion base = new AppVersion();
+        base.setId(5L);
+        base.setVersionNo(1);
+        when(versionService.find(1L, 1)).thenReturn(base);
+        when(versionService.snapshot(base))
+                .thenReturn(Map.of("index.html", "<html>BASE-MARKER</html>"));
+        List<String> captured = new ArrayList<>();
+        when(modelGateway.stream(anyString(), anyString(), any())).thenAnswer(invocation -> {
+            captured.add(invocation.getArgument(1));
+            return reply(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2));
+        });
+        AppVersion version = new AppVersion();
+        version.setId(99L);
+        version.setVersionNo(3);
+        when(versionService.save(eq(1L), eq(2L), eq(7L), any(),
+                eq(VersionService.SOURCE_GENERATE))).thenReturn(version);
+
+        generationService.run(task, new CapturingSink());
+
+        assertThat(captured).anySatisfy(prompt -> assertThat(prompt).contains("BASE-MARKER"));
+        verify(chatService).deleteVersionMessages(1L, 2);
+        verify(versionService).abandon(1L, 2);
+    }
+
+    @Test
     void runtimeFailureTriggersOneRepairAndThenSaves() {
         when(runtimeChecker.check(any())).thenReturn(
                 RuntimeReport.failed(List.of("控制台：Uncaught TypeError")),

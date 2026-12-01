@@ -57,6 +57,17 @@ class VersionServiceRollbackTest {
     }
 
     @Test
+    void abandonedVersionCannotBeRolledBack() {
+        AppVersion target = version(2, 2);
+        target.setAbandoned(1);
+        when(appVersionMapper.selectOne(any())).thenReturn(target);
+
+        assertThatThrownBy(() -> versionService.rollback(1L, 2L, 2))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("作废");
+    }
+
+    @Test
     void rollingBackOlderVersionRecordsWhereItCameFrom() {
         AppVersion target = version(2, 2);
         target.setSnapshot("{\"index.html\":\"<p>old</p>\"}");
