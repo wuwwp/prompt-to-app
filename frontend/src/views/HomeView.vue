@@ -6,7 +6,7 @@ import { IconArrowRight } from '@arco-design/web-vue/es/icon'
 import { appApi, type AppItem } from '../api/apps'
 import StatusDot from '../components/StatusDot.vue'
 import { chineseNumeral, deriveAppName } from '../utils/app'
-import { formatDate } from '../utils/date'
+import { formatDateTime } from '../utils/date'
 
 const router = useRouter()
 const apps = ref<AppItem[]>([])
@@ -172,7 +172,7 @@ onBeforeUnmount(() => observer?.disconnect())
             <p class="desc">{{ app.description || app.initPrompt }}</p>
             <div class="card-foot">
               <StatusDot :status="app.status" label />
-              <span class="mono date">{{ formatDate(app.updatedAt) }}</span>
+              <span class="mono date">{{ formatDateTime(app.updatedAt) }}</span>
             </div>
           </div>
         </router-link>
@@ -443,6 +443,7 @@ onBeforeUnmount(() => observer?.disconnect())
 .date {
   font-size: 10px;
   letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .more {

@@ -2,7 +2,7 @@
 import { ref, watch } from 'vue'
 import { Message, Modal } from '@arco-design/web-vue'
 import { versionApi, type VersionDiff, type VersionItem } from '../../api/generation'
-import { formatDate } from '../../utils/date'
+import { formatDateTime } from '../../utils/date'
 
 const props = defineProps<{ appId: number; visible: boolean }>()
 const emit = defineEmits<{ 'update:visible': [value: boolean]; rolledBack: [] }>()
@@ -145,7 +145,7 @@ async function rollback(version: VersionItem) {
         </span>
         <span class="v-meta muted">
           {{ version.fileCount }} 个文件 · {{ formatBytes(version.sizeBytes) }} ·
-          {{ formatDate(version.createdAt) }}
+          {{ formatDateTime(version.createdAt) }}
         </span>
         <span class="v-actions">
           <a-button

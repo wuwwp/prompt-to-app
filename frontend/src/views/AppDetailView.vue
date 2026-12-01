@@ -8,7 +8,7 @@ import StagePanel from '../components/workspace/StagePanel.vue'
 import VersionPanel from '../components/workspace/VersionPanel.vue'
 import StatusDot from '../components/StatusDot.vue'
 import { useAppWorkspace } from '../composables/useAppWorkspace'
-import { formatDate } from '../utils/date'
+import { formatDateTime } from '../utils/date'
 
 const route = useRoute()
 const router = useRouter()
@@ -97,7 +97,7 @@ onMounted(async () => {
         <h1 class="serif app-name ellipsis" :title="app.name">{{ app.name }}</h1>
         <StatusDot :status="app.status" label />
         <span class="meta mono ellipsis">
-          {{ versions.length }} 个版本 · {{ fileCount }} 个文件 · {{ formatDate(app.updatedAt) }}
+          {{ versions.length }} 个版本 · {{ fileCount }} 个文件 · {{ formatDateTime(app.updatedAt) }}
         </span>
         <a-button size="small" type="text" @click="versionsOpen = true">版本</a-button>
         <a-button
