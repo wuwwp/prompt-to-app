@@ -28,7 +28,7 @@ spring:
       api-key: ${ONETOALL_AI_API_KEY:${DASHSCOPE_API_KEY:not-configured}}
       chat:
         options:
-          model: ${ONETOALL_AI_MODEL:qwen3-coder-flash}
+          model: ${ONETOALL_AI_MODEL:qwen3.8-flash}
           temperature: 0.4
           max-completion-tokens: ${ONETOALL_AI_MAX_TOKENS:8000}
 

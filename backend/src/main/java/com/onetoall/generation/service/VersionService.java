@@ -209,12 +209,16 @@ public class VersionService {
                 .last("limit 1"));
     }
 
-    /** 重试时把被放弃的版本标记作废：它仍然可见、可对比，但不能回滚回来。 */
+    /**
+     * 重试时把被放弃的版本标记作废：仍然可见、可对比，但不能回滚回来。
+     * 区间是 [from, to)，不含本次重试刚生成的新版本。
+     */
     @Transactional
-    public void abandon(Long appId, Integer versionNo) {
+    public void abandonBetween(Long appId, Integer fromVersionNo, Integer toVersionNo) {
         appVersionMapper.update(null, Wrappers.<AppVersion>lambdaUpdate()
                 .eq(AppVersion::getAppId, appId)
-                .eq(AppVersion::getVersionNo, versionNo)
+                .ge(AppVersion::getVersionNo, fromVersionNo)
+                .lt(AppVersion::getVersionNo, toVersionNo)
                 .set(AppVersion::getAbandoned, 1));
     }
 

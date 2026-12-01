@@ -149,7 +149,7 @@ class GenerationServiceTest {
 
     @Test
     void retryStartsFromTheBaseVersionAndAbandonsThePreviousOne() {
-        task.setPayload("{\"baseVersionNo\":1,\"abandonVersionNo\":2}");
+        task.setPayload("{\"baseVersionNo\":1,\"abandonFromVersionNo\":2}");
         AppVersion base = new AppVersion();
         base.setId(5L);
         base.setVersionNo(1);
@@ -170,8 +170,8 @@ class GenerationServiceTest {
         generationService.run(task, new CapturingSink());
 
         assertThat(captured).anySatisfy(prompt -> assertThat(prompt).contains("BASE-MARKER"));
-        verify(chatService).deleteVersionMessages(1L, 2);
-        verify(versionService).abandon(1L, 2);
+        verify(chatService).deleteBetweenVersions(1L, 2, 3);
+        verify(versionService).abandonBetween(1L, 2, 3);
     }
 
     @Test

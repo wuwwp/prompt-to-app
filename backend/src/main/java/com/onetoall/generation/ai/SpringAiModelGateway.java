@@ -7,12 +7,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
@@ -23,14 +25,27 @@ public class SpringAiModelGateway implements ModelGateway {
     private final ChatClient chatClient;
     private final String model;
     private final Duration timeout;
+    private final OpenAiChatOptions.Builder optionsBuilder;
 
     public SpringAiModelGateway(ObjectProvider<ChatClient.Builder> builderProvider,
                                 AppProperties properties,
-                                @Value("${spring.ai.openai.chat.options.model:unknown}") String model) {
+                                @Value("${spring.ai.openai.chat.options.model:unknown}") String model,
+                                @Value("${spring.ai.openai.chat.options.temperature:0.4}")
+                                Double temperature,
+                                @Value("${spring.ai.openai.chat.options.max-completion-tokens:8000}")
+                                Integer maxCompletionTokens) {
         ChatClient.Builder builder = builderProvider.getIfAvailable();
         this.chatClient = builder == null ? null : builder.build();
         this.model = model;
         this.timeout = Duration.ofSeconds(properties.generation().timeoutSeconds());
+        // 新版 Qwen 默认带思考，思考 token 也计费；生成代码不需要，显式关掉
+        this.optionsBuilder = OpenAiChatOptions.builder()
+                .model(model)
+                .temperature(temperature)
+                .maxCompletionTokens(maxCompletionTokens)
+                .streamUsage(true)
+                .extraBody(Map.of("enable_thinking", false));
+        log.info("model configured: {}, thinking disabled", model);
     }
 
     @Override
@@ -43,6 +58,7 @@ public class SpringAiModelGateway implements ModelGateway {
         AtomicInteger completionTokens = new AtomicInteger();
         try {
             chatClient.prompt()
+                    .options(optionsBuilder)
                     .system(system)
                     .user(user)
                     .stream()

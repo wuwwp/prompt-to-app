@@ -114,7 +114,7 @@ public class GenerationService {
             succeeded = true;
             addAssistantMessage(appId, task.getUserId(), summary(files, version), taskId);
             chatService.attachVersion(taskId, version.getVersionNo());
-            abandonRetried(task, appId);
+            abandonRetried(task, appId, version.getVersionNo());
 
             doneData = new LinkedHashMap<>();
             doneData.put("taskId", taskId);
@@ -292,15 +292,15 @@ public class GenerationService {
     }
 
     /**
-     * 重试成功后，把被放弃的版本作废并删掉它的对话；失败时保持原样，用户还能继续用它。
+     * 重试成功后，把这条消息及其之后的版本作废、对话删除；失败时保持原样，用户还能继续用。
      */
-    private void abandonRetried(GenerationTask task, Long appId) {
-        Integer abandoned = payloadInt(task, "abandonVersionNo");
-        if (abandoned == null) {
+    private void abandonRetried(GenerationTask task, Long appId, Integer newVersionNo) {
+        Integer from = payloadInt(task, "abandonFromVersionNo");
+        if (from == null) {
             return;
         }
-        chatService.deleteVersionMessages(appId, abandoned);
-        versionService.abandon(appId, abandoned);
+        chatService.deleteBetweenVersions(appId, from, newVersionNo);
+        versionService.abandonBetween(appId, from, newVersionNo);
     }
 
     private Integer payloadInt(GenerationTask task, String key) {

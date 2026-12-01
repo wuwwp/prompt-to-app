@@ -126,17 +126,12 @@ public class TaskService {
                 || target.getVersionNo() == null) {
             throw BusinessException.notFound("这条消息不能重试");
         }
-        AppVersion latest = versionService.latest(appId);
-        if (latest == null || !latest.getVersionNo().equals(target.getVersionNo())) {
-            throw new BusinessException(HttpStatus.CONFLICT, "RETRY_NOT_LATEST",
-                    "只能重试最近一次生成");
-        }
         AppVersion base = versionService.previousActive(appId, target.getVersionNo());
         int baseVersionNo = base == null ? 0 : base.getVersionNo();
-        // 被重试的版本在生成成功后才作废、旧消息才删除；失败时保持原样
+        // 这条消息之后的版本在生成成功后才作废、旧消息才删除；失败时保持原样
         return objectMapper.writeValueAsString(Map.of(
                 "baseVersionNo", baseVersionNo,
-                "abandonVersionNo", target.getVersionNo()));
+                "abandonFromVersionNo", target.getVersionNo()));
     }
 
     public GenerationTask requireOwned(UserPrincipal principal, Long taskId) {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Modal } from '@arco-design/web-vue'
 import type { ChatMessageItem } from '../../api/generation'
 
 const props = defineProps<{
@@ -11,7 +12,6 @@ const props = defineProps<{
   statusText: string
   pendingUserText: string
   liveTail: string
-  retryMessageId: number | null
   loadOlder: () => Promise<void>
 }>()
 
@@ -43,9 +43,19 @@ function cancelRetry() {
 }
 
 function submitRetry(message: ChatMessageItem) {
-  if (!retryText.value.trim()) return
-  emit('retry', { messageId: message.id, instruction: retryText.value.trim() })
-  cancelRetry()
+  const instruction = retryText.value.trim()
+  if (!instruction) return
+  Modal.confirm({
+    title: '编辑并重试这条消息',
+    content: '会从这条消息之前的版本重新生成。这条消息之后生成的版本会标记为已作废，'
+      + '仍然可以查看和对比，但不能回滚。',
+    okText: '重试',
+    cancelText: '取消',
+    onOk: () => {
+      emit('retry', { messageId: message.id, instruction })
+      cancelRetry()
+    },
+  })
 }
 const body = ref<HTMLElement | null>(null)
 const loadMore = ref<HTMLElement | null>(null)
@@ -124,8 +134,11 @@ onBeforeUnmount(() => observer?.disconnect())
       >
         <span class="msg-role eyebrow">{{ message.role === 'user' ? '你' : '生长' }}</span>
         <p class="msg-text">{{ message.content }}</p>
-        <div v-if="message.id === retryMessageId && editingId !== message.id" class="msg-actions">
-          <a-button size="mini" type="text" @click="beginRetry(message)">改一下重试</a-button>
+        <div
+          v-if="message.role === 'user' && message.versionNo !== null && editingId !== message.id"
+          class="msg-actions"
+        >
+          <a-button size="mini" type="text" @click="beginRetry(message)">编辑并重试</a-button>
         </div>
         <div v-if="editingId === message.id" class="retry-box">
           <textarea v-model="retryText" rows="3" />
