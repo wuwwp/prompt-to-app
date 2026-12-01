@@ -3,6 +3,7 @@ package com.onetoall.generation.service;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.onetoall.app.entity.App;
 import com.onetoall.app.mapper.AppMapper;
+import com.onetoall.common.exception.BusinessException;
 import com.onetoall.common.exception.GenerationException;
 import com.onetoall.generation.dto.VersionVO;
 import com.onetoall.generation.entity.AppFile;
@@ -10,6 +11,7 @@ import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.mapper.AppFileMapper;
 import com.onetoall.generation.mapper.AppVersionMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
@@ -49,11 +51,21 @@ public class VersionService {
     @Transactional
     public AppVersion save(Long appId, Long userId, Long taskId,
                            Map<String, String> files, String source) {
+        return store(appId, userId, taskId, files, source, null);
+    }
+
+    private AppVersion store(Long appId, Long userId, Long taskId, Map<String, String> files,
+                             String source, Integer sourceVersionNo) {
         App app = appMapper.selectOne(Wrappers.<App>lambdaQuery()
                 .eq(App::getId, appId)
                 .last("for update"));
         if (app == null) {
             throw new GenerationException("APP_NOT_FOUND", "应用已不存在，产物未保存");
+        }
+
+        AppVersion last = latest(appId);
+        if (sourceVersionNo != null && isCurrent(last, sourceVersionNo)) {
+            throw alreadyCurrent(sourceVersionNo);
         }
 
         FileDiff diff = diff(files, existingRows(appId));
@@ -73,13 +85,13 @@ public class VersionService {
                     .in(AppFile::getId, diff.deleteIds()));
         }
 
-        AppVersion last = latest(appId);
         int nextNo = last == null ? 1 : last.getVersionNo() + 1;
 
         AppVersion version = new AppVersion();
         version.setAppId(appId);
         version.setVersionNo(nextNo);
         version.setSource(source);
+        version.setSourceVersionNo(sourceVersionNo);
         version.setTaskId(taskId);
         version.setSnapshot(objectMapper.writeValueAsString(files));
         version.setFileCount(files.size());
@@ -91,6 +103,15 @@ public class VersionService {
                 .eq("id", appId)
                 .set("status", App.STATUS_READY));
         return version;
+    }
+
+    private static boolean isCurrent(AppVersion latest, Integer versionNo) {
+        return latest != null && latest.getVersionNo().equals(versionNo);
+    }
+
+    private static BusinessException alreadyCurrent(Integer versionNo) {
+        return new BusinessException(HttpStatus.CONFLICT, "ALREADY_CURRENT",
+                "v" + versionNo + " 就是当前版本，不需要回滚");
     }
 
     private List<AppFile> existingRows(Long appId) {
@@ -138,9 +159,9 @@ public class VersionService {
     public List<VersionVO> list(Long appId) {
         return appVersionMapper.selectList(Wrappers.<AppVersion>lambdaQuery()
                         .select(AppVersion::getId, AppVersion::getAppId, AppVersion::getVersionNo,
-                                AppVersion::getSource, AppVersion::getTaskId,
-                                AppVersion::getFileCount, AppVersion::getSizeBytes,
-                                AppVersion::getCreatedAt)
+                                AppVersion::getSource, AppVersion::getSourceVersionNo,
+                                AppVersion::getTaskId, AppVersion::getFileCount,
+                                AppVersion::getSizeBytes, AppVersion::getCreatedAt)
                         .eq(AppVersion::getAppId, appId)
                         .orderByDesc(AppVersion::getVersionNo)
                         .last("limit 50"))
@@ -165,7 +186,10 @@ public class VersionService {
         if (target == null) {
             throw new GenerationException("VERSION_NOT_FOUND", "版本不存在");
         }
-        return save(appId, userId, null, snapshot(target), SOURCE_ROLLBACK);
+        if (isCurrent(latest(appId), versionNo)) {
+            throw alreadyCurrent(versionNo);
+        }
+        return store(appId, userId, null, snapshot(target), SOURCE_ROLLBACK, versionNo);
     }
 
     public Map<String, String> snapshot(AppVersion version) {

@@ -7,6 +7,7 @@ import com.onetoall.generation.dto.VersionDiffVO.DiffFileVO;
 import com.onetoall.generation.dto.VersionDiffVO.DiffLineVO;
 import com.onetoall.generation.entity.AppVersion;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -27,12 +28,24 @@ public class VersionDiffService {
 
     private final VersionService versionService;
 
-    public VersionDiffVO diff(Long appId, Integer versionNo) {
+    /**
+     * base 为空时与上一个版本比较；指定 base 时比较任意两个版本。
+     */
+    public VersionDiffVO diff(Long appId, Integer versionNo, Integer baseVersionNo) {
         AppVersion target = versionService.find(appId, versionNo);
         if (target == null) {
             throw BusinessException.notFound("版本不存在");
         }
-        AppVersion base = versionService.previous(appId, versionNo);
+        if (baseVersionNo != null && baseVersionNo.equals(versionNo)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "SAME_VERSION",
+                    "同一个版本不能与自身对比");
+        }
+        AppVersion base = baseVersionNo == null
+                ? versionService.previous(appId, versionNo)
+                : versionService.find(appId, baseVersionNo);
+        if (baseVersionNo != null && base == null) {
+            throw BusinessException.notFound("基准版本不存在");
+        }
         Map<String, String> targetFiles = versionService.snapshot(target);
         Map<String, String> baseFiles = base == null ? Map.of() : versionService.snapshot(base);
 

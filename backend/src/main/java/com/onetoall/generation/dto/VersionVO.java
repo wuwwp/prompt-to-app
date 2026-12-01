@@ -4,12 +4,12 @@ import com.onetoall.generation.entity.AppVersion;
 
 import java.time.LocalDateTime;
 
-public record VersionVO(Long id, Integer versionNo, String source, Long taskId,
-                        Integer fileCount, Integer sizeBytes, LocalDateTime createdAt) {
+public record VersionVO(Long id, Integer versionNo, String source, Integer sourceVersionNo,
+                        Long taskId, Integer fileCount, Integer sizeBytes, LocalDateTime createdAt) {
 
     public static VersionVO from(AppVersion version) {
         return new VersionVO(version.getId(), version.getVersionNo(), version.getSource(),
-                version.getTaskId(), version.getFileCount(), version.getSizeBytes(),
-                version.getCreatedAt());
+                version.getSourceVersionNo(), version.getTaskId(), version.getFileCount(),
+                version.getSizeBytes(), version.getCreatedAt());
     }
 }

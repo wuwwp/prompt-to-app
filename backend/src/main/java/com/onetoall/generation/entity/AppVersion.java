@@ -16,6 +16,7 @@ public class AppVersion {
     private Long appId;
     private Integer versionNo;
     private String source;
+    private Integer sourceVersionNo;
     private Long taskId;
     private String snapshot;
     private Integer fileCount;

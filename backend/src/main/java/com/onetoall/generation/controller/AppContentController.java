@@ -58,9 +58,10 @@ public class AppContentController {
 
     @GetMapping("/versions/{versionNo}/diff")
     public ApiResponse<VersionDiffVO> diff(@PathVariable Long appId,
-                                           @PathVariable Integer versionNo) {
+                                           @PathVariable Integer versionNo,
+                                           @RequestParam(required = false) Integer base) {
         appService.requireOwned(SecurityUtils.current(), appId);
-        return ApiResponse.ok(versionDiffService.diff(appId, versionNo));
+        return ApiResponse.ok(versionDiffService.diff(appId, versionNo, base));
     }
 
     /** 回滚产生新版本，历史版本保持可访问。 */

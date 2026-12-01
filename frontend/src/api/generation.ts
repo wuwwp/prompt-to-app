@@ -15,6 +15,7 @@ export interface VersionItem {
   id: number
   versionNo: number
   source: 'generate' | 'edit' | 'rollback'
+  sourceVersionNo: number | null
   taskId: number | null
   fileCount: number
   sizeBytes: number
@@ -90,8 +91,12 @@ export const taskApi = {
 export const versionApi = {
   list: (appId: number) => request<VersionItem[]>({ url: `/apps/${appId}/versions`, method: 'get' }),
   preview: (appId: number) => request<PreviewInfo>({ url: `/apps/${appId}/preview`, method: 'get' }),
-  diff: (appId: number, versionNo: number) =>
-    request<VersionDiff>({ url: `/apps/${appId}/versions/${versionNo}/diff`, method: 'get' }),
+  diff: (appId: number, versionNo: number, base?: number) =>
+    request<VersionDiff>({
+      url: `/apps/${appId}/versions/${versionNo}/diff`,
+      method: 'get',
+      params: base === undefined ? undefined : { base },
+    }),
   rollback: (appId: number, versionNo: number) =>
     request<RollbackResult>({
       url: `/apps/${appId}/versions/${versionNo}/rollback`,
