@@ -10,11 +10,8 @@ import com.onetoall.config.RuntimeCheckProperties;
 import com.onetoall.generation.ai.GenerationPrompts;
 import com.onetoall.generation.ai.ModelGateway;
 import com.onetoall.generation.check.StaticChecker;
-import com.onetoall.generation.entity.AppFile;
 import com.onetoall.generation.entity.AppVersion;
-import com.onetoall.generation.entity.ChatMessage;
 import com.onetoall.generation.entity.GenerationTask;
-import com.onetoall.generation.mapper.AppFileMapper;
 import com.onetoall.generation.preview.PreviewTokenService;
 import com.onetoall.generation.protocol.CodeProtocol;
 import com.onetoall.generation.protocol.FilePaths;
@@ -27,7 +24,6 @@ import com.onetoall.generation.sse.GenerationSink;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
@@ -48,7 +44,7 @@ import java.util.stream.Collectors;
 public class GenerationService {
 
     private final AppMapper appMapper;
-    private final AppFileMapper appFileMapper;
+    private final TaskSupport taskSupport;
     private final TaskService taskService;
     private final VersionService versionService;
     private final ChatService chatService;
@@ -112,7 +108,7 @@ public class GenerationService {
             AppVersion version = versionService.save(appId, task.getUserId(), taskId, files,
                     VersionService.SOURCE_GENERATE);
             succeeded = true;
-            addAssistantMessage(appId, task.getUserId(), summary(files, version), taskId);
+            taskSupport.addAssistant(appId, task.getUserId(), summary(files, version), taskId);
             chatService.attachVersion(taskId, version.getVersionNo());
             abandonRetried(task, appId, version.getVersionNo());
 
@@ -142,7 +138,7 @@ public class GenerationService {
             } else {
                 log.info("generation aborted, client gone, taskId={}", taskId);
                 taskService.markFailed(taskId, "浏览器连接中断，生成已中止");
-                restoreAppStatus(appId);
+                taskSupport.restoreAppStatus(appId);
             }
         } catch (GenerationException ex) {
             fail(task, sink, ex.getCode(), ex.getMessage(), ex);
@@ -194,9 +190,9 @@ public class GenerationService {
         } else {
             log.error("generation crashed, taskId={}", taskId, cause);
         }
-        addAssistantMessage(appId, task.getUserId(),
+        taskSupport.addAssistant(appId, task.getUserId(),
                 cause instanceof GenerationException ? "生成失败：" + message : message, taskId);
-        restoreAppStatus(appId);
+        taskSupport.restoreAppStatus(appId);
         emitError(sink, code, message);
         taskService.markFailed(taskId, message);
     }
@@ -275,7 +271,7 @@ public class GenerationService {
      * 普通生成与修改沿用当前文件树。
      */
     private Map<String, String> previousFilesFor(GenerationTask task, App app) {
-        Integer baseVersionNo = baseVersionNo(task);
+        Integer baseVersionNo = payload(task).baseVersionNo();
         if (baseVersionNo != null) {
             if (baseVersionNo <= 0) {
                 return Map.of();
@@ -284,39 +280,22 @@ public class GenerationService {
             return base == null ? Map.of() : versionService.snapshot(base);
         }
         return App.STATUS_READY.equals(app.getStatus())
-                ? previousFiles(app.getId()) : Map.of();
+                ? taskSupport.files(app.getId()) : Map.of();
     }
 
-    private Integer baseVersionNo(GenerationTask task) {
-        return payloadInt(task, "baseVersionNo");
+    private TaskPayload payload(GenerationTask task) {
+        return TaskPayload.parse(task.getPayload(), objectMapper);
     }
 
     /**
-     * 重试成功后，把这条消息及其之后的版本作废、对话删除；失败时保持原样，用户还能继续用。
+     * 重试成功后，把这条消息及其之后的版本作废；失败时保持原样，用户还能继续用。
      */
     private void abandonRetried(GenerationTask task, Long appId, Integer newVersionNo) {
-        Integer from = payloadInt(task, "abandonFromVersionNo");
+        Integer from = payload(task).abandonFromVersionNo();
         if (from == null) {
             return;
         }
         versionService.abandonBetween(appId, from, newVersionNo);
-    }
-
-    private Integer payloadInt(GenerationTask task, String key) {
-        String payload = task.getPayload();
-        if (payload == null || payload.isBlank()) {
-            return null;
-        }
-        JsonNode node = objectMapper.readTree(payload).get(key);
-        return node == null || node.isNull() ? null : node.asInt();
-    }
-
-    private Map<String, String> previousFiles(Long appId) {
-        Map<String, String> files = new LinkedHashMap<>();
-        for (AppFile file : versionService.files(appId)) {
-            files.put(file.getPath(), file.getContent());
-        }
-        return files;
     }
 
     /**
@@ -343,15 +322,6 @@ public class GenerationService {
                 + "），版本 v" + version.getVersionNo() + "。可以在右侧预览，也可以补充要求重新生成。";
     }
 
-    private void addAssistantMessage(Long appId, Long userId, String content, Long taskId) {
-        try {
-            chatService.add(appId, userId, ChatMessage.ROLE_ASSISTANT,
-                    content.length() > 500 ? content.substring(0, 500) : content, taskId);
-        } catch (RuntimeException ex) {
-            log.warn("failed to save chat message, taskId={}", taskId, ex);
-        }
-    }
-
     private void emitError(GenerationSink sink, String code, String message) {
         try {
             sink.error(code, message);
@@ -360,12 +330,4 @@ public class GenerationService {
         }
     }
 
-    private void restoreAppStatus(Long appId) {
-        Long fileCount = appFileMapper.selectCount(
-                Wrappers.<AppFile>query().eq("app_id", appId));
-        appMapper.update(null, Wrappers.<App>update()
-                .eq("id", appId)
-                .set("status", fileCount != null && fileCount > 0
-                        ? App.STATUS_READY : App.STATUS_FAILED));
-    }
 }

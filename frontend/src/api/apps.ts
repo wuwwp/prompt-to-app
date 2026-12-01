@@ -5,12 +5,8 @@ export interface AppItem {
   name: string
   description: string
   initPrompt: string
-  genType: string
   status: string
   coverUrl: string
-  deployKey: string | null
-  deployedAt: string | null
-  createdAt: string
   updatedAt: string
 }
 

@@ -23,8 +23,4 @@ public record RuntimeReport(Status status, List<String> errors, String reason) {
     public boolean failed() {
         return status == Status.FAILED;
     }
-
-    public boolean skipped() {
-        return status == Status.SKIPPED;
-    }
 }

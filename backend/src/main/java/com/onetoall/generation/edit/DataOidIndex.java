@@ -1,8 +1,11 @@
 package com.onetoall.generation.edit;
 
 import com.onetoall.generation.protocol.FilePaths;
+import com.onetoall.generation.protocol.HtmlOids;
+import com.onetoall.generation.protocol.HtmlScanner;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -11,17 +14,15 @@ import java.util.regex.Pattern;
 
 /**
  * 从 HTML 源码建立 data-oid 到源码区间的索引。
- * 只做标签层扫描：跳过注释与 script/style 正文，按同名标签配对找到元素结尾。
+ * 标签切分复用 HtmlScanner（跳过注释与 script/style 正文），这里只负责按嵌套配对闭合。
  */
 public final class DataOidIndex {
 
-    private static final Pattern OID = Pattern.compile("data-oid\\s*=\\s*[\"']([^\"']*)[\"']");
     private static final Pattern ID = Pattern.compile("\\bid\\s*=\\s*[\"']([^\"']*)[\"']");
     private static final Pattern CLASS = Pattern.compile("\\bclass\\s*=\\s*[\"']([^\"']*)[\"']");
     private static final Set<String> VOID_TAGS = Set.of(
             "area", "base", "br", "col", "embed", "hr", "img", "input",
             "link", "meta", "param", "source", "track", "wbr");
-    private static final Set<String> RAW_TEXT_TAGS = Set.of("script", "style");
 
     private DataOidIndex() {
     }
@@ -31,46 +32,26 @@ public final class DataOidIndex {
         if (html == null || html.isEmpty()) {
             return elements;
         }
-        int i = 0;
-        while (i < html.length()) {
-            int lt = html.indexOf('<', i);
-            if (lt < 0) {
-                break;
-            }
-            if (html.startsWith("<!--", lt)) {
-                int close = html.indexOf("-->", lt + 4);
-                i = close < 0 ? html.length() : close + 3;
+        List<Open> stack = new ArrayList<>();
+        for (HtmlScanner.Tag tag : HtmlScanner.tags(html)) {
+            String text = tag.text(html);
+            if (tag.closing()) {
+                close(stack, tag.name(), tag.end(), path, elements);
                 continue;
             }
-            if (lt + 1 >= html.length() || !Character.isLetter(html.charAt(lt + 1))) {
-                i = lt + 1;
-                continue;
+            Matcher oid = HtmlOids.OID_PATTERN.matcher(text);
+            String oidValue = oid.find() && !oid.group(1).isBlank() ? oid.group(1) : null;
+            if (text.endsWith("/>") || VOID_TAGS.contains(tag.name())) {
+                if (oidValue != null) {
+                    elements.add(new ElementRange(oidValue, path, tag.name(), tag.start(), tag.end(),
+                            attribute(ID, text), classes(text)));
+                }
+            } else {
+                stack.add(new Open(tag.name(), tag.start(), oidValue,
+                        attribute(ID, text), classes(text)));
             }
-            int gt = tagEnd(html, lt);
-            if (gt < 0) {
-                break;
-            }
-            String openTag = html.substring(lt, gt + 1);
-            String tag = tagName(openTag);
-            if (RAW_TEXT_TAGS.contains(tag)) {
-                i = skipRawText(html, tag, gt + 1);
-                continue;
-            }
-            Matcher oid = OID.matcher(openTag);
-            if (!oid.find() || oid.group(1).isBlank()) {
-                i = gt + 1;
-                continue;
-            }
-            int end = elementEnd(html, tag, gt + 1, openTag);
-            if (end < 0) {
-                i = gt + 1;
-                continue;
-            }
-            elements.add(new ElementRange(oid.group(1), path, tag, lt, end,
-                    attribute(ID, openTag), classes(openTag)));
-            // 继续扫描元素内部：嵌套元素同样需要进索引
-            i = gt + 1;
         }
+        elements.sort(Comparator.comparingInt(ElementRange::start));
         return elements;
     }
 
@@ -93,87 +74,21 @@ public final class DataOidIndex {
         return null;
     }
 
-    private static int elementEnd(String html, String tag, int from, String openTag) {
-        if (openTag.endsWith("/>") || VOID_TAGS.contains(tag)) {
-            return from;
-        }
-        int depth = 1;
-        int i = from;
-        while (i < html.length()) {
-            int lt = html.indexOf('<', i);
-            if (lt < 0) {
-                return -1;
-            }
-            if (html.startsWith("<!--", lt)) {
-                int close = html.indexOf("-->", lt + 4);
-                i = close < 0 ? html.length() : close + 3;
+    private static void close(List<Open> stack, String name, int end, String path,
+                              List<ElementRange> out) {
+        for (int i = stack.size() - 1; i >= 0; i--) {
+            Open open = stack.get(i);
+            if (!open.name.equals(name)) {
                 continue;
             }
-            int gt = tagEnd(html, lt);
-            if (gt < 0) {
-                return -1;
+            // 未闭合的内层标签随外层一起丢弃，与浏览器修正后的结构无冲突
+            stack.subList(i, stack.size()).clear();
+            if (open.oid != null) {
+                out.add(new ElementRange(open.oid, path, name, open.start, end,
+                        open.id, open.classes));
             }
-            String candidate = html.substring(lt, gt + 1);
-            if (candidate.startsWith("</")) {
-                if (tagName(candidate).equals(tag)) {
-                    depth--;
-                    if (depth == 0) {
-                        return gt + 1;
-                    }
-                }
-            } else {
-                String name = tagName(candidate);
-                if (RAW_TEXT_TAGS.contains(name)) {
-                    i = skipRawText(html, name, gt + 1);
-                    continue;
-                }
-                if (name.equals(tag) && !candidate.endsWith("/>")) {
-                    depth++;
-                }
-            }
-            i = gt + 1;
+            return;
         }
-        return -1;
-    }
-
-    private static int skipRawText(String html, String tag, int from) {
-        String close = "</" + tag;
-        int index = indexOfIgnoreCase(html, close, from);
-        if (index < 0) {
-            return html.length();
-        }
-        int gt = tagEnd(html, index);
-        return gt < 0 ? html.length() : gt + 1;
-    }
-
-    /** 返回标签右尖括号的下标，忽略引号里的内容。 */
-    private static int tagEnd(String html, int lt) {
-        char quote = 0;
-        for (int i = lt + 1; i < html.length(); i++) {
-            char c = html.charAt(i);
-            if (quote != 0) {
-                if (c == quote) {
-                    quote = 0;
-                }
-            } else if (c == '"' || c == '\'') {
-                quote = c;
-            } else if (c == '>') {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    private static String tagName(String raw) {
-        int i = 1;
-        if (raw.startsWith("</")) {
-            i = 2;
-        }
-        int start = i;
-        while (i < raw.length() && (Character.isLetterOrDigit(raw.charAt(i)) || raw.charAt(i) == '-')) {
-            i++;
-        }
-        return raw.substring(start, i).toLowerCase(java.util.Locale.ROOT);
     }
 
     private static String attribute(Pattern pattern, String tag) {
@@ -195,12 +110,6 @@ public final class DataOidIndex {
         return result;
     }
 
-    private static int indexOfIgnoreCase(String text, String needle, int from) {
-        for (int i = from; i <= text.length() - needle.length(); i++) {
-            if (text.regionMatches(true, i, needle, 0, needle.length())) {
-                return i;
-            }
-        }
-        return -1;
+    private record Open(String name, int start, String oid, String id, List<String> classes) {
     }
 }

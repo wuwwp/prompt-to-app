@@ -84,10 +84,10 @@ public class ChatService {
     }
 
     /** 重新发送时立刻删除这条消息及其之后的对话，新的提问随后单独写入。 */
-    public void deleteFromVersion(Long appId, Integer fromVersionNo) {
+    public void deleteAfterMessage(Long appId, Long messageId) {
         chatMessageMapper.delete(Wrappers.<ChatMessage>lambdaQuery()
                 .eq(ChatMessage::getAppId, appId)
-                .ge(ChatMessage::getVersionNo, fromVersionNo));
+                .ge(ChatMessage::getId, messageId));
     }
 
     /** 最近的用户要求，按时间正序返回，不含当前任务自己的那条。 */

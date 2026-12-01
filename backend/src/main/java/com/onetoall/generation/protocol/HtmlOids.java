@@ -10,14 +10,26 @@ import java.util.regex.Pattern;
  */
 public final class HtmlOids {
 
-    private static final Pattern OID = Pattern.compile("data-oid\\s*=\\s*[\"']([^\"']*)[\"']");
+    public static final Pattern OID_PATTERN =
+            Pattern.compile("data-oid\\s*=\\s*[\"']([^\"']*)[\"']");
     private static final Pattern ID = Pattern.compile("(?<![A-Za-z0-9_-])id\\s*=\\s*[\"']([^\"']+)[\"']");
 
     private HtmlOids() {
     }
 
     public static List<String> values(String html) {
-        return attributes(html, OID);
+        return attributes(html, OID_PATTERN);
+    }
+
+    /** 这段源码里是否带有指定值；用于校验替换片段没有丢失标记。 */
+    public static boolean contains(String html, String oid) {
+        Matcher matcher = OID_PATTERN.matcher(html);
+        while (matcher.find()) {
+            if (matcher.group(1).equals(oid)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static List<String> ids(String html) {

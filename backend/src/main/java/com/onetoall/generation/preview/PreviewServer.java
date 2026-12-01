@@ -12,8 +12,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -41,7 +39,6 @@ public class PreviewServer {
     private final PreviewTokenService tokenService;
     private final DraftPreviewStore draftStore;
     private final PreviewEditor editor;
-    private final ObjectMapper objectMapper;
     private final Map<Long, Map<String, String>> snapshotCache = new ConcurrentHashMap<>();
 
     private HttpServer server;
@@ -132,9 +129,7 @@ public class PreviewServer {
                 snapshotCache.clear();
             }
             Map<String, String> snapshot = snapshotCache.computeIfAbsent(version.getId(),
-                    id -> objectMapper.readValue(version.getSnapshot(),
-                            new TypeReference<Map<String, String>>() {
-                            }));
+                    id -> versionService.snapshot(version));
             serveFromMap(exchange, path, segments, 5, snapshot, mode);
         } finally {
             exchange.close();

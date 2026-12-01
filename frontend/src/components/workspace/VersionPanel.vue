@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { Message, Modal } from '@arco-design/web-vue'
+import { notifyError } from '../../utils/error'
 import { versionApi, type VersionDiff, type VersionItem } from '../../api/generation'
 import { formatDateTime } from '../../utils/date'
+import { formatBytes } from '../../utils/format'
 
 const props = defineProps<{ appId: number; visible: boolean }>()
 const emit = defineEmits<{ 'update:visible': [value: boolean]; rolledBack: [] }>()
@@ -25,7 +27,7 @@ async function load() {
   try {
     versions.value = await versionApi.list(props.appId)
   } catch (error) {
-    Message.error((error as Error).message)
+    notifyError(error)
   } finally {
     loading.value = false
   }
@@ -52,16 +54,12 @@ function isCurrent(index: number) {
   return index === 0
 }
 
-function formatBytes(bytes: number) {
-  return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`
-}
-
 async function compare(version: VersionItem, base: VersionItem) {
   comparing.value = true
   try {
     diff.value = await versionApi.diff(props.appId, version.versionNo, base.versionNo)
   } catch (error) {
-    Message.error((error as Error).message)
+    notifyError(error)
   } finally {
     comparing.value = false
   }
@@ -86,7 +84,7 @@ async function rollback(version: VersionItem) {
     diff.value = null
     await load()
   } catch (error) {
-    Message.error((error as Error).message)
+    notifyError(error)
   } finally {
     rollingBack.value = false
   }

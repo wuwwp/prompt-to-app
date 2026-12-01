@@ -63,9 +63,16 @@ const loadingOlder = ref(false)
 
 let observer: IntersectionObserver | null = null
 
+let scrollFrame: number | null = null
+
+/** 每个动画帧最多滚动一次，避免每个 delta 都强制重排。 */
 function scrollToBottom() {
-  nextTick(() => {
-    if (body.value) body.value.scrollTop = body.value.scrollHeight
+  if (scrollFrame !== null) return
+  scrollFrame = requestAnimationFrame(() => {
+    scrollFrame = null
+    nextTick(() => {
+      if (body.value) body.value.scrollTop = body.value.scrollHeight
+    })
   })
 }
 
@@ -111,7 +118,10 @@ watch(() => props.loading, (value) => {
 })
 
 onMounted(() => nextTick(setupObserver))
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  if (scrollFrame !== null) cancelAnimationFrame(scrollFrame)
+})
 </script>
 
 <template>

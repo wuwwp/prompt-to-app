@@ -19,6 +19,7 @@ public final class StyleRules {
     }
 
     public static List<CssRule> forElement(Map<String, String> files, ElementRange element, int limit) {
+        List<Pattern> patterns = patternsFor(element);
         List<CssRule> matched = new ArrayList<>();
         for (Map.Entry<String, String> entry : files.entrySet()) {
             if (!FilePaths.isCss(entry.getKey())) {
@@ -28,7 +29,7 @@ public final class StyleRules {
                 if (matched.size() >= limit) {
                     return matched;
                 }
-                if (matches(rule.selector(), element)) {
+                if (matches(rule.selector(), patterns)) {
                     matched.add(new CssRule("css-" + (matched.size() + 1), rule.file(),
                             rule.selector(), rule.start(), rule.end()));
                 }
@@ -61,20 +62,27 @@ public final class StyleRules {
         return rules;
     }
 
-    static boolean matches(String selector, ElementRange element) {
+    /** 每个元素只需编译一次，避免在规则循环里反复 Pattern.compile。 */
+    private static List<Pattern> patternsFor(ElementRange element) {
+        List<Pattern> patterns = new ArrayList<>();
         for (String className : element.classes()) {
-            if (Pattern.compile("\\." + Pattern.quote(className) + "(?![A-Za-z0-9_-])")
-                    .matcher(selector).find()) {
+            patterns.add(Pattern.compile("\\." + Pattern.quote(className) + "(?![A-Za-z0-9_-])"));
+        }
+        if (!element.id().isEmpty()) {
+            patterns.add(Pattern.compile("#" + Pattern.quote(element.id()) + "(?![A-Za-z0-9_-])"));
+        }
+        patterns.add(Pattern.compile("(?<![A-Za-z0-9_-])" + Pattern.quote(element.tag())
+                + "(?![A-Za-z0-9_-])"));
+        return patterns;
+    }
+
+    private static boolean matches(String selector, List<Pattern> patterns) {
+        for (Pattern pattern : patterns) {
+            if (pattern.matcher(selector).find()) {
                 return true;
             }
         }
-        if (!element.id().isEmpty()
-                && Pattern.compile("#" + Pattern.quote(element.id()) + "(?![A-Za-z0-9_-])")
-                .matcher(selector).find()) {
-            return true;
-        }
-        return Pattern.compile("(?<![A-Za-z0-9_-])" + Pattern.quote(element.tag()) + "(?![A-Za-z0-9_-])")
-                .matcher(selector).find();
+        return false;
     }
 
     private static int selectorStart(String css, int openBrace) {

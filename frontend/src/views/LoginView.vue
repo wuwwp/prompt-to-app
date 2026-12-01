@@ -2,6 +2,7 @@
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Message } from '@arco-design/web-vue'
+import { notifyError } from '../utils/error'
 import BrandSeal from '../components/BrandSeal.vue'
 import { useAuthStore } from '../stores/auth'
 
@@ -22,7 +23,7 @@ async function submit() {
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
     router.push(redirect)
   } catch (error) {
-    Message.error((error as Error).message)
+    notifyError(error)
   } finally {
     loading.value = false
   }

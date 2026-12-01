@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Message } from '@arco-design/web-vue'
+import { notifyError } from '../utils/error'
 import { IconArrowRight } from '@arco-design/web-vue/es/icon'
 import { appApi, type AppItem } from '../api/apps'
 import StatusDot from '../components/StatusDot.vue'
@@ -26,7 +27,7 @@ async function load(reset = false) {
     apps.value = reset ? page.items : [...apps.value, ...page.items]
     nextCursor.value = page.nextCursor
   } catch (error) {
-    Message.error((error as Error).message)
+    notifyError(error)
   } finally {
     loading.value = false
     await nextTick()
@@ -52,7 +53,7 @@ async function create() {
     prompt.value = ''
     router.push({ path: `/apps/${app.id}`, query: { start: '1' } })
   } catch (error) {
-    Message.error((error as Error).message)
+    notifyError(error)
   } finally {
     creating.value = false
   }

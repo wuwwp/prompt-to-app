@@ -1,6 +1,7 @@
 package com.onetoall.generation.edit;
 
 import com.onetoall.common.exception.GenerationException;
+import com.onetoall.generation.protocol.HtmlOids;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -8,7 +9,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.regex.Pattern;
 
 /**
  * 把模型返回的片段写回源码：HTML 按选中元素的区间替换，样式按规则区间替换。
@@ -36,7 +36,7 @@ public final class ElementPatchApplier {
         if (elementHtml.contains("```")) {
             throw new GenerationException("PATCH_INVALID", "元素源码里混入了 Markdown 围栏");
         }
-        if (!keepsOid(elementHtml, element.oid())) {
+        if (!HtmlOids.contains(elementHtml, element.oid())) {
             throw new GenerationException("PATCH_INVALID",
                     "返回的片段缺少 data-oid=\"" + element.oid() + "\"");
         }
@@ -104,10 +104,5 @@ public final class ElementPatchApplier {
     }
 
     private record Replacement(int start, int end, String content) {
-    }
-
-    static boolean keepsOid(String html, String oid) {
-        return Pattern.compile("data-oid\\s*=\\s*[\"']" + Pattern.quote(oid) + "[\"']")
-                .matcher(html).find();
     }
 }

@@ -83,7 +83,9 @@ class EditServiceTest {
                 new AppProperties.Generation(2, 180),
                 new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"));
         ObjectMapper objectMapper = new ObjectMapper();
-        editService = new EditService(appMapper, appFileMapper, taskService, versionService,
+        TaskSupport taskSupport = new TaskSupport(appMapper, appFileMapper, versionService,
+                chatService);
+        editService = new EditService(appMapper, taskSupport, taskService, versionService,
                 chatService, modelGateway, new CodeProtocol(objectMapper), new StaticChecker(),
                 runtimeChecker, new PreviewTokenService(properties), objectMapper);
 

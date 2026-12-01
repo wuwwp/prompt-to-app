@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { IconEdit, IconLaunch, IconRefresh } from '@arco-design/web-vue/es/icon'
 import type { GenerationState } from '../../composables/useAppWorkspace'
+import { formatBytes } from '../../utils/format'
 
 const props = defineProps<{
   generating: boolean
@@ -93,11 +94,6 @@ function isFileDone(path: string) {
 function fileBytes(path: string) {
   const bytes = props.generation.doneFiles[path]
   return bytes === undefined ? '' : formatBytes(bytes)
-}
-
-function formatBytes(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`
-  return `${(bytes / 1024).toFixed(1)} KB`
 }
 
 function openPreview() {

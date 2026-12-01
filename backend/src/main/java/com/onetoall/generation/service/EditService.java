@@ -14,11 +14,8 @@ import com.onetoall.generation.edit.ElementPatch;
 import com.onetoall.generation.edit.ElementPatchApplier;
 import com.onetoall.generation.edit.ElementRange;
 import com.onetoall.generation.edit.StyleRules;
-import com.onetoall.generation.entity.AppFile;
 import com.onetoall.generation.entity.AppVersion;
-import com.onetoall.generation.entity.ChatMessage;
 import com.onetoall.generation.entity.GenerationTask;
-import com.onetoall.generation.mapper.AppFileMapper;
 import com.onetoall.generation.preview.PreviewTokenService;
 import com.onetoall.generation.protocol.CodeProtocol;
 import com.onetoall.generation.protocol.OidDeduplicator;
@@ -28,7 +25,6 @@ import com.onetoall.generation.sse.GenerationSink;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
@@ -50,7 +46,7 @@ public class EditService {
     private static final int PATCH_ATTEMPTS = 2;
 
     private final AppMapper appMapper;
-    private final AppFileMapper appFileMapper;
+    private final TaskSupport taskSupport;
     private final TaskService taskService;
     private final VersionService versionService;
     private final ChatService chatService;
@@ -78,7 +74,7 @@ public class EditService {
             taskService.updateProgress(taskId, 10);
 
             String oid = oidOf(task);
-            Map<String, String> files = currentFiles(appId);
+            Map<String, String> files = taskSupport.files(appId);
             if (files.isEmpty()) {
                 throw new GenerationException("NO_FILES", "这个应用还没有可修改的内容");
             }
@@ -120,7 +116,7 @@ public class EditService {
             AppVersion version = versionService.save(appId, task.getUserId(), taskId,
                     applied.files(), VersionService.SOURCE_EDIT);
             succeeded = true;
-            addAssistantMessage(appId, task.getUserId(), summary(element, applied, version), taskId);
+            taskSupport.addAssistant(appId, task.getUserId(), summary(element, applied, version), taskId);
             chatService.attachVersion(taskId, version.getVersionNo());
 
             doneData = new LinkedHashMap<>();
@@ -141,7 +137,7 @@ public class EditService {
             } else {
                 log.info("edit aborted, client gone, taskId={}", taskId);
                 taskService.markFailed(taskId, "浏览器连接中断，修改已中止");
-                restoreAppStatus(appId);
+                taskSupport.restoreAppStatus(appId);
             }
         } catch (GenerationException ex) {
             fail(task, sink, ex.getCode(), ex.getMessage(), ex);
@@ -215,24 +211,11 @@ public class EditService {
     }
 
     private String oidOf(GenerationTask task) {
-        String payload = task.getPayload();
-        if (payload == null || payload.isBlank()) {
-            throw new GenerationException("INVALID_TASK", "任务缺少修改目标");
-        }
-        JsonNode node = objectMapper.readTree(payload);
-        String oid = node.path("oid").asString("");
-        if (oid.isBlank()) {
+        String oid = TaskPayload.parse(task.getPayload(), objectMapper).oid();
+        if (oid == null || oid.isBlank()) {
             throw new GenerationException("INVALID_TASK", "任务缺少修改目标");
         }
         return oid;
-    }
-
-    private Map<String, String> currentFiles(Long appId) {
-        Map<String, String> files = new LinkedHashMap<>();
-        for (AppFile file : versionService.files(appId)) {
-            files.put(file.getPath(), file.getContent());
-        }
-        return files;
     }
 
     private void fail(GenerationTask task, GenerationSink sink, String code, String message,
@@ -243,9 +226,9 @@ public class EditService {
         } else {
             log.error("edit crashed, taskId={}", taskId, cause);
         }
-        addAssistantMessage(task.getAppId(), task.getUserId(),
+        taskSupport.addAssistant(task.getAppId(), task.getUserId(),
                 cause instanceof GenerationException ? "修改失败：" + message : message, taskId);
-        restoreAppStatus(task.getAppId());
+        taskSupport.restoreAppStatus(task.getAppId());
         try {
             sink.error(code, message);
         } catch (ClientGoneException ignored) {
@@ -261,21 +244,4 @@ public class EditService {
                 + (applied.changedFiles().size() > 1 ? "，样式文件同步更新。" : "。");
     }
 
-    private void addAssistantMessage(Long appId, Long userId, String content, Long taskId) {
-        try {
-            chatService.add(appId, userId, ChatMessage.ROLE_ASSISTANT,
-                    content.length() > 500 ? content.substring(0, 500) : content, taskId);
-        } catch (RuntimeException ex) {
-            log.warn("failed to save chat message, taskId={}", taskId, ex);
-        }
-    }
-
-    private void restoreAppStatus(Long appId) {
-        Long fileCount = appFileMapper.selectCount(
-                Wrappers.<AppFile>query().eq("app_id", appId));
-        appMapper.update(null, Wrappers.<App>update()
-                .eq("id", appId)
-                .set("status", fileCount != null && fileCount > 0
-                        ? App.STATUS_READY : App.STATUS_FAILED));
-    }
 }

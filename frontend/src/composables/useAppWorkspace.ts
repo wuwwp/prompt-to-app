@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { Message } from '@arco-design/web-vue'
+import { notifyError } from '../utils/error'
 import { appApi, type AppItem } from '../api/apps'
 import {
   chatApi,
@@ -62,12 +63,12 @@ export function useAppWorkspace() {
   let source: EventSource | null = null
   let timer: number | undefined
 
-  async function fetchWorkspace(appId: number, withPreview = true) {
+  async function fetchWorkspace(appId: number, keepPreview = false) {
     const [detail, page, versionList, preview] = await Promise.all([
       appApi.get(appId),
       chatApi.page(appId),
       versionApi.list(appId),
-      withPreview ? versionApi.preview(appId).catch(() => null) : Promise.resolve(null),
+      keepPreview ? Promise.resolve(null) : versionApi.preview(appId).catch(() => null),
     ])
     return { detail, page, versionList, preview }
   }
@@ -100,9 +101,9 @@ export function useAppWorkspace() {
     if (!app.value) return
     refreshing.value = true
     try {
-      applyWorkspace(await fetchWorkspace(app.value.id, !keepPreview), keepPreview)
+      applyWorkspace(await fetchWorkspace(app.value.id, keepPreview), keepPreview)
     } catch (error) {
-      Message.error((error as Error).message)
+      notifyError(error)
     } finally {
       refreshing.value = false
     }
@@ -129,7 +130,7 @@ export function useAppWorkspace() {
       return true
     } catch (error) {
       pendingUserText.value = ''
-      Message.error((error as Error).message)
+      notifyError(error)
       return false
     } finally {
       starting.value = false

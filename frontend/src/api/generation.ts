@@ -17,7 +17,6 @@ export interface VersionItem {
   versionNo: number
   source: 'generate' | 'edit' | 'rollback'
   sourceVersionNo: number | null
-  taskId: number | null
   fileCount: number
   sizeBytes: number
   createdAt: string
@@ -50,7 +49,6 @@ export interface VersionDiff {
 
 export interface RollbackResult {
   versionNo: number
-  previewUrl: string
 }
 
 export interface PlanFile {

@@ -22,7 +22,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -46,13 +45,13 @@ public class TaskService {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_TASK",
                     "当前阶段只支持生成与点选修改");
         }
-        String payload = "";
+        TaskPayload payload = TaskPayload.empty();
         if (edit) {
             if (!StringUtils.hasText(request.oid())) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST, "EMPTY_TARGET",
                         "请先选中要修改的元素");
             }
-            payload = objectMapper.writeValueAsString(Map.of("oid", request.oid().trim()));
+            payload = TaskPayload.forEdit(request.oid().trim());
         }
         if (StringUtils.hasText(idempotencyKey)) {
             if (idempotencyKey.length() > 64) {
@@ -78,7 +77,10 @@ public class TaskService {
         }
         String instruction = StringUtils.hasText(request.instruction())
                 ? request.instruction().trim()
-                : edit || request.retryMessageId() != null ? "" : app.getInitPrompt();
+                : "";
+        if (!StringUtils.hasText(instruction) && !edit && request.retryMessageId() == null) {
+            instruction = app.getInitPrompt();
+        }
         if (!StringUtils.hasText(instruction)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "EMPTY_INSTRUCTION",
                     edit ? "请先描述要改什么" : "请先描述需求");
@@ -88,7 +90,7 @@ public class TaskService {
         task.setAppId(appId);
         task.setUserId(principal.id());
         task.setType(type);
-        task.setPayload(payload);
+        task.setPayload(payload.json(objectMapper));
         task.setStatus(GenerationTask.STATUS_QUEUED);
         task.setProgress(0);
         task.setModel(modelGateway.modelName());
@@ -108,15 +110,14 @@ public class TaskService {
         }
 
         chatService.add(appId, principal.id(), ChatMessage.ROLE_USER, instruction, task.getId());
-        GenerationTask saved = taskMapper.selectById(task.getId());
-        return TaskVO.from(saved == null ? task : saved);
+        return TaskVO.from(task);
     }
 
     /**
      * 重试 = 丢弃这条消息及其之后的对话，从它之前的那一版重新生成。
-     * 返回生成链路用的 payload：基准版本号，0 表示从空白页面开始。
+     * 返回生成链路用的坐标：基准版本号（0 表示空白），以及从哪一版开始作废。
      */
-    private String prepareRetry(Long appId, Long messageId, boolean edit) {
+    private TaskPayload prepareRetry(Long appId, Long messageId, boolean edit) {
         if (edit) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "RETRY_NOT_SUPPORTED",
                     "点选修改不能重试，请重新选中元素");
@@ -129,10 +130,8 @@ public class TaskService {
         AppVersion base = versionService.previousActive(appId, target.getVersionNo());
         int baseVersionNo = base == null ? 0 : base.getVersionNo();
         // 对话在发送时立即删除；被放弃的版本等生成成功后再作废，失败时仍可回滚
-        chatService.deleteFromVersion(appId, target.getVersionNo());
-        return objectMapper.writeValueAsString(Map.of(
-                "baseVersionNo", baseVersionNo,
-                "abandonFromVersionNo", target.getVersionNo()));
+        chatService.deleteAfterMessage(appId, target.getId());
+        return TaskPayload.forRetry(baseVersionNo, target.getVersionNo());
     }
 
     public GenerationTask requireOwned(UserPrincipal principal, Long taskId) {

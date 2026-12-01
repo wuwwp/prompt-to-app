@@ -28,7 +28,6 @@ public class StaticChecker {
     public static final int MAX_FILE_BYTES = 512 * 1024;
     public static final int MAX_TOTAL_BYTES = 2 * 1024 * 1024;
 
-    private static final Pattern OID = Pattern.compile("data-oid\\s*=\\s*[\"']([^\"']*)[\"']");
     private static final Pattern BODY_TAG = Pattern.compile("<body[^>]*>", Pattern.CASE_INSENSITIVE);
     private static final Pattern BY_ID = Pattern.compile("getElementById\\(\\s*[\"']([^\"']+)[\"']\\s*\\)");
     private static final Pattern SELECTOR_ID =
@@ -115,7 +114,7 @@ public class StaticChecker {
             return List.of();
         }
         Matcher body = BODY_TAG.matcher(content);
-        if (!body.find() || OID.matcher(body.group()).find()) {
+        if (!body.find() || HtmlOids.OID_PATTERN.matcher(body.group()).find()) {
             return List.of();
         }
         return List.of(path + " 的 <body> 缺少 data-oid，页面空白处无法点选");

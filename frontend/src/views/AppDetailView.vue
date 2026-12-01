@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Message } from '@arco-design/web-vue'
+import { notifyError } from '../utils/error'
 import { IconArrowLeft } from '@arco-design/web-vue/es/icon'
 import ChatPanel from '../components/workspace/ChatPanel.vue'
 import StagePanel from '../components/workspace/StagePanel.vue'
@@ -43,7 +43,7 @@ async function loadWorkspace() {
   try {
     await load(Number(route.params.id))
   } catch (error) {
-    Message.error((error as Error).message)
+    notifyError(error)
     router.replace('/')
   }
 }
@@ -57,7 +57,7 @@ async function loadOlderPage() {
   try {
     await loadOlder()
   } catch (error) {
-    Message.error((error as Error).message)
+    notifyError(error)
   }
 }
 

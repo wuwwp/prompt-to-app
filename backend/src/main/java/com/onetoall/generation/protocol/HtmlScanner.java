@@ -68,7 +68,7 @@ public final class HtmlScanner {
     }
 
     private static boolean isTagStart(char c) {
-        return Character.isLetter(c) || c == '!';
+        return Character.isLetter(c) || c == '!' || c == '/';
     }
 
     /** 返回标签右尖括号的下标，忽略引号里的内容。 */

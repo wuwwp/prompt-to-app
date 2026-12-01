@@ -1,5 +1,6 @@
 package com.onetoall.generation.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.onetoall.app.entity.App;
 import com.onetoall.app.mapper.AppMapper;
@@ -160,9 +161,8 @@ public class VersionService {
         return appVersionMapper.selectList(Wrappers.<AppVersion>lambdaQuery()
                         .select(AppVersion::getId, AppVersion::getAppId, AppVersion::getVersionNo,
                                 AppVersion::getSource, AppVersion::getSourceVersionNo,
-                                AppVersion::getAbandoned, AppVersion::getTaskId,
-                                AppVersion::getFileCount, AppVersion::getSizeBytes,
-                                AppVersion::getCreatedAt)
+                                AppVersion::getTaskId, AppVersion::getFileCount,
+                                AppVersion::getSizeBytes, AppVersion::getCreatedAt)
                         .eq(AppVersion::getAppId, appId)
                         .eq(AppVersion::getAbandoned, 0)
                         .orderByDesc(AppVersion::getVersionNo)
@@ -171,11 +171,25 @@ public class VersionService {
     }
 
     public AppVersion latest(Long appId) {
-        return appVersionMapper.selectOne(Wrappers.<AppVersion>lambdaQuery()
+        return latest(appId, false);
+    }
+
+    /** 预览需要快照正文，这里的查询与 {@link #latest} 的区别就是多取 snapshot。 */
+    public AppVersion latestWithSnapshot(Long appId) {
+        return latest(appId, true);
+    }
+
+    private AppVersion latest(Long appId, boolean withSnapshot) {
+        LambdaQueryWrapper<AppVersion> query = Wrappers.<AppVersion>lambdaQuery()
                 .select(AppVersion::getId, AppVersion::getVersionNo, AppVersion::getFileCount)
                 .eq(AppVersion::getAppId, appId)
                 .orderByDesc(AppVersion::getVersionNo)
-                .last("limit 1"));
+                .last("limit 1");
+        if (withSnapshot) {
+            query.select(AppVersion::getId, AppVersion::getVersionNo,
+                    AppVersion::getFileCount, AppVersion::getSnapshot);
+        }
+        return appVersionMapper.selectOne(query);
     }
 
     /**
@@ -202,14 +216,6 @@ public class VersionService {
         return objectMapper.readValue(version.getSnapshot(), MAP_TYPE);
     }
 
-    /** 预览需要快照正文，这里的查询与 {@link #latest} 的区别就是多取 snapshot。 */
-    public AppVersion latestWithSnapshot(Long appId) {
-        return appVersionMapper.selectOne(Wrappers.<AppVersion>lambdaQuery()
-                .eq(AppVersion::getAppId, appId)
-                .orderByDesc(AppVersion::getVersionNo)
-                .last("limit 1"));
-    }
-
     /**
      * 重试时把被放弃的版本标记作废：仍然可见、可对比，但不能回滚回来。
      * 区间是 [from, to)，不含本次重试刚生成的新版本。
@@ -225,23 +231,25 @@ public class VersionService {
 
     /** 重试的起点：跳过已作废的版本，避免把被放弃的分支又接回来。 */
     public AppVersion previousActive(Long appId, Integer versionNo) {
-        return appVersionMapper.selectOne(Wrappers.<AppVersion>lambdaQuery()
+        return previous(appId, versionNo, false);
+    }
+
+    public AppVersion previous(Long appId, Integer versionNo) {
+        return previous(appId, versionNo, true);
+    }
+
+    private AppVersion previous(Long appId, Integer versionNo, boolean withSnapshot) {
+        LambdaQueryWrapper<AppVersion> query = Wrappers.<AppVersion>lambdaQuery()
                 .select(AppVersion::getId, AppVersion::getVersionNo)
                 .eq(AppVersion::getAppId, appId)
                 .lt(AppVersion::getVersionNo, versionNo)
                 .eq(AppVersion::getAbandoned, 0)
                 .orderByDesc(AppVersion::getVersionNo)
-                .last("limit 1"));
-    }
-
-    public AppVersion previous(Long appId, Integer versionNo) {
-        return appVersionMapper.selectOne(Wrappers.<AppVersion>lambdaQuery()
-                .select(AppVersion::getId, AppVersion::getVersionNo, AppVersion::getSnapshot)
-                .eq(AppVersion::getAppId, appId)
-                .lt(AppVersion::getVersionNo, versionNo)
-                .eq(AppVersion::getAbandoned, 0)
-                .orderByDesc(AppVersion::getVersionNo)
-                .last("limit 1"));
+                .last("limit 1");
+        if (withSnapshot) {
+            query.select(AppVersion::getId, AppVersion::getVersionNo, AppVersion::getSnapshot);
+        }
+        return appVersionMapper.selectOne(query);
     }
 
     public AppVersion find(Long appId, Integer versionNo) {

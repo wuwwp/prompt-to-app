@@ -69,7 +69,9 @@ class GenerationServiceTest {
         RuntimeCheckProperties runtimeCheck =
                 new RuntimeCheckProperties(false, "msedge", 25, 1);
         ObjectMapper objectMapper = new ObjectMapper();
-        generationService = new GenerationService(appMapper, appFileMapper, taskService,
+        TaskSupport taskSupport = new TaskSupport(appMapper, appFileMapper, versionService,
+                chatService);
+        generationService = new GenerationService(appMapper, taskSupport, taskService,
                 versionService, chatService, modelGateway, new CodeProtocol(objectMapper),
                 new StaticChecker(), new TailwindInjector(),
                 new PreviewTokenService(properties), runtimeChecker, properties, runtimeCheck,

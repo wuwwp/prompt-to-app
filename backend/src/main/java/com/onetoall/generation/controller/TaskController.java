@@ -108,20 +108,26 @@ public class TaskController {
 
     private void follow(Long taskId, int lastSeq, SseWriter writer) {
         int cursor = lastSeq;
+        long lastRowCheck = 0;
         long deadline = System.currentTimeMillis() + FOLLOW_TIMEOUT_MILLIS;
         while (!writer.isClosed() && System.currentTimeMillis() < deadline) {
             Drained drained = drain(taskId, cursor, writer);
+            boolean progressed = drained.cursor() != cursor;
             cursor = drained.cursor();
             if (drained.terminal()) {
                 return;
             }
-            GenerationTask latest = taskService.findById(taskId);
-            if (latest == null || latest.isFinished()) {
-                drained = drain(taskId, cursor, writer);
-                if (!drained.terminal()) {
-                    sendTerminal(latest, drained.cursor(), writer);
+            // 事件还在流动时不必查任务表；补终态兜底每 5 秒查一次即可
+            if (!progressed && System.currentTimeMillis() - lastRowCheck > 5_000) {
+                lastRowCheck = System.currentTimeMillis();
+                GenerationTask latest = taskService.findById(taskId);
+                if (latest == null || latest.isFinished()) {
+                    drained = drain(taskId, cursor, writer);
+                    if (!drained.terminal()) {
+                        sendTerminal(latest, drained.cursor(), writer);
+                    }
+                    return;
                 }
-                return;
             }
             try {
                 Thread.sleep(500);
