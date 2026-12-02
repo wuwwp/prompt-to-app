@@ -35,6 +35,8 @@ OneToAll（一生万物）：用自然语言生成可运行网页应用，支持
 - 预览地址支持 `/preview/{appId}/latest/{token}/` 跟随最新版本；平台返回的预览地址一律用这一形式
 - 是否注入编辑脚本只看 URL：`?edit=1` 由 `PreviewEditor` 给 HTML 加 `/editor.js`，查看模式原样返回；下载与部署的产物保持纯净，注入逻辑只允许放在 `PreviewEditor`
 - `app_file` 按 `(app_id, path)` + `hash` 增量写入：新增插入、变化更新、消失删除，不得整体删插
+- 发布目录 `{deployRoot}/{deployKey}` 只写一次、之后不修改；访问路径 `/apps/{deployKey}/` 由 8081 提供，旧发布永远保留
+- 源码 ZIP 只含生成的文件：排除 `editor.js`、`.env`、`node_modules/`、`dist/`、`build/`
 - 版本 `source` 取 `generate` / `edit` / `rollback`，落盘统一走 `VersionService.save`
 - 生成上下文 = 原始需求 + 本次要求 + 最近 3 条用户要求；历史只用于理解指代，当前文件是唯一事实来源
 - `chat_message.version_no` 绑定产出版本；回滚删除目标版本之后的对话，重试成功后删除被重试版本的对话并从它之前**有效**版本生成（`payload.baseVersionNo` / `abandonVersionNo`）

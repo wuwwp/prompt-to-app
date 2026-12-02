@@ -252,6 +252,10 @@ public class VersionService {
         return appVersionMapper.selectOne(query);
     }
 
+    public AppVersion findById(Long id) {
+        return appVersionMapper.selectById(id);
+    }
+
     public AppVersion find(Long appId, Integer versionNo) {
         return appVersionMapper.selectOne(Wrappers.<AppVersion>lambdaQuery()
                 .eq(AppVersion::getAppId, appId)

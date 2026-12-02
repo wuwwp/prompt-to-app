@@ -4,10 +4,10 @@
 
 ## 当前
 
-- 阶段：2 编辑与版本（已完成，R10–R13 通过；源码下载、部署留给阶段 3）
+- 阶段：3 部署发布（已完成，R14–R16 通过；公网域名与 HTTPS 未配置）
 - 需求基线：2026-12-02 重排，阶段 3–6 的范围、验收与不做清单以 REQUIREMENTS / ROADMAP 为准
 - 最近更新：2026-12-02
-- 进行中：无（阶段 3 未开始）
+- 进行中：无（阶段 4 未开始）
 - 阻塞：无
 
 ## 已完成
@@ -28,6 +28,10 @@
 - 模型（12-02）：默认 `qwen3.8-flash`，请求带 `enable_thinking=false`；`ONETOALL_AI_MODEL` 可切换
 - 重试语义（12-02）：任意产出版本的消息可「编辑并重新发送」；发送时立即删除之后的对话；成功后把 `[被重试版本, 新版本)` 作废并从列表隐藏
 - 质量清理（12-02）：`DataOidIndex` 复用 `HtmlScanner` 单遍扫描；任务参数统一为 `TaskPayload`；生成/修改共用 `TaskSupport`；预览不再重复解析快照；前端抽 `formatBytes`/`notifyError`
+- 阶段 3 发布（12-02）：`DeployService` 把版本快照写到 `{deployRoot}/{deployKey}/`（先写临时目录再整体改名），`deploy` 表记录每一次发布，`app.deploy_key` 只指向最近一次；`/apps/{deployKey}/` 由 8081 独立源读取磁盘，目录只写一次，旧发布永久可访问
+- 阶段 3 源码下载（12-02）：`GET /api/versions/{id}/download` 从快照打包，排除 `editor.js`、`.env`、`node_modules/`、`dist/`、`build/`；文件名用 RFC 5987 编码，中文名可用
+- 阶段 3 前端（12-02）：工作台头部「发布」打开发布面板，可发布当前版本、查看历史、复制地址；版本列表每行可下载该版源码
+- 阶段 3 部署配置（12-02）：`deploy/nginx/onetoall.conf` 给出平台（80）与产物（8081）分源示例；后端预览服务可让出 8081，改由 Nginx 直接读部署目录
 - 性能基线：`docs/PERFORMANCE.md` 记录 SSE 合并、事件回放、检查器、预览缓存、请求数与线程数的前后数字
 - 后端清理：游标分页、令牌解析、Cookie 构造、错误响应统一
 - 并发兜底：重复注册 409；改名后重查为空 404；同一应用并发创建任务被应用行锁串行化
@@ -42,7 +46,8 @@
 |---|---|---|---|---|---|
 | 0 地基 | 2026-11-29 | R1–R5 通过 | 本地 5173 | 集成测试未自动化；CSRF 关闭依赖 SameSite=Strict | 阶段 1：模型接入与生成任务 |
 | 1 生成闭环 | 2026-11-29（12-01 补运行检查） | R6–R9 通过；42 个单元测试 | 本地 5173 | 生成在请求线程内，断线中止；预览签名 2 小时；产物样式依赖 Tailwind CDN；运行检查需要本机浏览器 | 阶段 2：点选修改与版本 |
-| 2 编辑与版本 | 2026-12-02 | R10–R13 通过；106 个单元测试 | 本地 5173 | 点选只支持 HTML 片段与已有 CSS 规则；JS 不改；源码下载在阶段 3 | 阶段 3：部署发布 |
+| 2 编辑与版本 | 2026-12-02 | R10–R13 通过；106 个单元测试 | 本地 5173 | 点选只支持 HTML 片段与已有 CSS 规则；JS 不改 | 阶段 3：部署发布 |
+| 3 部署发布 | 2026-12-02 | R14–R16 通过；114 个单元测试 | 本地 5173；产物 8081 | 公网域名与 HTTPS 未配置；部署目录与数据库在同一台机器 | 阶段 4：任务化与配额 |
 | 视觉重做 | 2026-11-29 | 首页、登录、注册、详情通过 | 本地 5173 | 前端包体偏大 | — |
 
 ### 阶段 1 验收数据
@@ -62,21 +67,24 @@
 
 ## 当前交接（compact 前）
 
-- 当前测试：106 个后端单元测试通过；前端 `npm run build` 通过
-- 下一步：阶段 3——部署到独立源目录、`deployKey`、部署记录、纯净源码 ZIP 下载；之后依次是阶段 4 任务化与配额、阶段 5 观测与防护、阶段 6 评测与产物实验
+- 当前测试：114 个后端单元测试通过；前端 `npm run build` 通过
+- 下一步：阶段 4——任务化与配额：Redis Stream 队列、任务状态机、断线续传、幂等、并发扣减；之后依次是阶段 5 观测与防护、阶段 6 评测与产物实验
+- 阶段 3 演示路径：生成应用 → 头部「发布」→ 发布当前版本 → 复制地址打开 → 再次发布，旧地址仍可访问；「版本」里每行可下载源码 ZIP
+- 阶段 3 实测（12-02）：三文件应用生成 v1 → 发布返回 `http://127.0.0.1:8081/apps/{key}/`，页面 200 且带 `data-oid`；再次发布得到新 key，旧地址仍 200；发布历史 2 条；ZIP 内只有 index.html、style.css、script.js 三个文件；未知 key、路径穿越均 404，`/apps/{key}` 302 补斜杠；部署页面不注入 `editor.js`
+- 阶段 3 遗留：公网域名与 HTTPS 需要服务器；`deploy/nginx/onetoall.conf` 已给出分源配置，未在真实机器验证
 - 阶段 2 演示路径：生成应用 → 预览头部「点选修改」→ 点页面元素 → 填要求提交 → 观察 `delta / file / check / runtime / done` → 头部「版本」查看列表、对比上一版、回滚
-- 阶段 2 遗留：源码下载随阶段 3 的 ZIP 一起做；点选修改暂不支持改 JS 文件与新增样式规则
-- 阶段 2 实测（12-02）：时钟页一次通过；三文件应用改色只动 index.html 与 style.css、app.js 未变；连续 5 次修改后回滚正常；重新发送旧消息后中间版本作废、新版本内容正确
 - 运行方式：
   - 数据库隧道：`ssh -N -L 3307:127.0.0.1:3307 -L 6381:127.0.0.1:6381 <user>@<host>`
-  - 后端：`cd backend && bash run-local.sh`（同时启动 8081 预览服务）
+  - 后端：`cd backend && bash run-local.sh`（同时启动 8081 预览服务；发布目录默认 `backend/data/deploy`，可用 `ONETOALL_DEPLOY_ROOT` 改）
   - 前端：`cd frontend && npm run dev`
   - 测试：`cd backend && mvn test`
 - 已知问题：
   - 生成在 `GET /api/tasks/{id}/events` 的请求线程内执行，浏览器断开即中止；阶段 4 改后台任务
   - 预览令牌默认 2 小时，过期后需要从平台重新获取
   - 生成物若使用 Tailwind 工具类，依赖 `cdn.tailwindcss.com`；网络不可用时样式退化
-  - 所有应用的预览共用 8081 源，localStorage 相互可见；阶段 3 引入按应用子域或沙箱隔离
+  - 所有应用的预览与已发布应用共用 8081 源，localStorage 相互可见；子域隔离明确不做
+  - 发布目录在本机磁盘，只增不减；多机部署需要共享存储，清理策略未做
+  - 公网域名与 HTTPS 未配置；平台与产物必须同为 HTTPS，否则 iframe 会被按混合内容拦截
   - 集成测试仍靠手工；CSRF 依赖 SameSite=Strict；开发环境 Cookie 未开 Secure
   - 并发改名仍是最后写入者胜出，乐观锁未做
   - 文本修改会带上当前文件树重新生成，仍不是精确 patch；精确修改走点选
@@ -89,8 +97,8 @@
   - 前端 JS 约 961 KB（Arco 全量引入），字体 3.6 MB
   - 运行检查依赖本机 Edge/Chrome；Playwright 驱动包较大，没有浏览器时只能跳过检查
   - 自动修复最多 1 轮，只处理运行时冒烟错误，视觉与交互仍靠人工
-- 关键入口：`GenerationService`、`EditService`、`TaskPayload`、`TaskSupport`、`HtmlScanner`、`HtmlOids`、`DataOidIndex`、`StyleRules`、`ElementPatchApplier`、`TaskController`、`StaticChecker`、`PlaywrightRuntimeChecker`、`PreviewServer`、`PreviewEditor`、`VersionService`、`VersionDiffService`、`useAppWorkspace.ts`、`StagePanel.vue`、`VersionPanel.vue`
-- 决策变更：生成物使用 Tailwind 工具类时自动注入 CDN 脚本；预览令牌放在路径里；只规划 `index.html` 时样式与脚本必须内联；运行检查使用系统浏览器而非下载 Chromium；预览地址改为跟随最新版本（`/preview/{appId}/latest/{token}/`），编辑模式用查询参数 `?edit=1` 而不是独立地址；点选修改让模型只返回片段，偏移量由平台索引决定；版本对比用显式 `base`，默认上一版；回滚记录来源版本并拒绝回滚到当前版本；重新发送旧消息时立即删除之后的对话、成功后区间作废并从列表隐藏；静态检查只统计标签属性；模型默认 qwen3.8-flash 并关闭思考；需求重排（12-02）：产物固定为静态多文件站点，不做数据能力与全栈产物；后台任务用 Redis Stream，不引入独立消息队列；配额只送不卖；评测按简单/中等/复杂分档，Vue 工程是否采纳由 22 条中高档用例的对比实验决定，不默认进入
+- 关键入口：`GenerationService`、`EditService`、`TaskPayload`、`TaskSupport`、`HtmlScanner`、`HtmlOids`、`DataOidIndex`、`StyleRules`、`ElementPatchApplier`、`TaskController`、`StaticChecker`、`PlaywrightRuntimeChecker`、`PreviewServer`、`PreviewEditor`、`VersionService`、`VersionDiffService`、`DeployService`、`DeployController`、`VersionArchive`、`useAppWorkspace.ts`、`StagePanel.vue`、`VersionPanel.vue`、`DeployPanel.vue`
+- 决策变更：生成物使用 Tailwind 工具类时自动注入 CDN 脚本；预览令牌放在路径里；只规划 `index.html` 时样式与脚本必须内联；运行检查使用系统浏览器而非下载 Chromium；预览地址改为跟随最新版本（`/preview/{appId}/latest/{token}/`），编辑模式用查询参数 `?edit=1` 而不是独立地址；点选修改让模型只返回片段，偏移量由平台索引决定；版本对比用显式 `base`，默认上一版；回滚记录来源版本并拒绝回滚到当前版本；重新发送旧消息时立即删除之后的对话、成功后区间作废并从列表隐藏；静态检查只统计标签属性；模型默认 qwen3.8-flash 并关闭思考；需求重排（12-02）：产物固定为静态多文件站点，不做数据能力与全栈产物；后台任务用 Redis Stream，不引入独立消息队列；配额只送不卖；评测按简单/中等/复杂分档，Vue 工程是否采纳由 22 条中高档用例的对比实验决定，不默认进入；发布采用「复制快照到独立目录」而不是指回版本，旧发布因此永久可访问；部署地址走 8081 独立源且不注入编辑脚本；源码 ZIP 从快照生成并排除脚本与构建目录
 
 ## 交接记录模板
 

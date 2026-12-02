@@ -19,6 +19,9 @@ application-prod.yml
 .vscode/
 *.iml
 
+# 部署产物（运行时写入）
+data/
+
 # 日志与临时文件
 *.log
 logs/

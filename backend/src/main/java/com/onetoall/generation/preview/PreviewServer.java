@@ -82,6 +82,10 @@ public class PreviewServer {
                 return;
             }
             String[] segments = path.split("/", -1);
+            if (segments.length >= 3 && "apps".equals(segments[1])) {
+                serveDeployed(exchange, path, segments);
+                return;
+            }
             PreviewMode mode = PreviewMode.of(exchange.getRequestURI().getRawQuery());
             if (segments.length >= 3 && "draft".equals(segments[1])) {
                 serveDraft(exchange, path, segments, mode);
@@ -134,6 +138,64 @@ public class PreviewServer {
         } finally {
             exchange.close();
         }
+    }
+
+    /**
+     * 已部署的应用直接读磁盘目录，按 deployKey 隔离。
+     * 目录只写一次，所以可以放心让浏览器缓存。
+     */
+    private void serveDeployed(HttpExchange exchange, String path, String[] segments) throws IOException {
+        String key = segments[2];
+        if (!key.matches("[0-9a-z]{8,32}")) {
+            sendText(exchange, 404, "Not Found");
+            return;
+        }
+        java.nio.file.Path dir = deployRoot().resolve(key).normalize();
+        if (!dir.startsWith(deployRoot()) || !java.nio.file.Files.isDirectory(dir)) {
+            sendText(exchange, 404, "部署不存在");
+            return;
+        }
+        if (segments.length == 3) {
+            exchange.getResponseHeaders().set("Location", path + "/");
+            exchange.sendResponseHeaders(302, -1);
+            return;
+        }
+        String file = fileOf(segments, 3);
+        if (file == null) {
+            sendText(exchange, 404, "Not Found");
+            return;
+        }
+        java.nio.file.Path target = dir.resolve(file).normalize();
+        if (!target.startsWith(dir)) {
+            sendText(exchange, 404, "Not Found");
+            return;
+        }
+        if (java.nio.file.Files.isDirectory(target)) {
+            target = target.resolve("index.html");
+        }
+        if (!java.nio.file.Files.isRegularFile(target) && !file.contains(".")) {
+            java.nio.file.Path withHtml = dir.resolve(file + ".html").normalize();
+            if (java.nio.file.Files.isRegularFile(withHtml)) {
+                target = withHtml;
+            }
+        }
+        if (!java.nio.file.Files.isRegularFile(target)) {
+            sendText(exchange, 404, "文件不存在");
+            return;
+        }
+        exchange.getResponseHeaders().set("Content-Type", contentType(file));
+        exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+        exchange.getResponseHeaders().set("Referrer-Policy", "no-referrer");
+        exchange.getResponseHeaders().set("Content-Security-Policy", GeneratedResources.CSP);
+        exchange.getResponseHeaders().set("Cache-Control", "public, max-age=3600");
+        writeBytes(exchange, 200, java.nio.file.Files.readAllBytes(target));
+    }
+
+    private java.nio.file.Path deployRoot() {
+        AppProperties.Deploy deploy = properties.deploy();
+        String root = deploy == null || !org.springframework.util.StringUtils.hasText(deploy.root())
+                ? "./data/deploy" : deploy.root();
+        return java.nio.file.Paths.get(root).toAbsolutePath().normalize();
     }
 
     private void serveDraft(HttpExchange exchange, String path,
@@ -224,6 +286,24 @@ public class PreviewServer {
         if (lower.endsWith(".js")) {
             return "text/javascript; charset=utf-8";
         }
+        if (lower.endsWith(".json")) {
+            return "application/json; charset=utf-8";
+        }
+        if (lower.endsWith(".svg")) {
+            return "image/svg+xml";
+        }
+        if (lower.endsWith(".png")) {
+            return "image/png";
+        }
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+            return "image/jpeg";
+        }
+        if (lower.endsWith(".ico")) {
+            return "image/x-icon";
+        }
+        if (lower.endsWith(".woff2")) {
+            return "font/woff2";
+        }
         return "text/plain; charset=utf-8";
     }
 
@@ -232,6 +312,17 @@ public class PreviewServer {
         exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
         exchange.getResponseHeaders().set("Cache-Control", "no-store");
         write(exchange, status, body);
+    }
+
+    private static void writeBytes(HttpExchange exchange, int status, byte[] bytes) throws IOException {
+        if ("HEAD".equals(exchange.getRequestMethod())) {
+            exchange.sendResponseHeaders(status, -1);
+            return;
+        }
+        exchange.sendResponseHeaders(status, bytes.length);
+        try (OutputStream out = exchange.getResponseBody()) {
+            out.write(bytes);
+        }
     }
 
     private static void write(HttpExchange exchange, int status, String body) throws IOException {

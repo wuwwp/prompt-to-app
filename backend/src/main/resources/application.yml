@@ -58,6 +58,9 @@ app:
     port: ${ONETOALL_PREVIEW_PORT:8081}
     address: ${ONETOALL_PREVIEW_ADDRESS:127.0.0.1}
     base-url: ${ONETOALL_PREVIEW_BASE_URL:http://127.0.0.1:8081}
+  deploy:
+    root: ${ONETOALL_DEPLOY_ROOT:./data/deploy}
+    base-url: ${ONETOALL_DEPLOY_BASE_URL:${ONETOALL_PREVIEW_BASE_URL:http://127.0.0.1:8081}}
   runtime-check:
     enabled: ${ONETOALL_RUNTIME_CHECK:true}
     channel: ${ONETOALL_BROWSER_CHANNEL:msedge}

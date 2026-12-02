@@ -81,7 +81,8 @@ class EditServiceTest {
                 new AppProperties.Jwt("secret", 3600, "token", false),
                 new AppProperties.Admin("", ""),
                 new AppProperties.Generation(2, 180),
-                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"));
+                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"),
+                new AppProperties.Deploy("./data/deploy-test", "http://127.0.0.1:8081"));
         ObjectMapper objectMapper = new ObjectMapper();
         TaskSupport taskSupport = new TaskSupport(appMapper, appFileMapper, versionService,
                 chatService);

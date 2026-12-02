@@ -179,5 +179,6 @@ create table deploy
 - `generation_task.payload` 存任务参数 JSON（点选修改的 `{"oid":"..."}`、重试的 `{"baseVersionNo":2}`），避免为每种任务加大段字段；`type` 区分 `generate` / `edit`
 - `chat_message.version_no` 记录这条消息产出的版本；回滚时删除目标版本之后的对话，重试时按它定位「回到哪一版」
 - 保存时按 `(app_id, path)` 与 `hash` 比对：新增插入、内容变化更新、消失删除，未改动文件的数据库行与自增 id 不动；整次操作在应用行锁内完成
+- `deploy` 一行一次发布：`deploy_key` 唯一、决定访问路径，`path` 指向只写一次的目录；`app.deploy_key` 只记录最近一次，历史都在 `deploy` 表里
 - 金额与成本使用 `decimal(12,6)`，单位为元
 - 关键路径校验一律在应用层完成，数据库约束作为兜底

@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { Message, Modal } from '@arco-design/web-vue'
 import { notifyError } from '../../utils/error'
 import { versionApi, type VersionDiff, type VersionItem } from '../../api/generation'
+import { downloadUrl } from '../../api/deploy'
 import { formatDateTime } from '../../utils/date'
 import { formatBytes } from '../../utils/format'
 
@@ -63,6 +64,10 @@ async function compare(version: VersionItem, base: VersionItem) {
   } finally {
     comparing.value = false
   }
+}
+
+function download(version: VersionItem) {
+  window.location.href = downloadUrl(version.id)
 }
 
 function confirmRollback(version: VersionItem) {
@@ -160,6 +165,9 @@ async function rollback(version: VersionItem) {
             @click="previousOf(index) && compare(version, previousOf(index)!)"
           >
             对比上一版
+          </a-button>
+          <a-button size="mini" type="text" title="下载这一版的纯净源码" @click="download(version)">
+            下载
           </a-button>
           <a-button
             size="mini"

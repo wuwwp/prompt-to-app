@@ -1,0 +1,75 @@
+package com.onetoall.deploy.controller;
+
+import com.onetoall.app.service.AppService;
+import com.onetoall.common.api.ApiResponse;
+import com.onetoall.common.exception.BusinessException;
+import com.onetoall.common.security.SecurityUtils;
+import com.onetoall.common.security.UserPrincipal;
+import com.onetoall.deploy.dto.DeployRequest;
+import com.onetoall.deploy.dto.DeployVO;
+import com.onetoall.deploy.service.DeployService;
+import com.onetoall.deploy.service.VersionArchiveService;
+import com.onetoall.generation.entity.AppVersion;
+import com.onetoall.generation.service.VersionService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api")
+@RequiredArgsConstructor
+public class DeployController {
+
+    private final AppService appService;
+    private final DeployService deployService;
+    private final VersionService versionService;
+    private final VersionArchiveService archiveService;
+
+    @PostMapping("/apps/{appId}/deploy")
+    public ApiResponse<DeployVO> deploy(@PathVariable Long appId,
+                                        @RequestBody(required = false) DeployRequest request) {
+        UserPrincipal principal = SecurityUtils.current();
+        appService.requireOwned(principal, appId);
+        if (request == null || request.versionId() == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "VERSION_REQUIRED", "请选择要部署的版本");
+        }
+        return ApiResponse.ok(deployService.deploy(appId, principal.id(), request.versionId()));
+    }
+
+    @GetMapping("/apps/{appId}/deploys")
+    public ApiResponse<List<DeployVO>> list(@PathVariable Long appId) {
+        appService.requireOwned(SecurityUtils.current(), appId);
+        return ApiResponse.ok(deployService.list(appId));
+    }
+
+    /** 下载纯净源码；产物本来就只包含生成的文件，这里再排除脚本与构建目录。 */
+    @GetMapping("/versions/{versionId}/download")
+    public ResponseEntity<byte[]> download(@PathVariable Long versionId) {
+        UserPrincipal principal = SecurityUtils.current();
+        AppVersion version = versionService.findById(versionId);
+        if (version == null) {
+            throw BusinessException.notFound("版本不存在");
+        }
+        appService.requireOwned(principal, version.getAppId());
+        VersionArchiveService.Archive archive = archiveService.build(versionId);
+        String disposition = ContentDisposition.attachment()
+                .filename(archive.filename(), StandardCharsets.UTF_8)
+                .build().toString();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
+                .contentType(MediaType.parseMediaType("application/zip"))
+                .body(archive.content());
+    }
+}

@@ -31,7 +31,8 @@ class JwtServiceTest {
                 new AppProperties.Jwt("0123456789abcdef0123456789abcdef", 3600, "token", false),
                 new AppProperties.Admin("", ""),
                 new AppProperties.Generation(2, 180),
-                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"));
+                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"),
+                new AppProperties.Deploy("./data/deploy-test", "http://127.0.0.1:8081"));
         jwtService = new JwtService(properties, redis);
     }
 
@@ -68,7 +69,8 @@ class JwtServiceTest {
                 new AppProperties.Jwt("short", 3600, "token", false),
                 new AppProperties.Admin("", ""),
                 new AppProperties.Generation(2, 180),
-                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"));
+                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"),
+                new AppProperties.Deploy("./data/deploy-test", "http://127.0.0.1:8081"));
 
         assertThatThrownBy(() -> new JwtService(bad, redis))
                 .isInstanceOf(IllegalStateException.class);

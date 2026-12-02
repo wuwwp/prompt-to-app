@@ -10,8 +10,8 @@
 - 生成过程流式可见；静态检查 + 浏览器运行检查，失败自动修复一轮
 - 在预览中点选元素，用自然语言精确修改
 - 版本历史与一键回滚
-- 一键部署，获得可访问地址
-- 源码下载、配额与用量记录
+- 一键发布到独立地址，旧发布保持可访问
+- 下载纯净源码 ZIP；配额与用量记录
 
 ## 技术栈
 
@@ -63,6 +63,7 @@ cd frontend && npm install && npm run dev
 - `ONETOALL_MYSQL_*`、`ONETOALL_REDIS_*`：数据库与 Redis
 - `ONETOALL_AI_API_KEY`（或 `DASHSCOPE_API_KEY`）：OpenAI 兼容模型服务
 - 可选：`ONETOALL_AI_BASE_URL`、`ONETOALL_AI_MODEL`（默认 `qwen3.8-flash`）、`ONETOALL_PREVIEW_BASE_URL`
+- 可选：`ONETOALL_DEPLOY_ROOT`（发布目录，默认 `./data/deploy`）、`ONETOALL_DEPLOY_BASE_URL`（默认同预览地址）
 
 运行检查使用本机 Edge/Chrome：默认 `ONETOALL_BROWSER_CHANNEL=msedge`，没有浏览器时自动跳过；可用 `ONETOALL_RUNTIME_CHECK=false` 关闭，`ONETOALL_RUNTIME_RETRIES` 控制自动修复轮数。
 

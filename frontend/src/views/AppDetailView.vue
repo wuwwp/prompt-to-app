@@ -6,6 +6,7 @@ import { IconArrowLeft } from '@arco-design/web-vue/es/icon'
 import ChatPanel from '../components/workspace/ChatPanel.vue'
 import StagePanel from '../components/workspace/StagePanel.vue'
 import VersionPanel from '../components/workspace/VersionPanel.vue'
+import DeployPanel from '../components/workspace/DeployPanel.vue'
 import StatusDot from '../components/StatusDot.vue'
 import { useAppWorkspace } from '../composables/useAppWorkspace'
 import { formatDateTime } from '../utils/date'
@@ -14,6 +15,7 @@ const route = useRoute()
 const router = useRouter()
 const instruction = ref('')
 const versionsOpen = ref(false)
+const deployOpen = ref(false)
 
 const {
   app,
@@ -109,6 +111,9 @@ onMounted(async () => {
           {{ versions.length }} 个版本 · {{ fileCount }} 个文件 · {{ formatDateTime(app.updatedAt) }}
         </span>
         <a-button size="small" type="text" @click="versionsOpen = true">版本</a-button>
+        <a-button size="small" type="text" :disabled="versions.length === 0" @click="deployOpen = true">
+          发布
+        </a-button>
       </header>
 
       <div class="panes">
@@ -145,6 +150,12 @@ onMounted(async () => {
         v-model:visible="versionsOpen"
         :app-id="app.id"
         @rolled-back="onRolledBack"
+      />
+      <DeployPanel
+        v-model:visible="deployOpen"
+        :app-id="app.id"
+        :versions="versions"
+        @deployed="refresh"
       />
     </template>
   </div>
