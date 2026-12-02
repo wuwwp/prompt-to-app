@@ -5,6 +5,7 @@
 ## 当前
 
 - 阶段：2 编辑与版本（已完成，R10–R13 通过；源码下载、部署留给阶段 3）
+- 需求基线：2026-12-02 重排，阶段 3–6 的范围、验收与不做清单以 REQUIREMENTS / ROADMAP 为准
 - 最近更新：2026-12-02
 - 进行中：无（阶段 3 未开始）
 - 阻塞：无
@@ -62,7 +63,7 @@
 ## 当前交接（compact 前）
 
 - 当前测试：106 个后端单元测试通过；前端 `npm run build` 通过
-- 下一步：阶段 3——部署到独立源目录、`deployKey`、部署记录、纯净源码 ZIP 下载
+- 下一步：阶段 3——部署到独立源目录、`deployKey`、部署记录、纯净源码 ZIP 下载；之后依次是阶段 4 任务化与配额、阶段 5 观测与防护、阶段 6 评测与产物实验
 - 阶段 2 演示路径：生成应用 → 预览头部「点选修改」→ 点页面元素 → 填要求提交 → 观察 `delta / file / check / runtime / done` → 头部「版本」查看列表、对比上一版、回滚
 - 阶段 2 遗留：源码下载随阶段 3 的 ZIP 一起做；点选修改暂不支持改 JS 文件与新增样式规则
 - 阶段 2 实测（12-02）：时钟页一次通过；三文件应用改色只动 index.html 与 style.css、app.js 未变；连续 5 次修改后回滚正常；重新发送旧消息后中间版本作废、新版本内容正确
@@ -89,7 +90,7 @@
   - 运行检查依赖本机 Edge/Chrome；Playwright 驱动包较大，没有浏览器时只能跳过检查
   - 自动修复最多 1 轮，只处理运行时冒烟错误，视觉与交互仍靠人工
 - 关键入口：`GenerationService`、`EditService`、`TaskPayload`、`TaskSupport`、`HtmlScanner`、`HtmlOids`、`DataOidIndex`、`StyleRules`、`ElementPatchApplier`、`TaskController`、`StaticChecker`、`PlaywrightRuntimeChecker`、`PreviewServer`、`PreviewEditor`、`VersionService`、`VersionDiffService`、`useAppWorkspace.ts`、`StagePanel.vue`、`VersionPanel.vue`
-- 决策变更：生成物使用 Tailwind 工具类时自动注入 CDN 脚本；预览令牌放在路径里；只规划 `index.html` 时样式与脚本必须内联；运行检查使用系统浏览器而非下载 Chromium；预览地址改为跟随最新版本（`/preview/{appId}/latest/{token}/`），编辑模式用查询参数 `?edit=1` 而不是独立地址；点选修改让模型只返回片段，偏移量由平台索引决定；版本对比用显式 `base`，默认上一版；回滚记录来源版本并拒绝回滚到当前版本；重新发送旧消息时立即删除之后的对话、成功后区间作废并从列表隐藏；静态检查只统计标签属性；模型默认 qwen3.8-flash 并关闭思考
+- 决策变更：生成物使用 Tailwind 工具类时自动注入 CDN 脚本；预览令牌放在路径里；只规划 `index.html` 时样式与脚本必须内联；运行检查使用系统浏览器而非下载 Chromium；预览地址改为跟随最新版本（`/preview/{appId}/latest/{token}/`），编辑模式用查询参数 `?edit=1` 而不是独立地址；点选修改让模型只返回片段，偏移量由平台索引决定；版本对比用显式 `base`，默认上一版；回滚记录来源版本并拒绝回滚到当前版本；重新发送旧消息时立即删除之后的对话、成功后区间作废并从列表隐藏；静态检查只统计标签属性；模型默认 qwen3.8-flash 并关闭思考；需求重排（12-02）：产物固定为静态多文件站点，不做数据能力与全栈产物；后台任务用 Redis Stream，不引入独立消息队列；配额只送不卖；评测按简单/中等/复杂分档，Vue 工程是否采纳由 22 条中高档用例的对比实验决定，不默认进入
 
 ## 交接记录模板
 

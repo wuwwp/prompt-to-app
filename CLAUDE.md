@@ -6,20 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 OneToAll（一生万物）：用自然语言生成可运行网页应用，支持点选修改、版本回滚与一键部署。Java 后端 + Vue 前端，单仓库。
 
-## 仓库结构
-
-```
-backend/    Spring Boot 服务（Maven 单模块）
-frontend/   Vue 3 + Vite 管理界面
-deploy/     docker-compose 与部署配置
-docs/       公开文档；docs/internal/ 为本地笔记，不提交
-```
-
 ## 先读
 
 - 开工前读 @docs/STATUS.md（当前阶段、交接记录、下一步）
 - 实现前读 @docs/ARCHITECTURE.md（功能、技术栈、数据模型、部署）
-- 需求与验收标准见 @docs/REQUIREMENTS.md（R1–R24、N1–N7）
+- 需求与验收标准见 @docs/REQUIREMENTS.md（R1–R27、N1–N7）
 - 接口约定见 @docs/API.md，表结构见 @docs/DATABASE.md
 - 排期看 @docs/ROADMAP.md（七个阶段，按顺序推进，每阶段结束可演示）
 - 排查历史问题看 @docs/ENGINEERING_LOG.md，性能前后数字看 @docs/PERFORMANCE.md
@@ -60,8 +51,6 @@ docs/       公开文档；docs/internal/ 为本地笔记，不提交
 ## 约定
 
 - 个人项目，直接在 `main` 提交；跨多天的较大改动用短分支 `feat/<主题>`，合并前测试通过
-- SQL 关键字一律小写
-- JDK 21、Spring Boot 4.2、Spring Security 7、Spring AI 2.1、MyBatis-Plus（`mybatis-plus-spring-boot4-starter`）
 - 后端监听 `127.0.0.1:8123`，由 Nginx 对外
 - 确定性逻辑用单元测试驱动；模型交互用固定样例做契约测试；生成质量由评测集衡量，代码中不对模型输出写断言
 - 模型调用返回额度不足或欠费错误时，立即告知用户
