@@ -14,8 +14,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class VersionArchiveTest {
 
-    private final VersionArchive archive = new VersionArchive();
-
     @Test
     void keepsGeneratedFilesAndDropsEditorScriptsAndBuildOutputs() throws IOException {
         Map<String, String> files = new LinkedHashMap<>();
@@ -29,19 +27,20 @@ class VersionArchiveTest {
         files.put("dist/bundle.js", "built");
         files.put("build/out.js", "built");
 
-        Map<String, String> entries = unzip(archive.zip(files));
+        Map<String, String> entries = unzip(VersionArchive.zip(files));
 
         assertThat(entries).containsOnlyKeys("index.html", "style.css", "www/app.js");
         assertThat(entries.get("index.html")).isEqualTo("<!doctype html><html></html>");
     }
 
     @Test
-    void rejectsUnsafePaths() {
+    void rejectsPathsOutsideTheArtifactModel() {
         assertThat(VersionArchive.excluded("../secret.txt")).isTrue();
         assertThat(VersionArchive.excluded("/etc/passwd")).isTrue();
         assertThat(VersionArchive.excluded("a\\b.txt")).isTrue();
+        assertThat(VersionArchive.excluded("assets/logo.svg")).isTrue();
         assertThat(VersionArchive.excluded("index.html")).isFalse();
-        assertThat(VersionArchive.excluded("assets/logo.svg")).isFalse();
+        assertThat(VersionArchive.excluded("pages/about.html")).isFalse();
     }
 
     private static Map<String, String> unzip(byte[] zip) throws IOException {

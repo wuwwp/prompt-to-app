@@ -34,7 +34,7 @@
 | GET | `/api/apps/{id}/versions` | 版本列表（最近 50 个），含 `source` 与 `sourceVersionNo` |
 | GET | `/api/apps/{id}/versions/{versionNo}/diff?base=` | 行级对比，`base` 缺省为上一个版本 |
 | POST | `/api/apps/{id}/versions/{versionNo}/rollback` | 生成一个新版本，内容取自目标版本 |
-| GET | `/api/versions/{id}/download` | 下载纯净源码 ZIP（不含编辑脚本、依赖与构建产物） |
+| GET | `/api/apps/{id}/versions/{versionNo}/download` | 下载纯净源码 ZIP（不含编辑脚本、依赖与构建产物） |
 
 - `diff` 返回 `{versionNo, baseVersionNo, files:[{path, status, added, removed, truncated, lines:[{type, text}]}]}`，`status` 为 `added / removed / modified`，只包含有变化的文件；含义是「`baseVersionNo` 的内容变成 `versionNo` 的内容」；`base` 与目标相同返回 400 `SAME_VERSION`，`base` 不存在返回 404
 - 回滚不移动指针：读取历史快照，按当前最大版本号 +1 生成新版本，`source=rollback`，`sourceVersionNo` 记录回滚来源；回滚到当前最新版本返回 409 `ALREADY_CURRENT`；回滚到已作废版本返回 409 `VERSION_ABANDONED`；旧版本与已部署内容不受影响
@@ -125,7 +125,7 @@ data: {"taskId":42,"versionId":7,"versionNo":3,"previewUrl":"http://host:8081/pr
 - 预览地址：`http://{host}:8081/preview/{appId}/{versionNo}/{token}/`，`token` 由服务端签名，默认 2 小时有效
 - 跟随最新版本：`/preview/{appId}/latest/{token}/`，地址不变，编辑产生新版本后自动展示新内容；`/api/apps/{id}/preview` 与生成完成事件都返回这一形式
 - 编辑模式：在上面的地址后加 `?edit=1`，HTML 会被注入点选脚本 `/editor.js`；不带参数时返回纯净副本。部署地址不注入脚本
-- 下载：`GET /api/versions/{id}/download` 返回 ZIP，文件名 `{应用名}-v{版本号}.zip`；只包含生成的文件，排除 `editor.js`、`.env`、`node_modules/`、`dist/`、`build/`
+- 下载：`GET /api/apps/{id}/versions/{versionNo}/download` 返回 ZIP，文件名 `{应用名}-v{版本号}.zip`；只包含生成的文件，排除 `editor.js`、`.env`、`node_modules/`、`dist/`、`build/`
 
 ## 配额
 

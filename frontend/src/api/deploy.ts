@@ -19,8 +19,3 @@ export const deployApi = {
   list: (appId: number) =>
     request<DeployItem[]>({ url: `/apps/${appId}/deploys`, method: 'get' }),
 }
-
-/** 浏览器直接下载，Cookie 会随请求带上。 */
-export function downloadUrl(versionId: number) {
-  return `/api/versions/${versionId}/download`
-}

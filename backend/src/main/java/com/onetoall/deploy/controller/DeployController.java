@@ -1,5 +1,6 @@
 package com.onetoall.deploy.controller;
 
+import com.onetoall.app.entity.App;
 import com.onetoall.app.service.AppService;
 import com.onetoall.common.api.ApiResponse;
 import com.onetoall.common.exception.BusinessException;
@@ -8,7 +9,7 @@ import com.onetoall.common.security.UserPrincipal;
 import com.onetoall.deploy.dto.DeployRequest;
 import com.onetoall.deploy.dto.DeployVO;
 import com.onetoall.deploy.service.DeployService;
-import com.onetoall.deploy.service.VersionArchiveService;
+import com.onetoall.deploy.service.VersionArchive;
 import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.service.VersionService;
 import lombok.RequiredArgsConstructor;
@@ -28,16 +29,16 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api")
+@RequestMapping("/api/apps/{appId}")
 @RequiredArgsConstructor
 public class DeployController {
 
     private final AppService appService;
     private final DeployService deployService;
     private final VersionService versionService;
-    private final VersionArchiveService archiveService;
+    private final VersionArchive versionArchive;
 
-    @PostMapping("/apps/{appId}/deploy")
+    @PostMapping("/deploy")
     public ApiResponse<DeployVO> deploy(@PathVariable Long appId,
                                         @RequestBody(required = false) DeployRequest request) {
         UserPrincipal principal = SecurityUtils.current();
@@ -48,22 +49,22 @@ public class DeployController {
         return ApiResponse.ok(deployService.deploy(appId, principal.id(), request.versionId()));
     }
 
-    @GetMapping("/apps/{appId}/deploys")
+    @GetMapping("/deploys")
     public ApiResponse<List<DeployVO>> list(@PathVariable Long appId) {
         appService.requireOwned(SecurityUtils.current(), appId);
         return ApiResponse.ok(deployService.list(appId));
     }
 
-    /** 下载纯净源码；产物本来就只包含生成的文件，这里再排除脚本与构建目录。 */
-    @GetMapping("/versions/{versionId}/download")
-    public ResponseEntity<byte[]> download(@PathVariable Long versionId) {
-        UserPrincipal principal = SecurityUtils.current();
-        AppVersion version = versionService.findById(versionId);
+    /** 下载纯净源码；每个版本一份，应用归属在入口校验一次。 */
+    @GetMapping("/versions/{versionNo}/download")
+    public ResponseEntity<byte[]> download(@PathVariable Long appId,
+                                           @PathVariable Integer versionNo) {
+        App app = appService.requireOwned(SecurityUtils.current(), appId);
+        AppVersion version = versionService.find(appId, versionNo);
         if (version == null) {
             throw BusinessException.notFound("版本不存在");
         }
-        appService.requireOwned(principal, version.getAppId());
-        VersionArchiveService.Archive archive = archiveService.build(versionId);
+        VersionArchive.Archive archive = versionArchive.build(version, app);
         String disposition = ContentDisposition.attachment()
                 .filename(archive.filename(), StandardCharsets.UTF_8)
                 .build().toString();

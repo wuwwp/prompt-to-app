@@ -20,5 +20,19 @@ public record AppProperties(Jwt jwt, Admin admin, Generation generation, Preview
 
     /** 部署产物写到独立目录，由预览服务按 /apps/{key}/ 提供访问。 */
     public record Deploy(String root, String baseUrl) {
+
+        public java.nio.file.Path resolvedRoot() {
+            return java.nio.file.Paths.get(root).toAbsolutePath().normalize();
+        }
+
+        /** 没配部署域名时沿用预览源，两者本来就该是同一个独立源。 */
+        public String resolvedBaseUrl(String previewBaseUrl) {
+            String base = baseUrl == null || baseUrl.isBlank() ? previewBaseUrl : baseUrl;
+            String trimmed = base == null ? "" : base.trim();
+            while (trimmed.endsWith("/")) {
+                trimmed = trimmed.substring(0, trimmed.length() - 1);
+            }
+            return trimmed;
+        }
     }
 }

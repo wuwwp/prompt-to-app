@@ -6,8 +6,10 @@ interface ApiResponse<T> {
   data: T
 }
 
+export const API_BASE = '/api'
+
 const http = axios.create({
-  baseURL: '/api',
+  baseURL: API_BASE,
   withCredentials: true,
   timeout: 30000,
 })

@@ -1,6 +1,7 @@
 package com.onetoall.generation.preview;
 
 import com.onetoall.config.AppProperties;
+import com.onetoall.deploy.DeployKeys;
 import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.protocol.GeneratedResources;
 import com.onetoall.generation.service.VersionService;
@@ -17,7 +18,10 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -146,18 +150,17 @@ public class PreviewServer {
      */
     private void serveDeployed(HttpExchange exchange, String path, String[] segments) throws IOException {
         String key = segments[2];
-        if (!key.matches("[0-9a-z]{8,32}")) {
+        if (!DeployKeys.isValid(key)) {
             sendText(exchange, 404, "Not Found");
             return;
         }
-        java.nio.file.Path dir = deployRoot().resolve(key).normalize();
-        if (!dir.startsWith(deployRoot()) || !java.nio.file.Files.isDirectory(dir)) {
+        Path dir = deployRoot().resolve(key);
+        if (!Files.isDirectory(dir)) {
             sendText(exchange, 404, "部署不存在");
             return;
         }
         if (segments.length == 3) {
-            exchange.getResponseHeaders().set("Location", path + "/");
-            exchange.sendResponseHeaders(302, -1);
+            redirectToDirectory(exchange, path);
             return;
         }
         String file = fileOf(segments, 3);
@@ -165,37 +168,33 @@ public class PreviewServer {
             sendText(exchange, 404, "Not Found");
             return;
         }
-        java.nio.file.Path target = dir.resolve(file).normalize();
+        Path target = dir.resolve(file).normalize();
         if (!target.startsWith(dir)) {
             sendText(exchange, 404, "Not Found");
             return;
         }
-        if (java.nio.file.Files.isDirectory(target)) {
+        if (Files.isDirectory(target)) {
             target = target.resolve("index.html");
         }
-        if (!java.nio.file.Files.isRegularFile(target) && !file.contains(".")) {
-            java.nio.file.Path withHtml = dir.resolve(file + ".html").normalize();
-            if (java.nio.file.Files.isRegularFile(withHtml)) {
-                target = withHtml;
+        if (!Files.isRegularFile(target)) {
+            if (file.contains(".")) {
+                sendText(exchange, 404, "文件不存在");
+                return;
             }
-        }
-        if (!java.nio.file.Files.isRegularFile(target)) {
-            sendText(exchange, 404, "文件不存在");
-            return;
+            Path withHtml = dir.resolve(file + ".html").normalize();
+            if (!Files.isRegularFile(withHtml)) {
+                sendText(exchange, 404, "文件不存在");
+                return;
+            }
+            target = withHtml;
         }
         exchange.getResponseHeaders().set("Content-Type", contentType(file));
-        exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
-        exchange.getResponseHeaders().set("Referrer-Policy", "no-referrer");
-        exchange.getResponseHeaders().set("Content-Security-Policy", GeneratedResources.CSP);
-        exchange.getResponseHeaders().set("Cache-Control", "public, max-age=3600");
-        writeBytes(exchange, 200, java.nio.file.Files.readAllBytes(target));
+        securityHeaders(exchange, "public, max-age=3600");
+        serveFile(exchange, target);
     }
 
-    private java.nio.file.Path deployRoot() {
-        AppProperties.Deploy deploy = properties.deploy();
-        String root = deploy == null || !org.springframework.util.StringUtils.hasText(deploy.root())
-                ? "./data/deploy" : deploy.root();
-        return java.nio.file.Paths.get(root).toAbsolutePath().normalize();
+    private Path deployRoot() {
+        return properties.deploy().resolvedRoot();
     }
 
     private void serveDraft(HttpExchange exchange, String path,
@@ -216,8 +215,7 @@ public class PreviewServer {
                               String[] segments, int start,
                               Map<String, String> files, PreviewMode mode) throws IOException {
         if (segments.length == start) {
-            exchange.getResponseHeaders().set("Location", path + "/");
-            exchange.sendResponseHeaders(302, -1);
+            redirectToDirectory(exchange, path);
             return;
         }
         String file = fileOf(segments, start);
@@ -239,7 +237,7 @@ public class PreviewServer {
     private void serveContent(HttpExchange exchange, String file, String content,
                               PreviewMode mode) throws IOException {
         exchange.getResponseHeaders().set("Content-Type", contentType(file));
-        securityHeaders(exchange);
+        securityHeaders(exchange, "no-store");
         write(exchange, 200, editor.decorate(file, content, mode));
     }
 
@@ -268,43 +266,48 @@ public class PreviewServer {
         return String.join("/", parts);
     }
 
-    private static void securityHeaders(HttpExchange exchange) {
+    private static void securityHeaders(HttpExchange exchange, String cacheControl) {
         exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
         exchange.getResponseHeaders().set("Referrer-Policy", "no-referrer");
-        exchange.getResponseHeaders().set("Cache-Control", "no-store");
+        exchange.getResponseHeaders().set("Cache-Control", cacheControl);
         exchange.getResponseHeaders().set("Content-Security-Policy", GeneratedResources.CSP);
     }
 
+    private static void redirectToDirectory(HttpExchange exchange, String path) throws IOException {
+        exchange.getResponseHeaders().set("Location", path + "/");
+        exchange.sendResponseHeaders(302, -1);
+    }
+
+    private static void serveFile(HttpExchange exchange, Path file) throws IOException {
+        long size = Files.size(file);
+        if ("HEAD".equals(exchange.getRequestMethod())) {
+            exchange.getResponseHeaders().set("Content-Length", String.valueOf(size));
+            exchange.sendResponseHeaders(200, -1);
+            return;
+        }
+        exchange.sendResponseHeaders(200, size);
+        try (OutputStream out = exchange.getResponseBody();
+             var in = Files.newInputStream(file)) {
+            in.transferTo(out);
+        }
+    }
+
+    private static final Map<String, String> CONTENT_TYPES = Map.ofEntries(
+            Map.entry("html", "text/html; charset=utf-8"),
+            Map.entry("css", "text/css; charset=utf-8"),
+            Map.entry("js", "text/javascript; charset=utf-8"),
+            Map.entry("json", "application/json; charset=utf-8"),
+            Map.entry("svg", "image/svg+xml"),
+            Map.entry("png", "image/png"),
+            Map.entry("jpg", "image/jpeg"),
+            Map.entry("jpeg", "image/jpeg"),
+            Map.entry("ico", "image/x-icon"),
+            Map.entry("woff2", "font/woff2"));
+
     private static String contentType(String path) {
-        String lower = path.toLowerCase(java.util.Locale.ROOT);
-        if (lower.endsWith(".html")) {
-            return "text/html; charset=utf-8";
-        }
-        if (lower.endsWith(".css")) {
-            return "text/css; charset=utf-8";
-        }
-        if (lower.endsWith(".js")) {
-            return "text/javascript; charset=utf-8";
-        }
-        if (lower.endsWith(".json")) {
-            return "application/json; charset=utf-8";
-        }
-        if (lower.endsWith(".svg")) {
-            return "image/svg+xml";
-        }
-        if (lower.endsWith(".png")) {
-            return "image/png";
-        }
-        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
-            return "image/jpeg";
-        }
-        if (lower.endsWith(".ico")) {
-            return "image/x-icon";
-        }
-        if (lower.endsWith(".woff2")) {
-            return "font/woff2";
-        }
-        return "text/plain; charset=utf-8";
+        int dot = path.lastIndexOf('.');
+        String extension = dot < 0 ? "" : path.substring(dot + 1).toLowerCase(Locale.ROOT);
+        return CONTENT_TYPES.getOrDefault(extension, "text/plain; charset=utf-8");
     }
 
     private static void sendText(HttpExchange exchange, int status, String body) throws IOException {
@@ -326,14 +329,6 @@ public class PreviewServer {
     }
 
     private static void write(HttpExchange exchange, int status, String body) throws IOException {
-        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-        if ("HEAD".equals(exchange.getRequestMethod())) {
-            exchange.sendResponseHeaders(status, -1);
-            return;
-        }
-        exchange.sendResponseHeaders(status, bytes.length);
-        try (OutputStream out = exchange.getResponseBody()) {
-            out.write(bytes);
-        }
+        writeBytes(exchange, status, body.getBytes(StandardCharsets.UTF_8));
     }
 }

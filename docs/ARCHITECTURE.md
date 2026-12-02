@@ -174,7 +174,7 @@ OneToAll 把这条路径压缩成三步：描述需求 → 生成应用 → 在�
 - 8081：预览与已部署应用
 - MySQL、Redis 同机部署
 
-产物可以直接由后端的预览服务读取磁盘目录；如果前面放 Nginx，让 Nginx 在 8081 上直接读 `{deployRoot}`，把预览与草稿转发给后端的另一个端口（`ONETOALL_PREVIEW_PORT=8082`）。示例配置见 `deploy/nginx/onetoall.conf`。
+产物由后端预览服务读取磁盘目录。生产环境前面放 Nginx 时，Nginx 在 8081 上只做 TLS 与转发，后端让出 8081（`ONETOALL_PREVIEW_PORT=8082`）；不让 Nginx 直接读部署目录，安全头与路径规则因此只有一份实现。示例配置见 `deploy/nginx/onetoall.conf`。
 
 平台与产物必须同为 HTTPS，否则 iframe 会按混合内容被浏览器拦截；两个源各用一张证书。
 

@@ -1,6 +1,5 @@
 package com.onetoall.deploy.service;
 
-import com.onetoall.app.entity.App;
 import com.onetoall.app.mapper.AppMapper;
 import com.onetoall.common.exception.BusinessException;
 import com.onetoall.config.AppProperties;
@@ -53,11 +52,6 @@ class DeployServiceTest {
                 new AppProperties.Deploy(tempDir.toString(), "http://deploy.test"));
         deployService = new DeployService(deployMapper, appMapper, appVersionMapper,
                 versionService, properties);
-
-        App app = new App();
-        app.setId(1L);
-        app.setName("示例");
-        when(appMapper.selectById(1L)).thenReturn(app);
 
         AppVersion version = new AppVersion();
         version.setId(10L);
@@ -126,15 +120,5 @@ class DeployServiceTest {
     void refusesMissingVersion() {
         assertThatThrownBy(() -> deployService.deploy(1L, 2L, 404L))
                 .isInstanceOf(BusinessException.class);
-    }
-
-    @Test
-    void resolveSafeRejectsTraversal() {
-        Path base = tempDir.resolve("base");
-        assertThat(DeployService.resolveSafe(base, "index.html")).isEqualTo(base.resolve("index.html"));
-        assertThat(DeployService.resolveSafe(base, "../evil.html")).isNull();
-        assertThat(DeployService.resolveSafe(base, "/etc/passwd")).isNull();
-        assertThat(DeployService.resolveSafe(base, "a\\\\b.html")).isNull();
-        assertThat(DeployService.resolveSafe(base, "sub/../../evil.html")).isNull();
     }
 }

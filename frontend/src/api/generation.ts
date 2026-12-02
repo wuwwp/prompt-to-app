@@ -1,4 +1,4 @@
-import { request } from './http'
+import { API_BASE, request } from './http'
 import type { PageResult } from './apps'
 
 export interface ChatMessageItem {
@@ -109,4 +109,7 @@ export const versionApi = {
       url: `/apps/${appId}/versions/${versionNo}/rollback`,
       method: 'post',
     }),
+  /** 浏览器直接下载，Cookie 会随请求带上。 */
+  downloadUrl: (appId: number, versionNo: number) =>
+    `${API_BASE}/apps/${appId}/versions/${versionNo}/download`,
 }

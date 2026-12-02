@@ -29,9 +29,9 @@
 - 重试语义（12-02）：任意产出版本的消息可「编辑并重新发送」；发送时立即删除之后的对话；成功后把 `[被重试版本, 新版本)` 作废并从列表隐藏
 - 质量清理（12-02）：`DataOidIndex` 复用 `HtmlScanner` 单遍扫描；任务参数统一为 `TaskPayload`；生成/修改共用 `TaskSupport`；预览不再重复解析快照；前端抽 `formatBytes`/`notifyError`
 - 阶段 3 发布（12-02）：`DeployService` 把版本快照写到 `{deployRoot}/{deployKey}/`（先写临时目录再整体改名），`deploy` 表记录每一次发布，`app.deploy_key` 只指向最近一次；`/apps/{deployKey}/` 由 8081 独立源读取磁盘，目录只写一次，旧发布永久可访问
-- 阶段 3 源码下载（12-02）：`GET /api/versions/{id}/download` 从快照打包，排除 `editor.js`、`.env`、`node_modules/`、`dist/`、`build/`；文件名用 RFC 5987 编码，中文名可用
+- 阶段 3 源码下载（12-02）：`GET /api/apps/{id}/versions/{versionNo}/download` 从快照打包，排除 `editor.js`、`.env`、`node_modules/`、`dist/`、`build/`；文件名用 RFC 5987 编码，中文名可用
 - 阶段 3 前端（12-02）：工作台头部「发布」打开发布面板，可发布当前版本、查看历史、复制地址；版本列表每行可下载该版源码
-- 阶段 3 部署配置（12-02）：`deploy/nginx/onetoall.conf` 给出平台（80）与产物（8081）分源示例；后端预览服务可让出 8081，改由 Nginx 直接读部署目录
+- 阶段 3 部署配置（12-02）：`deploy/nginx/onetoall.conf` 给出平台（80）与产物（8081）分源示例；Nginx 只做 TLS 与转发，产物仍由后端提供，安全头只有一份
 - 性能基线：`docs/PERFORMANCE.md` 记录 SSE 合并、事件回放、检查器、预览缓存、请求数与线程数的前后数字
 - 后端清理：游标分页、令牌解析、Cookie 构造、错误响应统一
 - 并发兜底：重复注册 409；改名后重查为空 404；同一应用并发创建任务被应用行锁串行化

@@ -3,7 +3,6 @@ import { ref, watch } from 'vue'
 import { Message, Modal } from '@arco-design/web-vue'
 import { notifyError } from '../../utils/error'
 import { versionApi, type VersionDiff, type VersionItem } from '../../api/generation'
-import { downloadUrl } from '../../api/deploy'
 import { formatDateTime } from '../../utils/date'
 import { formatBytes } from '../../utils/format'
 
@@ -67,7 +66,7 @@ async function compare(version: VersionItem, base: VersionItem) {
 }
 
 function download(version: VersionItem) {
-  window.location.href = downloadUrl(version.id)
+  window.location.href = versionApi.downloadUrl(props.appId, version.versionNo)
 }
 
 function confirmRollback(version: VersionItem) {

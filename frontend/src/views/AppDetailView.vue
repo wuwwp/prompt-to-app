@@ -151,12 +151,7 @@ onMounted(async () => {
         :app-id="app.id"
         @rolled-back="onRolledBack"
       />
-      <DeployPanel
-        v-model:visible="deployOpen"
-        :app-id="app.id"
-        :versions="versions"
-        @deployed="refresh"
-      />
+      <DeployPanel v-model:visible="deployOpen" :app-id="app.id" :versions="versions" />
     </template>
   </div>
 </template>

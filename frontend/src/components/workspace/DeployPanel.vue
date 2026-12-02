@@ -7,7 +7,7 @@ import type { VersionItem } from '../../api/generation'
 import { formatDateTime } from '../../utils/date'
 
 const props = defineProps<{ appId: number; visible: boolean; versions: VersionItem[] }>()
-const emit = defineEmits<{ 'update:visible': [value: boolean]; deployed: [] }>()
+const emit = defineEmits<{ 'update:visible': [value: boolean] }>()
 
 const deploys = ref<DeployItem[]>([])
 const loading = ref(false)
@@ -35,8 +35,7 @@ async function deploy() {
   deploying.value = true
   try {
     const result = await deployApi.create(props.appId, latest.value.id)
-    Message.success(`v${result.versionNo ?? latest.value.versionNo} 已发布`)
-    emit('deployed')
+    Message.success(`v${result.versionNo} 已发布`)
     await load()
   } catch (error) {
     notifyError(error)
