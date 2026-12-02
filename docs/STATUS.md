@@ -4,9 +4,9 @@
 
 ## 当前
 
-- 阶段：2 编辑与版本（R10–R13 已通过；源码下载、部署留给阶段 3）
-- 最近更新：2026-12-01
-- 进行中：阶段 2 收尾（文档、演示路径）
+- 阶段：2 编辑与版本（已完成，R10–R13 通过；源码下载、部署留给阶段 3）
+- 最近更新：2026-12-02
+- 进行中：无（阶段 3 未开始）
 - 阻塞：无
 
 ## 已完成
@@ -23,6 +23,10 @@
 - 对话与版本：生成上下文带最近 3 条用户要求（仅供理解指代，以当前文件为准）；消息通过 `version_no` 绑定版本；任意一条产出版本的用户消息可「编辑并重新发送」（发送时立即删除之后的对话，从它之前的版本重发）；回滚删除目标版本之后的对话并写回滚说明
 - 版本状态：被重试放弃的版本标为已作废（`abandoned`），从版本列表隐藏、不可回滚；重试基点跳过作废版本；回滚产生的版本不会作废，仍可再切回
 - 静态检查只统计标签上的 `data-oid`，脚本里的选择器不算；真实重复由 `OidDeduplicator` 机械改名修复；逐文件重试会在界面显示「检查未通过，准备重试」
+- 检查器修正（12-02）：`HtmlScanner`/`HtmlOids` 只扫描标签，避免把脚本里的选择器当重复标记；`body` 需带 `data-oid` 让背景可点选
+- 模型（12-02）：默认 `qwen3.8-flash`，请求带 `enable_thinking=false`；`ONETOALL_AI_MODEL` 可切换
+- 重试语义（12-02）：任意产出版本的消息可「编辑并重新发送」；发送时立即删除之后的对话；成功后把 `[被重试版本, 新版本)` 作废并从列表隐藏
+- 质量清理（12-02）：`DataOidIndex` 复用 `HtmlScanner` 单遍扫描；任务参数统一为 `TaskPayload`；生成/修改共用 `TaskSupport`；预览不再重复解析快照；前端抽 `formatBytes`/`notifyError`
 - 性能基线：`docs/PERFORMANCE.md` 记录 SSE 合并、事件回放、检查器、预览缓存、请求数与线程数的前后数字
 - 后端清理：游标分页、令牌解析、Cookie 构造、错误响应统一
 - 并发兜底：重复注册 409；改名后重查为空 404；同一应用并发创建任务被应用行锁串行化
@@ -37,7 +41,7 @@
 |---|---|---|---|---|---|
 | 0 地基 | 2026-11-29 | R1–R5 通过 | 本地 5173 | 集成测试未自动化；CSRF 关闭依赖 SameSite=Strict | 阶段 1：模型接入与生成任务 |
 | 1 生成闭环 | 2026-11-29（12-01 补运行检查） | R6–R9 通过；42 个单元测试 | 本地 5173 | 生成在请求线程内，断线中止；预览签名 2 小时；产物样式依赖 Tailwind CDN；运行检查需要本机浏览器 | 阶段 2：点选修改与版本 |
-| 2 编辑与版本 | 2026-12-01 | R10–R13 通过；106 个单元测试 | 本地 5173 | 点选只支持 HTML 片段与已有 CSS 规则；JS 不改；源码下载在阶段 3 | 阶段 3：部署发布 |
+| 2 编辑与版本 | 2026-12-02 | R10–R13 通过；106 个单元测试 | 本地 5173 | 点选只支持 HTML 片段与已有 CSS 规则；JS 不改；源码下载在阶段 3 | 阶段 3：部署发布 |
 | 视觉重做 | 2026-11-29 | 首页、登录、注册、详情通过 | 本地 5173 | 前端包体偏大 | — |
 
 ### 阶段 1 验收数据
@@ -61,6 +65,7 @@
 - 下一步：阶段 3——部署到独立源目录、`deployKey`、部署记录、纯净源码 ZIP 下载
 - 阶段 2 演示路径：生成应用 → 预览头部「点选修改」→ 点页面元素 → 填要求提交 → 观察 `delta / file / check / runtime / done` → 头部「版本」查看列表、对比上一版、回滚
 - 阶段 2 遗留：源码下载随阶段 3 的 ZIP 一起做；点选修改暂不支持改 JS 文件与新增样式规则
+- 阶段 2 实测（12-02）：时钟页一次通过；三文件应用改色只动 index.html 与 style.css、app.js 未变；连续 5 次修改后回滚正常；重新发送旧消息后中间版本作废、新版本内容正确
 - 运行方式：
   - 数据库隧道：`ssh -N -L 3307:127.0.0.1:3307 -L 6381:127.0.0.1:6381 <user>@<host>`
   - 后端：`cd backend && bash run-local.sh`（同时启动 8081 预览服务）
@@ -77,11 +82,14 @@
   - 点选修改只覆盖 HTML 片段与已有 CSS 规则；行为要求模型用内联脚本；畸形 HTML 里可能找不到元素
   - 旧应用的 `<body>` 没有 `data-oid`，背景点不到；重新生成即可，修改其它元素不受影响
   - 版本面板只提供「对比上一版」，接口已支持任意 `base`，界面暂未提供任选两版
+  - V5 之前产生的消息没有 `version_no`，旧应用的历史消息不能「编辑并重新发送」
+  - 编辑模式靠预览地址的 `?edit=1`，生成物内部相对跳转进入第二个页面后会丢失该参数，点选在多页应用里失效
+  - 任务类型仍是字符串（generate/edit），新增类型需要同时改分发与校验
   - 前端 JS 约 961 KB（Arco 全量引入），字体 3.6 MB
   - 运行检查依赖本机 Edge/Chrome；Playwright 驱动包较大，没有浏览器时只能跳过检查
   - 自动修复最多 1 轮，只处理运行时冒烟错误，视觉与交互仍靠人工
-- 关键入口：`GenerationService`、`EditService`、`DataOidIndex`、`StyleRules`、`ElementPatchApplier`、`TaskController`、`StaticChecker`、`PlaywrightRuntimeChecker`、`PreviewServer`、`PreviewEditor`、`VersionService`、`VersionDiffService`、`useAppWorkspace.ts`、`StagePanel.vue`、`VersionPanel.vue`
-- 决策变更：生成物使用 Tailwind 工具类时自动注入 CDN 脚本；预览令牌放在路径里；只规划 `index.html` 时样式与脚本必须内联；运行检查使用系统浏览器而非下载 Chromium；预览地址改为跟随最新版本（`/preview/{appId}/latest/{token}/`），编辑模式用查询参数 `?edit=1` 而不是独立地址；点选修改让模型只返回片段，偏移量由平台索引决定；版本对比用显式 `base`，默认上一版；回滚记录来源版本并拒绝回滚到当前版本
+- 关键入口：`GenerationService`、`EditService`、`TaskPayload`、`TaskSupport`、`HtmlScanner`、`HtmlOids`、`DataOidIndex`、`StyleRules`、`ElementPatchApplier`、`TaskController`、`StaticChecker`、`PlaywrightRuntimeChecker`、`PreviewServer`、`PreviewEditor`、`VersionService`、`VersionDiffService`、`useAppWorkspace.ts`、`StagePanel.vue`、`VersionPanel.vue`
+- 决策变更：生成物使用 Tailwind 工具类时自动注入 CDN 脚本；预览令牌放在路径里；只规划 `index.html` 时样式与脚本必须内联；运行检查使用系统浏览器而非下载 Chromium；预览地址改为跟随最新版本（`/preview/{appId}/latest/{token}/`），编辑模式用查询参数 `?edit=1` 而不是独立地址；点选修改让模型只返回片段，偏移量由平台索引决定；版本对比用显式 `base`，默认上一版；回滚记录来源版本并拒绝回滚到当前版本；重新发送旧消息时立即删除之后的对话、成功后区间作废并从列表隐藏；静态检查只统计标签属性；模型默认 qwen3.8-flash 并关闭思考
 
 ## 交接记录模板
 
