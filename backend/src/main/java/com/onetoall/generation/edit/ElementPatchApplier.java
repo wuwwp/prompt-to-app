@@ -55,7 +55,7 @@ public final class ElementPatchApplier {
             }
         }
         if (changed.isEmpty()) {
-            throw new GenerationException("PATCH_INVALID", "修改后内容没有变化");
+            throw new GenerationException("PATCH_INVALID", "修改后内容没有变化，可能已经改过了；刷新预览后再试");
         }
         return new Applied(updated, changed);
     }
