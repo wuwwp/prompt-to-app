@@ -1,7 +1,7 @@
 package com.onetoall.generation.preview;
 
 import com.onetoall.config.AppProperties;
-import com.onetoall.deploy.DeployKeys;
+import com.onetoall.deploy.service.DeployService;
 import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.protocol.GeneratedResources;
 import com.onetoall.generation.service.VersionService;
@@ -40,6 +40,7 @@ public class PreviewServer {
 
     private final AppProperties properties;
     private final VersionService versionService;
+    private final DeployService deployService;
     private final PreviewTokenService tokenService;
     private final DraftPreviewStore draftStore;
     private final PreviewEditor editor;
@@ -145,20 +146,21 @@ public class PreviewServer {
     }
 
     /**
-     * 已部署的应用直接读磁盘目录，按 deployKey 隔离。
-     * 目录只写一次，所以可以放心让浏览器缓存。
+     * 已发布的应用按“应用固定标识”找当前发布，内容跟随发布切换。
+     * 目录由发布服务管理，这里只负责读文件。
      */
     private void serveDeployed(HttpExchange exchange, String path, String[] segments) throws IOException {
         String key = segments[2];
-        if (!DeployKeys.isValid(key)) {
+        DeployService.DeployedSite site = deployService.resolve(key);
+        if (site.status() == DeployService.DeployedSite.Status.NOT_FOUND) {
             sendText(exchange, 404, "Not Found");
             return;
         }
-        Path dir = deployRoot().resolve(key);
-        if (!Files.isDirectory(dir)) {
-            sendText(exchange, 404, "部署不存在");
+        if (site.status() == DeployService.DeployedSite.Status.OFFLINE) {
+            sendText(exchange, 410, "站点已下线");
             return;
         }
+        Path dir = site.path();
         if (segments.length == 3) {
             redirectToDirectory(exchange, path);
             return;
@@ -191,10 +193,6 @@ public class PreviewServer {
         exchange.getResponseHeaders().set("Content-Type", contentType(file));
         securityHeaders(exchange, "public, max-age=3600");
         serveFile(exchange, target);
-    }
-
-    private Path deployRoot() {
-        return properties.deploy().resolvedRoot();
     }
 
     private void serveDraft(HttpExchange exchange, String path,

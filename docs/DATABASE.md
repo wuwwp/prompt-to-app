@@ -44,8 +44,9 @@ create table app
     gen_type    varchar(32)     not null default 'multi_file' comment 'multi_file / vue_project',
     status      varchar(32)     not null default 'draft' comment 'draft / generating / ready / failed',
     cover_url   varchar(512)    not null default '' comment '封面',
-    deploy_key  varchar(32)     null comment '最近一次部署标识',
-    deployed_at datetime(3)     null comment '最近部署时间',
+    deploy_key  varchar(32)     null comment '应用固定发布标识，首次发布生成',
+    deployed_at datetime(3)     null comment '最近发布时间',
+    current_deploy_id bigint unsigned null comment '当前发布的 deploy.id',
     deleted     tinyint         not null default 0 comment '软删除',
     created_at  datetime(3)     not null default current_timestamp(3),
     updated_at  datetime(3)     not null default current_timestamp(3) on update current_timestamp(3),
@@ -179,7 +180,7 @@ create table deploy
 - `generation_task.payload` 存任务参数 JSON（点选修改的 `{"oid":"..."}`、重试的 `{"baseVersionNo":2}`），避免为每种任务加大段字段；`type` 区分 `generate` / `edit`
 - `chat_message.version_no` 记录这条消息产出的版本；回滚时删除目标版本之后的对话，重试时按它定位「回到哪一版」
 - 保存时按 `(app_id, path)` 与 `hash` 比对：新增插入、内容变化更新、消失删除，未改动文件的数据库行与自增 id 不动；整次操作在应用行锁内完成
-- `deploy` 一行一次发布：`deploy_key` 唯一、`path` 指向只写一次的目录；`app.deploy_key` 只记录最近一次，历史都在 `deploy` 表里
-- 待实现（见 `DECISIONS.md` D1–D5）：`app.deploy_key` 改为应用固定标识、只写一次；新增 `app.current_deploy_id` 指向当前发布的 `deploy` 行；访问地址按 `app.deploy_key` 固定，内容跟随当前发布
+- `deploy` 一行一次发布：`deploy_key` 唯一、`path` 指向发布目录；`app.deploy_key` 是应用固定标识，首次发布生成后不变；`app.current_deploy_id` 指向当前发布的 `deploy` 行
+- 访问地址按 `app.deploy_key` 固定，内容跟随 `current_deploy_id`；切换是一次数据库更新，稳态只保留当前目录，发布记录全留；下线把 `current_deploy_id` 置空
 - 金额与成本使用 `decimal(12,6)`，单位为元
 - 关键路径校验一律在应用层完成，数据库约束作为兜底

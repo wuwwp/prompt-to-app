@@ -4,9 +4,9 @@ export interface DeployItem {
   id: number
   versionId: number
   versionNo: number | null
-  deployKey: string
-  url: string
   createdAt: string
+  current: boolean
+  url: string | null
 }
 
 export const deployApi = {
@@ -18,4 +18,6 @@ export const deployApi = {
     }),
   list: (appId: number) =>
     request<DeployItem[]>({ url: `/apps/${appId}/deploys`, method: 'get' }),
+  offline: (appId: number) =>
+    request<{ changed: boolean }>({ url: `/apps/${appId}/offline`, method: 'post' }),
 }

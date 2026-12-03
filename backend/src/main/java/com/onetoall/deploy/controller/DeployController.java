@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/apps/{appId}")
@@ -53,6 +54,14 @@ public class DeployController {
     public ApiResponse<List<DeployVO>> list(@PathVariable Long appId) {
         appService.requireOwned(SecurityUtils.current(), appId);
         return ApiResponse.ok(deployService.list(appId));
+    }
+
+    /** 下线只清掉当前发布，地址保留；重新发布即可恢复。 */
+    @PostMapping("/offline")
+    public ApiResponse<Map<String, Object>> offline(@PathVariable Long appId) {
+        appService.requireOwned(SecurityUtils.current(), appId);
+        boolean changed = deployService.offline(appId);
+        return ApiResponse.ok(Map.of("changed", changed));
     }
 
     /** 下载纯净源码；每个版本一份，应用归属在入口校验一次。 */

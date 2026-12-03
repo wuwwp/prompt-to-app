@@ -105,25 +105,27 @@ data: {"taskId":42,"versionId":7,"versionNo":3,"previewUrl":"http://host:8081/pr
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/apps/{id}/deploy` | `{versionId}`，把该版本写到独立目录并返回地址 |
-| GET | `/api/apps/{id}/deploys` | 最近 20 次部署，倒序 |
-
-> 改造中：发布地址将改为按应用固定，新增下线接口；当前返回的仍是每次发布的独立地址。见 `DECISIONS.md` D1–D5。
+| POST | `/api/apps/{id}/deploy` | `{versionId}`，把该版本设为当前发布，返回固定地址 |
+| GET | `/api/apps/{id}/deploys` | 最近 20 次发布，倒序；只有当前发布带 `url` |
+| POST | `/api/apps/{id}/offline` | 下线当前发布，地址返回 410；发布记录保留 |
 
 ```json
 {
   "id": 8,
   "versionId": 42,
   "versionNo": 6,
-  "deployKey": "k3m9x2q7ab1c",
-  "url": "http://127.0.0.1:8081/apps/k3m9x2q7ab1c/",
-  "createdAt": "2026-12-02T21:10:00"
+  "createdAt": "2026-12-03T21:10:00",
+  "current": true,
+  "url": "http://127.0.0.1:8081/apps/k3m9x2q7ab1c/"
 }
 ```
 
-- 部署目录按 `deployKey` 只写一次，内容不再修改；旧部署保持可访问，重新部署只是多一个地址
-- 已作废的版本不能部署，返回 409 `VERSION_ABANDONED`；版本不属于该应用返回 404
-- 部署地址：`http://{host}:8081/apps/{deployKey}/`，与平台不同源，不需要令牌，页面内资源用相对路径
+- 地址按应用固定：`http://{host}:8081/apps/{app.deploy_key}/`；重新发布后地址不变，内容切换为新版本
+- `app.deploy_key` 首次发布时生成、之后不变；`app.current_deploy_id` 指向当前发布。切换是一次数据库更新，访问方只会看到完整的旧版或完整的新版
+- 稳态只保留当前发布的目录，切换成功后删除上一版目录；发布记录全留。重新发布很便宜，不提供独立的“发布回滚”；要切回旧版，先在版本列表回滚版本，再发布
+- 下线把 `current_deploy_id` 置空，地址返回 410；重新发布即可恢复
+- 已作废的版本不能发布，返回 409 `VERSION_ABANDONED`；版本不属于该应用返回 404
+- 部署地址与平台不同源，不需要令牌，页面内资源用相对路径；不注入编辑脚本
 - 预览地址：`http://{host}:8081/preview/{appId}/{versionNo}/{token}/`，`token` 由服务端签名，默认 2 小时有效
 - 跟随最新版本：`/preview/{appId}/latest/{token}/`，地址不变，编辑产生新版本后自动展示新内容；`/api/apps/{id}/preview` 与生成完成事件都返回这一形式
 - 编辑模式：在上面的地址后加 `?edit=1`，HTML 会被注入点选脚本 `/editor.js`；不带参数时返回纯净副本。部署地址不注入脚本

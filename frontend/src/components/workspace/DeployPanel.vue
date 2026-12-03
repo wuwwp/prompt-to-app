@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Message } from '@arco-design/web-vue'
+import { Message, Modal } from '@arco-design/web-vue'
 import { notifyError } from '../../utils/error'
 import { deployApi, type DeployItem } from '../../api/deploy'
 import type { VersionItem } from '../../api/generation'
@@ -12,8 +12,11 @@ const emit = defineEmits<{ 'update:visible': [value: boolean] }>()
 const deploys = ref<DeployItem[]>([])
 const loading = ref(false)
 const deploying = ref(false)
+const offlining = ref(false)
 
 const latest = computed(() => props.versions[0] ?? null)
+const current = computed(() => deploys.value.find((item) => item.current) ?? null)
+const currentUrl = computed(() => current.value?.url ?? '')
 
 watch(() => props.visible, async (open) => {
   if (open) await load()
@@ -44,6 +47,29 @@ async function deploy() {
   }
 }
 
+function confirmOffline() {
+  Modal.confirm({
+    title: '下线站点',
+    content: '下线后地址返回 410，发布记录保留；重新发布就能恢复。',
+    okText: '下线',
+    cancelText: '取消',
+    onOk: offline,
+  })
+}
+
+async function offline() {
+  offlining.value = true
+  try {
+    await deployApi.offline(props.appId)
+    Message.success('站点已下线')
+    await load()
+  } catch (error) {
+    notifyError(error)
+  } finally {
+    offlining.value = false
+  }
+}
+
 async function copy(url: string) {
   try {
     await navigator.clipboard.writeText(url)
@@ -64,8 +90,7 @@ async function copy(url: string) {
   >
     <div class="deploy-head">
       <p class="muted hint">
-        发布把某一版的内容写到一个固定地址。之后继续生成新版本，已发布的地址保持不变；
-        想换内容，再发布一次即可。
+        发布后地址固定不变；再次发布会更新这个地址的内容。想让别人访问，选最新版本发布即可。
       </p>
       <a-button
         type="primary"
@@ -78,19 +103,31 @@ async function copy(url: string) {
       </a-button>
     </div>
 
+    <div v-if="currentUrl" class="current-box">
+      <span class="eyebrow">当前地址</span>
+      <a
+        :href="currentUrl"
+        target="_blank"
+        rel="noopener"
+        class="mono url ellipsis"
+        :title="currentUrl"
+      >{{ currentUrl }}</a>
+      <a-button size="mini" type="text" @click="copy(currentUrl)">复制</a-button>
+      <a-button size="mini" type="text" status="danger" :loading="offlining" @click="confirmOffline">
+        下线
+      </a-button>
+    </div>
+    <p v-else-if="!loading" class="muted empty">站点当前未上线。</p>
+
     <p v-if="loading" class="muted empty">正在读取发布记录…</p>
     <p v-else-if="deploys.length === 0" class="muted empty">还没有发布记录。</p>
     <div v-for="item in deploys" :key="item.id" class="deploy-row">
       <span class="mono v-no">{{ item.versionNo === null ? '—' : `v${item.versionNo}` }}</span>
-      <a
-        :href="item.url"
-        target="_blank"
-        rel="noopener"
-        class="mono url ellipsis"
-        :title="item.url"
-      >{{ item.url }}</a>
+      <span class="row-state">
+        {{ item.current ? '当前发布' : '历史发布' }}
+        <span v-if="item.current" class="current-tag">在线</span>
+      </span>
       <span class="muted time">{{ formatDateTime(item.createdAt) }}</span>
-      <a-button size="mini" type="text" @click="copy(item.url)">复制</a-button>
     </div>
   </a-modal>
 </template>
@@ -110,6 +147,28 @@ async function copy(url: string) {
   line-height: 1.7;
 }
 
+.current-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+}
+
+.current-box .url {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.current-box .url:hover {
+  text-decoration: underline;
+}
+
 .deploy-row {
   display: flex;
   align-items: center;
@@ -124,16 +183,19 @@ async function copy(url: string) {
   flex: none;
 }
 
-.url {
+.row-state {
   flex: 1;
-  min-width: 0;
   font-size: 11px;
   color: var(--ink-2);
-  text-decoration: none;
 }
 
-.url:hover {
-  text-decoration: underline;
+.current-tag {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--accent-line);
+  border-radius: 2px;
+  font-size: 10px;
+  color: var(--ink-2);
 }
 
 .time {
@@ -142,7 +204,7 @@ async function copy(url: string) {
 }
 
 .empty {
-  padding: 24px 0;
+  padding: 18px 0;
   text-align: center;
   font-size: 12px;
 }

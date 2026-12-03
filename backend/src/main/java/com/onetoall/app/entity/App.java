@@ -28,6 +28,7 @@ public class App {
     private String coverUrl;
     private String deployKey;
     private LocalDateTime deployedAt;
+    private Long currentDeployId;
     @TableLogic
     private Integer deleted;
     private LocalDateTime createdAt;
