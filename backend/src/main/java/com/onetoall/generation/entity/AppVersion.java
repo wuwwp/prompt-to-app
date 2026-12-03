@@ -26,7 +26,7 @@ public class AppVersion {
     private LocalDateTime createdAt;
 
     /** 被「编辑并重新发送」放弃的版本：保留数据，但不能回滚或发布。 */
-    public boolean isAbandoned() {
+    public boolean abandoned() {
         return Integer.valueOf(1).equals(abandoned);
     }
 }

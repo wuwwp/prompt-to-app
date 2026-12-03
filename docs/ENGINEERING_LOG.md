@@ -186,6 +186,12 @@
 **取舍**：已发布资源请求原本每个资源要查两次库；现加 30 秒进程内缓存（发布/下线时主动失效），命中后不再查库。稳态只留当前目录，旧发布记录指向的路径已删除，仅作历史；不做独立的发布回滚，切回旧版要先回滚版本再发布。
 **验证**：应用 `oep0n0659um8` 连续发布两次，地址相同、页面均 200；发布历史只有 1 条 `current`；下线后同一地址 410，重新发布恢复 200；发布目录数量稳定不增长；未知标识 404；118 个单元测试通过。
 
+### P32 点选修改连续失败：一个布尔方法把 MyBatis 反射弄崩了
+**现象**：点选页面上的名字改成 wwp，连续两次都只留下用户消息，任务状态 failed，界面提示“修改失败，请稍后重试”。
+**原因**：给 `AppVersion` 加的 `isAbandoned()` 与 Lombok 生成的 `getAbandoned()`（返回 `Integer`）同时存在，JavaBeans 认为属性 `abandoned` 有两个类型不一致的 getter；MyBatis 的 `Reflector` 直接抛 `Illegal overloaded getter method with ambiguous type`。保存版本时更新 `app_version` 触发反射，整条修改链路失败。错误被 EditService 兜底成通用提示，界面上看不到根因。
+**方案**：把方法改名为 `abandoned()`，不再符合 `isX` getter 命名；回滚与发布两处调用同步修改。新增 `AppVersionTest`，用 MyBatis `Reflector` 构造实体，歧义 getter 会直接让测试失败。
+**验证**：同一点选修改现在生成 v2，预览页标题变为 wwp；119 个单元测试通过。排查时先看 `generation_task.error_message` 和后端 `edit crashed` 的堆栈，不要只看界面提示。
+
 ## 2. 难点与问题记录
 
 > 格式：现象 → 原因 → 方案 → 验证方式。新问题按时间追加。

@@ -202,7 +202,7 @@ public class VersionService {
         if (target == null) {
             throw new GenerationException("VERSION_NOT_FOUND", "版本不存在");
         }
-        if (target.isAbandoned()) {
+        if (target.abandoned()) {
             throw new BusinessException(HttpStatus.CONFLICT, "VERSION_ABANDONED",
                     "v" + versionNo + " 已被重试作废，不能再回滚");
         }

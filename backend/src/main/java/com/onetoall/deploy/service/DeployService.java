@@ -64,7 +64,7 @@ public class DeployService {
         if (version == null || !appId.equals(version.getAppId())) {
             throw BusinessException.notFound("版本不存在");
         }
-        if (version.isAbandoned()) {
+        if (version.abandoned()) {
             throw new BusinessException(HttpStatus.CONFLICT, "VERSION_ABANDONED",
                     "v" + version.getVersionNo() + " 已被作废，不能发布");
         }
