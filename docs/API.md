@@ -37,7 +37,7 @@
 | GET | `/api/apps/{id}/versions/{versionNo}/download` | 下载纯净源码 ZIP（不含编辑脚本、依赖与构建产物） |
 
 - `diff` 返回 `{versionNo, baseVersionNo, files:[{path, status, added, removed, truncated, lines:[{type, text}]}]}`，`status` 为 `added / removed / modified`，只包含有变化的文件；含义是「`baseVersionNo` 的内容变成 `versionNo` 的内容」；`base` 与目标相同返回 400 `SAME_VERSION`，`base` 不存在返回 404
-- 回滚不移动指针：读取历史快照，按当前最大版本号 +1 生成新版本，`source=rollback`，`sourceVersionNo` 记录回滚来源；回滚到当前最新版本返回 409 `ALREADY_CURRENT`；回滚到已作废版本返回 409 `VERSION_ABANDONED`；旧版本与已部署内容不受影响
+- 回滚不改当前版本号：读取历史快照，按当前最大版本号 +1 生成新版本，`source=rollback`，`sourceVersionNo` 记录回滚来源；回滚到当前最新版本返回 409 `ALREADY_CURRENT`；回滚到已作废版本返回 409 `VERSION_ABANDONED`；旧版本与已部署内容不受影响
 - 版本列表只返回有效版本（`abandoned=0`）；被重试放弃的版本保留在库里（部署与审计仍可引用），但不再展示，直接按版本号回滚会返回 409 `VERSION_ABANDONED`
 - 回滚同时删除目标版本之后的聊天记录，并写一条「已回滚到 vN」的助手消息，让对话与当前代码保持一致
 
@@ -107,6 +107,8 @@ data: {"taskId":42,"versionId":7,"versionNo":3,"previewUrl":"http://host:8081/pr
 |---|---|---|
 | POST | `/api/apps/{id}/deploy` | `{versionId}`，把该版本写到独立目录并返回地址 |
 | GET | `/api/apps/{id}/deploys` | 最近 20 次部署，倒序 |
+
+> 改造中：发布地址将改为按应用固定，新增下线接口；当前返回的仍是每次发布的独立地址。见 `DECISIONS.md` D1–D5。
 
 ```json
 {

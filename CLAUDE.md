@@ -9,6 +9,7 @@ OneToAll（一生万物）：用自然语言生成可运行网页应用，支持
 ## 先读
 
 - 开工前读 @docs/STATUS.md（当前阶段、交接记录、下一步）
+- 改设计前读 @docs/DECISIONS.md（已做过的取舍与代价，不要重复推翻）
 - 实现前读 @docs/ARCHITECTURE.md（功能、技术栈、数据模型、部署）
 - 需求与验收标准见 @docs/REQUIREMENTS.md（R1–R27、N1–N7）
 - 接口约定见 @docs/API.md，表结构见 @docs/DATABASE.md
