@@ -19,5 +19,5 @@ export const deployApi = {
   list: (appId: number) =>
     request<DeployItem[]>({ url: `/apps/${appId}/deploys`, method: 'get' }),
   offline: (appId: number) =>
-    request<{ changed: boolean }>({ url: `/apps/${appId}/offline`, method: 'post' }),
+    request<void>({ url: `/apps/${appId}/offline`, method: 'post' }),
 }

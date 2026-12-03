@@ -2,6 +2,7 @@ package com.onetoall.generation.preview;
 
 import com.onetoall.config.AppProperties;
 import com.onetoall.deploy.service.DeployService;
+import com.onetoall.deploy.service.DeployService.DeployedSite.Status;
 import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.protocol.GeneratedResources;
 import com.onetoall.generation.service.VersionService;
@@ -150,21 +151,24 @@ public class PreviewServer {
      * 目录由发布服务管理，这里只负责读文件。
      */
     private void serveDeployed(HttpExchange exchange, String path, String[] segments) throws IOException {
-        String key = segments[2];
-        DeployService.DeployedSite site = deployService.resolve(key);
-        if (site.status() == DeployService.DeployedSite.Status.NOT_FOUND) {
-            sendText(exchange, 404, "Not Found");
-            return;
-        }
-        if (site.status() == DeployService.DeployedSite.Status.OFFLINE) {
-            sendText(exchange, 410, "站点已下线");
-            return;
-        }
-        Path dir = site.path();
         if (segments.length == 3) {
             redirectToDirectory(exchange, path);
             return;
         }
+        DeployService.DeployedSite site = deployService.resolve(segments[2]);
+        switch (site.status()) {
+            case NOT_FOUND -> {
+                sendText(exchange, 404, "Not Found");
+                return;
+            }
+            case OFFLINE -> {
+                sendText(exchange, 410, "站点已下线");
+                return;
+            }
+            default -> {
+            }
+        }
+        Path dir = site.path();
         String file = fileOf(segments, 3);
         if (file == null) {
             sendText(exchange, 404, "Not Found");
@@ -191,7 +195,7 @@ public class PreviewServer {
             target = withHtml;
         }
         exchange.getResponseHeaders().set("Content-Type", contentType(file));
-        securityHeaders(exchange, "public, max-age=3600");
+        securityHeaders(exchange, "no-cache");
         serveFile(exchange, target);
     }
 

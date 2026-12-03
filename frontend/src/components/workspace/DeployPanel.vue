@@ -15,8 +15,7 @@ const deploying = ref(false)
 const offlining = ref(false)
 
 const latest = computed(() => props.versions[0] ?? null)
-const current = computed(() => deploys.value.find((item) => item.current) ?? null)
-const currentUrl = computed(() => current.value?.url ?? '')
+const currentUrl = computed(() => deploys.value.find((item) => item.current)?.url ?? '')
 
 watch(() => props.visible, async (open) => {
   if (open) await load()
@@ -123,10 +122,7 @@ async function copy(url: string) {
     <p v-else-if="deploys.length === 0" class="muted empty">还没有发布记录。</p>
     <div v-for="item in deploys" :key="item.id" class="deploy-row">
       <span class="mono v-no">{{ item.versionNo === null ? '—' : `v${item.versionNo}` }}</span>
-      <span class="row-state">
-        {{ item.current ? '当前发布' : '历史发布' }}
-        <span v-if="item.current" class="current-tag">在线</span>
-      </span>
+      <span class="row-state">{{ item.current ? '当前发布' : '历史发布' }}</span>
       <span class="muted time">{{ formatDateTime(item.createdAt) }}</span>
     </div>
   </a-modal>

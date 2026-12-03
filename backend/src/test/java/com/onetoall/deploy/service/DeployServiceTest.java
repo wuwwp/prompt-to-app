@@ -1,7 +1,5 @@
 package com.onetoall.deploy.service;
 
-import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.onetoall.app.entity.App;
 import com.onetoall.app.mapper.AppMapper;
 import com.onetoall.common.exception.BusinessException;
@@ -12,7 +10,7 @@ import com.onetoall.deploy.mapper.DeployMapper;
 import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.mapper.AppVersionMapper;
 import com.onetoall.generation.service.VersionService;
-import org.apache.ibatis.builder.MapperBuilderAssistant;
+import com.onetoall.support.TableInfoSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -50,11 +48,7 @@ class DeployServiceTest {
 
     @BeforeEach
     void setUp() {
-        // 单测里没有 Spring 容器，手动初始化 Lambda 字段缓存
-        MybatisConfiguration configuration = new MybatisConfiguration();
-        for (Class<?> entity : new Class<?>[]{App.class, Deploy.class, AppVersion.class}) {
-            TableInfoHelper.initTableInfo(new MapperBuilderAssistant(configuration, ""), entity);
-        }
+        TableInfoSupport.init(App.class, Deploy.class, AppVersion.class);
         deployMapper = mock(DeployMapper.class);
         appMapper = mock(AppMapper.class);
         appVersionMapper = mock(AppVersionMapper.class);
@@ -98,7 +92,7 @@ class DeployServiceTest {
 
         assertThat(result.url()).isEqualTo("http://deploy.test/apps/" + PUBLIC_KEY + "/");
         assertThat(result.current()).isTrue();
-        Path dir = publicDirOf(result);
+        Path dir = firstPublishedDir();
         assertThat(Files.readString(dir.resolve("index.html"))).isEqualTo(HTML);
         assertThat(Files.readString(dir.resolve("style.css"))).isEqualTo(CSS);
     }
@@ -132,7 +126,7 @@ class DeployServiceTest {
         old.setStatus(Deploy.STATUS_ACTIVE);
         when(deployMapper.selectById(55L)).thenReturn(old);
 
-        assertThat(deployService.offline(1L)).isTrue();
+        assertThat(deployService.offline(app)).isTrue();
         assertThat(Files.exists(oldDir)).isFalse();
         verify(appMapper).update(isNull(), any());
     }
@@ -207,7 +201,7 @@ class DeployServiceTest {
                 .isInstanceOf(BusinessException.class);
     }
 
-    private Path publicDirOf(DeployVO result) throws IOException {
+    private Path firstPublishedDir() throws IOException {
         try (var stream = Files.list(tempDir)) {
             return stream.filter(Files::isDirectory)
                     .filter(path -> !path.getFileName().toString().startsWith("."))

@@ -26,10 +26,13 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -44,6 +47,7 @@ public class DeployService {
 
     private static final int MAX_KEY_ATTEMPTS = 5;
     private static final int LIST_LIMIT = 20;
+    private static final long SITE_CACHE_NANOS = Duration.ofSeconds(30).toNanos();
 
     private final DeployMapper deployMapper;
     private final AppMapper appMapper;
@@ -51,6 +55,9 @@ public class DeployService {
     private final VersionService versionService;
     private final TransactionTemplate transactionTemplate;
     private final AppProperties properties;
+
+    /** 已发布站点是公开端点，按 key 缓存解析结果，避免每个资源请求查两次库。 */
+    private final Map<String, CachedSite> siteCache = new ConcurrentHashMap<>();
 
     public DeployVO deploy(Long appId, Long userId, Long versionId) {
         AppVersion version = appVersionMapper.selectById(versionId);
@@ -87,21 +94,17 @@ public class DeployService {
             deleteQuietly(dir);
             throw ex;
         }
-        if (switched == null) {
-            deleteQuietly(dir);
-            throw new GenerationException("DEPLOY_FAILED", "发布切换失败，请重试");
-        }
 
-        cleanupPrevious(switched.previousDeployId(), deploy.getId());
+        siteCache.remove(switched.publicKey());
+        if (switched.previousDeployId() != null) {
+            cleanupDeploy(switched.previousDeployId());
+        }
         return new DeployVO(deploy.getId(), versionId, version.getVersionNo(),
                 deploy.getCreatedAt(), true, fixedUrl(switched.publicKey()));
     }
 
     private DeploySwitch switchTo(Long appId, Deploy deploy) {
-        App app = appMapper.selectById(appId);
-        if (app == null) {
-            throw BusinessException.notFound("应用不存在");
-        }
+        App app = requireApp(appId);
         String publicKey = DeployKeys.isValid(app.getDeployKey())
                 ? app.getDeployKey() : nextPublicKey();
         deployMapper.insert(deploy);
@@ -114,44 +117,42 @@ public class DeployService {
     }
 
     /** 下线只清掉“当前发布”，地址保留；重新发布即可恢复。 */
-    public boolean offline(Long appId) {
-        App app = appMapper.selectById(appId);
-        if (app == null) {
-            throw BusinessException.notFound("应用不存在");
-        }
+    public boolean offline(App app) {
         Long previousId = app.getCurrentDeployId();
         if (previousId == null) {
             return false;
         }
         appMapper.update(null, Wrappers.<App>update()
-                .eq("id", appId)
+                .eq("id", app.getId())
                 .set("current_deploy_id", null)
                 .set("deployed_at", null));
+        siteCache.remove(app.getDeployKey());
         cleanupDeploy(previousId);
         return true;
     }
 
-    public List<DeployVO> list(Long appId) {
-        App app = appMapper.selectById(appId);
-        Long currentId = app == null ? null : app.getCurrentDeployId();
-        String currentUrl = app == null || !DeployKeys.isValid(app.getDeployKey())
-                ? null : fixedUrl(app.getDeployKey());
+    public List<DeployVO> list(App app) {
+        Long currentId = app.getCurrentDeployId();
+        String currentUrl = DeployKeys.isValid(app.getDeployKey())
+                ? fixedUrl(app.getDeployKey()) : null;
 
         List<Deploy> rows = deployMapper.selectList(Wrappers.<Deploy>lambdaQuery()
-                .eq(Deploy::getAppId, appId)
+                .eq(Deploy::getAppId, app.getId())
                 .orderByDesc(Deploy::getId)
                 .last("limit " + LIST_LIMIT));
         if (rows.isEmpty()) {
             return List.of();
         }
         List<Long> versionIds = rows.stream().map(Deploy::getVersionId).distinct().toList();
-        Map<Long, AppVersion> versions = appVersionMapper.selectBatchIds(versionIds).stream()
-                .collect(Collectors.toMap(AppVersion::getId, Function.identity()));
+        Map<Long, Integer> versionNos = appVersionMapper.selectList(Wrappers.<AppVersion>lambdaQuery()
+                        .select(AppVersion::getId, AppVersion::getVersionNo)
+                        .in(AppVersion::getId, versionIds))
+                .stream().collect(Collectors.toMap(AppVersion::getId, AppVersion::getVersionNo));
         return rows.stream()
                 .map(row -> {
                     boolean current = row.getId().equals(currentId);
                     return new DeployVO(row.getId(), row.getVersionId(),
-                            versionNo(versions.get(row.getVersionId())),
+                            versionNos.get(row.getVersionId()),
                             row.getCreatedAt(), current, current ? currentUrl : null);
                 })
                 .toList();
@@ -162,6 +163,16 @@ public class DeployService {
         if (!DeployKeys.isValid(publicKey)) {
             return DeployedSite.notFound();
         }
+        CachedSite cached = siteCache.get(publicKey);
+        if (cached != null && System.nanoTime() < cached.expiresAt()) {
+            return cached.site();
+        }
+        DeployedSite site = loadSite(publicKey);
+        siteCache.put(publicKey, new CachedSite(site, System.nanoTime() + SITE_CACHE_NANOS));
+        return site;
+    }
+
+    private DeployedSite loadSite(String publicKey) {
         App app = appMapper.selectOne(Wrappers.<App>lambdaQuery()
                 .select(App::getId, App::getCurrentDeployId)
                 .eq(App::getDeployKey, publicKey)
@@ -173,7 +184,7 @@ public class DeployService {
             return DeployedSite.offline();
         }
         Deploy deploy = deployMapper.selectById(app.getCurrentDeployId());
-        if (deploy == null || !Deploy.STATUS_ACTIVE.equals(deploy.getStatus())) {
+        if (deploy == null) {
             return DeployedSite.offline();
         }
         Path path = safePath(deploy.getPath());
@@ -183,20 +194,17 @@ public class DeployService {
         return DeployedSite.active(path);
     }
 
-    public String fixedUrl(String publicKey) {
+    private String fixedUrl(String publicKey) {
         return properties.deploy().resolvedBaseUrl(properties.preview().baseUrl())
                 + "/apps/" + publicKey + "/";
     }
 
-    private static Integer versionNo(AppVersion version) {
-        return version == null ? null : version.getVersionNo();
-    }
-
-    private void cleanupPrevious(Long previousId, Long currentId) {
-        if (previousId == null || previousId.equals(currentId)) {
-            return;
+    private App requireApp(Long appId) {
+        App app = appMapper.selectById(appId);
+        if (app == null) {
+            throw BusinessException.notFound("应用不存在");
         }
-        cleanupDeploy(previousId);
+        return app;
     }
 
     private void cleanupDeploy(Long deployId) {
@@ -208,27 +216,25 @@ public class DeployService {
 
     private String nextPublishKey() {
         Path root = root();
-        for (int attempt = 0; attempt < MAX_KEY_ATTEMPTS; attempt++) {
-            String key = DeployKeys.generate();
-            boolean used = deployMapper.selectCount(Wrappers.<Deploy>lambdaQuery()
-                    .eq(Deploy::getDeployKey, key)) > 0;
-            if (!used && !Files.exists(root.resolve(key))) {
-                return key;
-            }
-        }
-        throw new GenerationException("DEPLOY_FAILED", "发布标识生成失败，请重试");
+        return nextKey(key -> deployMapper.selectCount(Wrappers.<Deploy>lambdaQuery()
+                        .eq(Deploy::getDeployKey, key)) > 0
+                        || Files.exists(root.resolve(key)),
+                "发布标识生成失败，请重试");
     }
 
     private String nextPublicKey() {
+        return nextKey(key -> appMapper.selectCount(Wrappers.<App>lambdaQuery()
+                .eq(App::getDeployKey, key)) > 0, "地址标识生成失败，请重试");
+    }
+
+    private String nextKey(Predicate<String> taken, String failureMessage) {
         for (int attempt = 0; attempt < MAX_KEY_ATTEMPTS; attempt++) {
             String key = DeployKeys.generate();
-            boolean used = appMapper.selectCount(Wrappers.<App>lambdaQuery()
-                    .eq(App::getDeployKey, key)) > 0;
-            if (!used) {
+            if (!taken.test(key)) {
                 return key;
             }
         }
-        throw new GenerationException("DEPLOY_FAILED", "地址标识生成失败，请重试");
+        throw new GenerationException("DEPLOY_FAILED", failureMessage);
     }
 
     private Path root() {
@@ -299,6 +305,9 @@ public class DeployService {
     }
 
     private record DeploySwitch(Long previousDeployId, String publicKey) {
+    }
+
+    private record CachedSite(DeployedSite site, long expiresAt) {
     }
 
     public record DeployedSite(Status status, Path path) {

@@ -1,7 +1,5 @@
 package com.onetoall.generation.service;
 
-import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.onetoall.app.entity.App;
 import com.onetoall.app.mapper.AppMapper;
 import com.onetoall.common.exception.BusinessException;
@@ -9,7 +7,7 @@ import com.onetoall.generation.entity.AppFile;
 import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.mapper.AppFileMapper;
 import com.onetoall.generation.mapper.AppVersionMapper;
-import org.apache.ibatis.builder.MapperBuilderAssistant;
+import com.onetoall.support.TableInfoSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -31,11 +29,7 @@ class VersionServiceRollbackTest {
 
     @BeforeEach
     void setUp() {
-        // 单测里没有 Spring 容器，手动初始化 Lambda 字段缓存
-        MybatisConfiguration configuration = new MybatisConfiguration();
-        for (Class<?> entity : new Class<?>[]{App.class, AppFile.class, AppVersion.class}) {
-            TableInfoHelper.initTableInfo(new MapperBuilderAssistant(configuration, ""), entity);
-        }
+        TableInfoSupport.init(App.class, AppFile.class, AppVersion.class);
         appMapper = mock(AppMapper.class);
         appFileMapper = mock(AppFileMapper.class);
         appVersionMapper = mock(AppVersionMapper.class);
