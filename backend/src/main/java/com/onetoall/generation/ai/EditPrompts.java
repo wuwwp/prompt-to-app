@@ -2,6 +2,7 @@ package com.onetoall.generation.ai;
 
 import com.onetoall.generation.edit.CssRule;
 import com.onetoall.generation.edit.ElementRange;
+import com.onetoall.generation.edit.ScriptContext;
 
 import java.util.List;
 import java.util.Map;
@@ -18,17 +19,22 @@ public final class EditPrompts {
             只输出一个 JSON 对象，不要解释，不要 Markdown 围栏。
 
             格式：
-            {"element":"<选中元素修改后的完整源码>","styles":[{"id":"css-1","content":"<整条样式规则>"}]}
+            {"element":"<选中元素修改后的完整源码>","styles":[{"id":"css-1","content":"<整条样式规则>"}],"scripts":[{"path":"app.js","oldContent":"<脚本里的原文>","newContent":"<替换后的内容>"}]}
 
             硬性要求：
-            1. element 必须是选中元素从开始标签到结束标签的完整新源码，保留原来的 data-oid 值，
-               新增的子元素写在里面，不要在片段外添加其它内容。
+            1. 需要改 HTML 时，element 是选中元素从开始标签到结束标签的完整新源码，保留原来的 data-oid 值，
+               新增的子元素写在里面，不要在片段外添加其它内容。不需要改 HTML 时可以省略 element，
+               不要为了填字段把原片段原样回传。
             2. 只改与要求相关的部分；没有提到的文字、结构、类名、交互保持原样。
             3. 需要改样式时，styles 里返回整条规则（选择器 + 花括号），id 必须是给出的样式编号，
                选择器不能变，不能新增样式文件；不需要改样式时返回空数组。
-            4. 需要行为时，在 element 里使用内联 onclick 或内联 <script>，不要要求修改其它文件。
-            5. 不引用外部资源，本地资源使用同目录相对路径。
-            6. 界面文案使用中文。
+            4. 需要改行为，或者脚本里有一份会覆盖元素文字的文案（打字机、轮播），
+               在 scripts 里做精确替换：oldContent 必须从“相关脚本”里逐字复制、在文件中唯一，
+               newContent 是替换后的完整片段；不要把整个文件重写一遍。
+               脚本只是上下文，不代表每次都要改；需求与脚本无关时返回空数组，不要为了保险改动脚本。
+            5. 不要新增文件，不要修改没有给出的文件；很小的行为也可以写在 element 的内联 onclick 里。
+            6. 不引用外部资源，本地资源使用同目录相对路径。
+            7. 界面文案使用中文。
             """;
 
     private EditPrompts() {
@@ -36,6 +42,7 @@ public final class EditPrompts {
 
     public static String user(String instruction, ElementRange element, String fragment,
                               List<CssRule> rules, Map<String, String> files,
+                              List<ScriptContext.Snippet> scripts,
                               List<String> history) {
         StringBuilder prompt = new StringBuilder();
         prompt.append("修改要求：\n").append(instruction).append("\n\n");
@@ -72,6 +79,20 @@ public final class EditPrompts {
             }
         } else {
             prompt.append("\n没有找到与这个元素相关的样式规则；样式改动请写进 element 的 style 属性或内联 <style>。\n");
+        }
+
+        if (scripts != null && !scripts.isEmpty()) {
+            prompt.append("\n相关脚本（需要改行为或改脚本里的文案时，用 scripts 精确替换）：\n");
+            for (ScriptContext.Snippet snippet : scripts) {
+                prompt.append("/* ").append(snippet.path()).append(
+                        snippet.related() ? " · 通过 data-oid 关联" : " · 未按 data-oid 关联，展示全部脚本");
+                if (snippet.truncated()) {
+                    prompt.append(" · 只展示相关片段");
+                }
+                prompt.append(" */\n```js\n").append(snippet.content()).append("\n```\n");
+            }
+        } else {
+            prompt.append("\n没有可用的脚本文件；行为改动请写在 element 的内联 onclick 里。\n");
         }
 
         prompt.append("\n应用当前文件：").append(String.join("、", files.keySet())).append('\n');

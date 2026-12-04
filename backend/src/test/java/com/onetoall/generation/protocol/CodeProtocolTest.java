@@ -97,12 +97,39 @@ class CodeProtocolTest {
 
         assertThat(patch.element()).contains("p-1");
         assertThat(patch.styles()).isEmpty();
+        assertThat(patch.scripts()).isEmpty();
     }
 
     @Test
-    void parsePatchRejectsMissingElement() {
+    void parsePatchReadsScriptReplacements() {
+        String raw = """
+                {"element":"<h1 data-oid=\\"title-1\\">新标题</h1>",
+                 "scripts":[{"path":"app.js","oldContent":"const t = \\"旧\\";","newContent":"const t = \\"新\\";"},
+                            {"path":"app.js","old":"a();","new":"b();"}]}
+                """;
+
+        var patch = protocol.parsePatch(raw);
+
+        assertThat(patch.scripts()).hasSize(2);
+        assertThat(patch.scripts().get(0).path()).isEqualTo("app.js");
+        assertThat(patch.scripts().get(0).oldContent()).contains("旧");
+        assertThat(patch.scripts().get(1).oldContent()).isEqualTo("a();");
+        assertThat(patch.scripts().get(1).newContent()).isEqualTo("b();");
+    }
+
+    @Test
+    void parsePatchAcceptsScriptOnlyChange() {
+        var patch = protocol.parsePatch(
+                "{\"scripts\":[{\"path\":\"app.js\",\"oldContent\":\"a\",\"newContent\":\"b\"}]}");
+
+        assertThat(patch.element()).isEmpty();
+        assertThat(patch.scripts()).hasSize(1);
+    }
+
+    @Test
+    void parsePatchRejectsAnEmptyResult() {
         assertThatThrownBy(() -> protocol.parsePatch("{\"styles\":[]}"))
                 .isInstanceOf(GenerationException.class)
-                .hasMessageContaining("element");
+                .hasMessageContaining("没有任何内容");
     }
 }

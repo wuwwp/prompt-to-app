@@ -129,6 +129,99 @@ class EditServiceTest {
     }
 
     @Test
+    void appliesTheScriptPatchReturnedByTheModel() {
+        String html = """
+                <!doctype html>
+                <html>
+                <head><link rel="stylesheet" href="style.css"></head>
+                <body>
+                  <h1 data-oid="title-1">旧标题</h1>
+                  <p data-oid="hint-1">说明</p>
+                  <button data-oid="btn-1">按钮</button>
+                  <script src="app.js"></script>
+                </body>
+                </html>
+                """;
+        String js = """
+                const text = "旧标题";
+                document.querySelector('[data-oid="title-1"]').textContent = text;
+                """;
+        when(versionService.files(1L)).thenReturn(List.of(
+                file("index.html", html),
+                file("style.css", ".title { color: #333; }"),
+                file("app.js", js)));
+        when(chatService.requirementOf(7L)).thenReturn("标题改成新标题");
+        when(modelGateway.stream(anyString(), anyString(), any())).thenReturn(
+                new ModelGateway.ModelReply("""
+                        {"element":"<h1 data-oid=\\"title-1\\">新标题</h1>",
+                         "scripts":[{"path":"app.js","oldContent":"const text = \\"旧标题\\";","newContent":"const text = \\"新标题\\";"}]}
+                        """, 10, 20));
+        AppVersion version = new AppVersion();
+        version.setId(9L);
+        version.setVersionNo(5);
+        when(versionService.save(eq(1L), eq(2L), eq(7L), any(), eq(VersionService.SOURCE_EDIT)))
+                .thenReturn(version);
+
+        CapturingSink sink = new CapturingSink();
+        editService.run(task, sink);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, String>> files = ArgumentCaptor.forClass(Map.class);
+        verify(versionService).save(eq(1L), eq(2L), eq(7L), files.capture(),
+                eq(VersionService.SOURCE_EDIT));
+        assertThat(files.getValue().get("index.html")).contains("新标题");
+        assertThat(files.getValue().get("app.js")).contains("const text = \"新标题\";");
+        assertThat(sink.done).containsEntry("versionNo", 5);
+        assertThat(sink.error).isNull();
+    }
+
+    @Test
+    void acceptsAScriptOnlyPatchWithoutAnElement() {
+        String html = """
+                <!doctype html>
+                <html>
+                <head><link rel="stylesheet" href="style.css"></head>
+                <body>
+                  <h1 data-oid="title-1">旧标题</h1>
+                  <p data-oid="hint-1">说明</p>
+                  <button data-oid="btn-1">按钮</button>
+                  <script src="app.js"></script>
+                </body>
+                </html>
+                """;
+        String js = """
+                const text = "旧标题";
+                document.querySelector('[data-oid="title-1"]').textContent = text;
+                """;
+        when(versionService.files(1L)).thenReturn(List.of(
+                file("index.html", html),
+                file("style.css", ".title { color: #333; }"),
+                file("app.js", js)));
+        when(chatService.requirementOf(7L)).thenReturn("标题改成新标题");
+        when(modelGateway.stream(anyString(), anyString(), any())).thenReturn(
+                new ModelGateway.ModelReply("""
+                        {"scripts":[{"path":"app.js","oldContent":"const text = \\"旧标题\\";","newContent":"const text = \\"新标题\\";"}]}
+                        """, 10, 20));
+        AppVersion version = new AppVersion();
+        version.setId(9L);
+        version.setVersionNo(6);
+        when(versionService.save(eq(1L), eq(2L), eq(7L), any(), eq(VersionService.SOURCE_EDIT)))
+                .thenReturn(version);
+
+        CapturingSink sink = new CapturingSink();
+        editService.run(task, sink);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, String>> files = ArgumentCaptor.forClass(Map.class);
+        verify(versionService).save(eq(1L), eq(2L), eq(7L), files.capture(),
+                eq(VersionService.SOURCE_EDIT));
+        assertThat(files.getValue().get("app.js")).contains("const text = \"新标题\";");
+        assertThat(files.getValue().get("index.html")).isEqualTo(html);
+        assertThat(sink.done).containsEntry("versionNo", 6);
+        assertThat(sink.error).isNull();
+    }
+
+    @Test
     void invalidPatchIsRetriedOnceThenRejected() {
         when(modelGateway.stream(anyString(), anyString(), any())).thenReturn(
                 new ModelGateway.ModelReply(

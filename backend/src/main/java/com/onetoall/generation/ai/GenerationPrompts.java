@@ -30,7 +30,9 @@ public final class GenerationPrompts {
                写在这个 body 上，而不是靠外层容器，这样用户点页面空白处也能选中整页。
             3. 交互只在前端完成，不使用 fetch、XMLHttpRequest、WebSocket 等网络请求；数据可以存在 localStorage。
                需求里出现的新增、删除、计时、切换、拖拽等交互，必须写出真正可用的 JavaScript，
-               不能只放一个没有反应的外观按钮。
+               不能只放一个没有反应的外观按钮。脚本操作页面元素时必须通过 [data-oid="..."] 选择，
+               例如 document.querySelector('[data-oid="title-1"]')，不要用 id 或 class 作为行为选择器；
+               这样点选修改才能把相关脚本一起交给模型。
             4. 不引用外部图片、字体或脚本；如果使用 Tailwind 工具类，必须在 <head> 里引入
                https://cdn.tailwindcss.com；否则把所有样式写进同目录的 CSS 文件。
             5. 代码必须完整可运行，不写 TODO、占位符或省略号。

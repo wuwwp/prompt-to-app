@@ -261,9 +261,18 @@ public class GenerationService {
     }
 
     private String requirementOf(GenerationTask task, App app) {
-        return GenerationPrompts.requirement(app.getInitPrompt(),
+        String requirement = GenerationPrompts.requirement(app.getInitPrompt(),
                 chatService.requirementOf(task.getId()),
                 chatService.recentInstructions(app.getId(), task.getId(), 3));
+        if ("edit".equals(task.getType())) {
+            return requirement;
+        }
+        String lastOid = taskService.lastEditOid(app.getId(), task.getId());
+        if (lastOid == null || lastOid.isBlank()) {
+            return requirement;
+        }
+        return requirement + "\n\n上一次点选修改的元素：data-oid=\"" + lastOid
+                + "\"。如果用户是在说这次修改没生效，先检查当前文件里这个元素及其关联脚本，再决定改哪里。";
     }
 
     /**

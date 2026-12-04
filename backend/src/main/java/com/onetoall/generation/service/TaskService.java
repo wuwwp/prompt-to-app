@@ -219,4 +219,23 @@ public class TaskService {
     public GenerationTask findById(Long taskId) {
         return taskMapper.selectById(taskId);
     }
+
+    /** 最近一次点选修改的目标 oid，用于用户说“没改好”时把上下文带进下一轮。 */
+    public String lastEditOid(Long appId, Long beforeTaskId) {
+        GenerationTask task = taskMapper.selectOne(Wrappers.<GenerationTask>lambdaQuery()
+                .select(GenerationTask::getPayload)
+                .eq(GenerationTask::getAppId, appId)
+                .eq(GenerationTask::getType, "edit")
+                .lt(beforeTaskId != null, GenerationTask::getId, beforeTaskId)
+                .orderByDesc(GenerationTask::getId)
+                .last("limit 1"));
+        if (task == null) {
+            return null;
+        }
+        try {
+            return TaskPayload.parse(task.getPayload(), objectMapper).oid();
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
 }

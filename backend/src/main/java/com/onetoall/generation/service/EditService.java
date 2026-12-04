@@ -13,6 +13,7 @@ import com.onetoall.generation.edit.DataOidIndex;
 import com.onetoall.generation.edit.ElementPatch;
 import com.onetoall.generation.edit.ElementPatchApplier;
 import com.onetoall.generation.edit.ElementRange;
+import com.onetoall.generation.edit.ScriptContext;
 import com.onetoall.generation.edit.StyleRules;
 import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.entity.GenerationTask;
@@ -84,6 +85,7 @@ public class EditService {
                         "页面上找不到这个元素，请刷新预览后重试");
             }
             List<CssRule> rules = StyleRules.forElement(files, element, MAX_STYLE_RULES);
+            List<ScriptContext.Snippet> scripts = ScriptContext.collect(files, element.oid());
             String instruction = chatService.requirementOf(taskId);
             if (instruction == null || instruction.isBlank()) {
                 throw new GenerationException("EMPTY_INSTRUCTION", "缺少修改要求");
@@ -91,7 +93,7 @@ public class EditService {
             List<String> history = chatService.recentInstructions(appId, taskId, 3);
 
             ElementPatchApplier.Applied applied = normalize(
-                    applyPatch(element, rules, files, instruction, history, sink, usage),
+                    applyPatch(element, rules, scripts, files, instruction, history, sink, usage),
                     element.path());
             taskService.updateProgress(taskId, 60);
 
@@ -155,14 +157,15 @@ public class EditService {
      * 解析或替换失败时带错误重试一次；静态检查与运行检查失败不重试，直接让任务失败。
      */
     private ElementPatchApplier.Applied applyPatch(ElementRange element, List<CssRule> rules,
+                                                   List<ScriptContext.Snippet> scripts,
                                                    Map<String, String> files, String instruction,
                                                    List<String> history, GenerationSink sink,
                                                    int[] usage) {
         String repair = null;
         for (int attempt = 0; attempt < PATCH_ATTEMPTS; attempt++) {
             try {
-                ElementPatch patch = requestPatch(element, rules, files, instruction, history,
-                        sink, usage, repair);
+                ElementPatch patch = requestPatch(element, rules, scripts, files, instruction,
+                        history, sink, usage, repair);
                 return ElementPatchApplier.apply(files, element, patch, rules);
             } catch (GenerationException ex) {
                 repair = ex.getMessage();
@@ -173,11 +176,12 @@ public class EditService {
     }
 
     private ElementPatch requestPatch(ElementRange element, List<CssRule> rules,
+                                      List<ScriptContext.Snippet> scripts,
                                       Map<String, String> files, String instruction,
                                       List<String> history, GenerationSink sink, int[] usage,
                                       String repair) {
         String user = EditPrompts.user(instruction, element,
-                element.fragment(files.get(element.path())), rules, files, history);
+                element.fragment(files.get(element.path())), rules, files, scripts, history);
         if (repair != null) {
             user = EditPrompts.repairUser(user, repair);
         }
@@ -239,9 +243,9 @@ public class EditService {
 
     private String summary(ElementRange element, ElementPatchApplier.Applied applied,
                            AppVersion version) {
-        return "已修改 " + element.path() + " 里的 " + element.tag()
-                + "（" + element.oid() + "）" + "，版本 v" + version.getVersionNo()
-                + (applied.changedFiles().size() > 1 ? "，样式文件同步更新。" : "。");
+        return "已修改 " + String.join("、", applied.changedFiles())
+                + "，元素 " + element.tag() + "（" + element.oid() + "）"
+                + "，版本 v" + version.getVersionNo() + "。";
     }
 
 }
