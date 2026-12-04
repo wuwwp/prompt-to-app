@@ -1,0 +1,898 @@
+{
+  "startedAt": "2026-12-03T15:23:15.906Z",
+  "model": "qwen3.8-flash",
+  "maxTokens": 16000,
+  "runs": [
+    {
+      "id": "m1",
+      "level": "中等",
+      "title": "个人记账",
+      "mode": "static",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 63247,
+        "inputTokens": 411,
+        "outputTokens": 10490,
+        "finishReason": "stop",
+        "chars": 31766
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "index.html",
+          "style.css",
+          "app.js"
+        ]
+      },
+      "build": {
+        "ok": true,
+        "ms": 0,
+        "errors": []
+      },
+      "runtime": {
+        "ok": true,
+        "ms": 1814,
+        "errors": [],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "failedRequests": [],
+        "textLength": 348,
+        "textSample": "¥\n随手记\n个人支出账本\n概览\n记一笔\n明细\n本月总支出\n¥0.00\n本月笔数\n0 笔\n清空全部数据\n\n数据仅保存在本机浏览器中\n\n2026年12月 · 概览\n\n今天是 12月3日 星期四\n\n＋ 记一笔\n本月总支出\n支出\n¥0.00\n日均 ¥0.00\n单笔最高 ¥0.00\n本月笔数\n0\n本月暂无支出\n较上月\n¥0.00\n—\n近半年月度支出对比\n添加一笔支出\n\n填写金额与分类，备注可选，日期默认今天",
+        "appChildren": -1,
+        "interactive": 21,
+        "bodyHeight": 1155
+      },
+      "totalMs": 65200,
+      "outcome": "ok",
+      "startedAt": "2026-12-03T15:23:16.327Z"
+    },
+    {
+      "id": "m2",
+      "level": "中等",
+      "title": "番茄钟",
+      "mode": "static",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 24251,
+        "inputTokens": 402,
+        "outputTokens": 4311,
+        "finishReason": "stop",
+        "chars": 12278
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "index.html",
+          "style.css",
+          "app.js"
+        ]
+      },
+      "build": {
+        "ok": true,
+        "ms": 0,
+        "errors": []
+      },
+      "runtime": {
+        "ok": true,
+        "ms": 1695,
+        "errors": [],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "failedRequests": [],
+        "textLength": 56,
+        "textSample": "🍅\n番茄钟\n今日完成\n0 次\n专注\n休息\n25:00\n准备开始\n开始\n暂停\n重置\n\n保持安静，一次只做一件事。",
+        "appChildren": -1,
+        "interactive": 5,
+        "bodyHeight": 900
+      },
+      "totalMs": 26077,
+      "outcome": "ok",
+      "startedAt": "2026-12-03T15:24:21.538Z"
+    },
+    {
+      "id": "m3",
+      "level": "中等",
+      "title": "咖啡馆落地页",
+      "mode": "static",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 44869,
+        "inputTokens": 437,
+        "outputTokens": 6034,
+        "finishReason": "stop",
+        "chars": 16979
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "index.html",
+          "style.css",
+          "app.js"
+        ]
+      },
+      "build": {
+        "ok": true,
+        "ms": 0,
+        "errors": []
+      },
+      "runtime": {
+        "ok": true,
+        "ms": 1941,
+        "errors": [],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "failedRequests": [],
+        "textLength": 747,
+        "textSample": "☕\n拾光咖啡\n首页\n菜单\n门店\n联系\n预约到店\n\n城市里的慢时光角落\n\n在一杯咖啡里\n找回属于你的时间\n\n每一杯，都是与生活的温柔对话。\n\n营业时间：每日 08:00 – 22:00\n查看菜单\n联系我们\n\nMENU\n\n本店菜单\n\n精选现磨豆与手作点心，按类别挑选你此刻的心情。\n\n全部\n咖啡\n茶饮\n甜点\n☕\n咖啡\n经典拿铁\n\n意式浓缩与绵密奶泡的黄金比例。\n\n¥28\n🥛\n咖啡\n燕麦澳白\n\n植物基燕",
+        "appChildren": -1,
+        "interactive": 16,
+        "bodyHeight": 3170
+      },
+      "totalMs": 46929,
+      "outcome": "ok",
+      "startedAt": "2026-12-03T15:24:47.622Z"
+    },
+    {
+      "id": "m4",
+      "level": "中等",
+      "title": "待办清单",
+      "mode": "static",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 38362,
+        "inputTokens": 389,
+        "outputTokens": 5437,
+        "finishReason": "stop",
+        "chars": 15882
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "index.html",
+          "style.css",
+          "app.js"
+        ]
+      },
+      "build": {
+        "ok": true,
+        "ms": 0,
+        "errors": []
+      },
+      "runtime": {
+        "ok": true,
+        "ms": 1639,
+        "errors": [],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "failedRequests": [],
+        "textLength": 121,
+        "textSample": "✓\n今日待办\n\n2026年12月3日 · 周四\n\n完成进度\n0%\n\n0 / 0 项已完成\n\n添加\n全部\n未完成\n已完成\n当前 0\n剩余 0\n\n还没有待办事项\n\n在上方输入框写下第一件事，开始规划今天吧。\n\n清除已完成\n数据自动保存在本地浏览器",
+        "appChildren": -1,
+        "interactive": 6,
+        "bodyHeight": 900
+      },
+      "totalMs": 40112,
+      "outcome": "ok",
+      "startedAt": "2026-12-03T15:25:34.557Z"
+    },
+    {
+      "id": "m5",
+      "level": "中等",
+      "title": "天气卡片",
+      "mode": "static",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 20641,
+        "inputTokens": 408,
+        "outputTokens": 3286,
+        "finishReason": "stop",
+        "chars": 9837
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "index.html",
+          "style.css",
+          "app.js"
+        ]
+      },
+      "build": {
+        "ok": true,
+        "ms": 0,
+        "errors": []
+      },
+      "runtime": {
+        "ok": true,
+        "ms": 1701,
+        "errors": [],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "failedRequests": [],
+        "textLength": 101,
+        "textSample": "🌤️ 天气查询\n查询\n单位：\n°C\n°F\n北京\n☀️\n22°C\n晴\n湿度\n35%\n风速\n12 km/h\n未来三天预报\n明天\n⛅\n24°C\n多云\n后天\n🌧️\n20°C\n小雨\n大后天\n☁️\n18°C\n阴",
+        "appChildren": -1,
+        "interactive": 4,
+        "bodyHeight": 900
+      },
+      "totalMs": 22455,
+      "outcome": "ok",
+      "startedAt": "2026-12-03T15:26:14.673Z"
+    },
+    {
+      "id": "c1",
+      "level": "复杂",
+      "title": "团队任务看板",
+      "mode": "static",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 80486,
+        "inputTokens": 432,
+        "outputTokens": 11204,
+        "finishReason": "stop",
+        "chars": 33526
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "index.html",
+          "style.css",
+          "app.js"
+        ]
+      },
+      "build": {
+        "ok": true,
+        "ms": 0,
+        "errors": []
+      },
+      "runtime": {
+        "ok": true,
+        "ms": 1755,
+        "errors": [],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "failedRequests": [],
+        "textLength": 528,
+        "textSample": "▦\n团队任务看板\n\n把每一次协作，都安排得明明白白。\n\n5\n全部任务\n2\n待办\n2\n进行中\n1\n已完成\n＋ 新建任务\n负责人\n全部成员\n林悦\n陈昊\n王梓涵\n刘思远\n优先级\n全部优先级\n高\n中\n低\n共 5 个任务\n待办\n2\n整理季度 OKR 文档\n中\n\n汇总各小组目标并对齐到公司战略。\n\n陈\n陈昊\n📅 逾期 1 天\n→ 进行中\n→ 已完成\n删除\n修复移动端布局错位\n低\n\n小屏下列宽溢出，需调整断点",
+        "appChildren": -1,
+        "interactive": 36,
+        "bodyHeight": 900
+      },
+      "totalMs": 82366,
+      "outcome": "ok",
+      "startedAt": "2026-12-03T15:26:37.132Z"
+    },
+    {
+      "id": "c2",
+      "level": "复杂",
+      "title": "个人博客",
+      "mode": "static",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 104148,
+        "inputTokens": 449,
+        "outputTokens": 14805,
+        "finishReason": "stop",
+        "chars": 40647
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "index.html",
+          "style.css",
+          "app.js"
+        ]
+      },
+      "build": {
+        "ok": true,
+        "ms": 0,
+        "errors": []
+      },
+      "runtime": {
+        "ok": true,
+        "ms": 1987,
+        "errors": [],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "failedRequests": [],
+        "textLength": 960,
+        "textSample": "拾光\nSHIGUANG · 随笔与代码\n首页\n分类\n关于\n个人博客 · 随笔与代码\n把日子过成\n一篇篇值得重读的文章\n\n你好，我是林知远。这里记录我在技术与生活之间的思考——关于如何写出更好的代码，也关于如何过得更从容。\n\n共收录 7 篇文章，按标题或摘要即可检索\n\n精选推荐\n用\n技术\n用容器查询写出真正可复用的组件\n2024 年 5 月 18 日 · 8 分钟阅读\n最新文章\n共 7 篇\n全部7\n",
+        "appChildren": 5,
+        "interactive": 10,
+        "bodyHeight": 2192
+      },
+      "totalMs": 106257,
+      "outcome": "ok",
+      "startedAt": "2026-12-03T15:27:59.503Z"
+    },
+    {
+      "id": "c3",
+      "level": "复杂",
+      "title": "商品管理后台",
+      "mode": "static",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 67255,
+        "inputTokens": 469,
+        "outputTokens": 9521,
+        "finishReason": "stop",
+        "chars": 28619
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "index.html",
+          "style.css",
+          "app.js"
+        ]
+      },
+      "build": {
+        "ok": true,
+        "ms": 0,
+        "errors": []
+      },
+      "runtime": {
+        "ok": true,
+        "ms": 1770,
+        "errors": [],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "failedRequests": [],
+        "textLength": 777,
+        "textSample": "📦\n云仓后台\nCommerce Console\n\n主菜单\n\n🏠\n控制台\n🛍️\n商品管理\n🗂️\n分类管理\n🧾\n订单中心\n👥\n会员管理\n\n系统\n\n📊\n数据报表\n⚙️\n系统设置\n库存预警\n5\n首页\n/\n商品管理\n🔔\n管\n管理员\n超级权限\n商品列表\n\n集中管理店铺内所有商品的上下架、价格与库存信息。\n\n＋ 新增商品\n🛒\n商品总数\n14\n✅\n在售商品\n11\n🚫\n已下架\n3\n⚠️\n库存预警",
+        "appChildren": -1,
+        "interactive": 38,
+        "bodyHeight": 900
+      },
+      "totalMs": 69139,
+      "outcome": "ok",
+      "startedAt": "2026-12-03T15:29:45.769Z"
+    },
+    {
+      "id": "c4",
+      "level": "复杂",
+      "title": "课程报名系统",
+      "mode": "static",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 110964,
+        "inputTokens": 452,
+        "outputTokens": 13632,
+        "finishReason": "stop",
+        "chars": 40729
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "index.html",
+          "style.css",
+          "app.js"
+        ]
+      },
+      "build": {
+        "ok": true,
+        "ms": 0,
+        "errors": []
+      },
+      "runtime": {
+        "ok": true,
+        "ms": 2005,
+        "errors": [],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "failedRequests": [],
+        "textLength": 701,
+        "textSample": "知\n知行学堂\n全部课程\n我的报名\n找到属于你的下一门好课\n\n精选优质课程，名师倾囊相授。筛选标签，锁定方向，即刻开启你的成长计划。\n\n8\n门课程\n8\n位讲师\n305\n个剩余名额\n分类筛选\n全部\n设计\n编程\n产品\n运营\n数据\n创意\n人工智能\n语言\n共 8 门课程\n设计\n剩 30 席\n🎨\nUI 设计实战训练营\n林\n林晚晴 · 入门\n8 周 · 32 课时\n设计\n¥1,299 /人\n查看详情 →\n编程",
+        "appChildren": 3,
+        "interactive": 14,
+        "bodyHeight": 1531
+      },
+      "totalMs": 113092,
+      "outcome": "ok",
+      "startedAt": "2026-12-03T15:30:54.912Z"
+    },
+    {
+      "id": "c5",
+      "level": "复杂",
+      "title": "记账仪表盘",
+      "mode": "static",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": false,
+        "ms": 119031,
+        "inputTokens": 457,
+        "outputTokens": 16000,
+        "finishReason": "length",
+        "chars": 47929
+      },
+      "parse": {},
+      "build": {},
+      "runtime": {},
+      "totalMs": 119033,
+      "outcome": "generation-failed",
+      "error": "Error: generation incomplete (finish_reason=length)",
+      "startedAt": "2026-12-03T15:32:48.009Z"
+    },
+    {
+      "id": "m1",
+      "level": "中等",
+      "title": "个人记账",
+      "mode": "vue",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 16196,
+        "inputTokens": 839,
+        "outputTokens": 3422,
+        "finishReason": "stop",
+        "chars": 9491
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "src/App.vue"
+        ]
+      },
+      "build": {
+        "ok": true,
+        "ms": 1561,
+        "error": ""
+      },
+      "runtime": {
+        "ok": true,
+        "ms": 1615,
+        "errors": [],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "failedRequests": [],
+        "textLength": 95,
+        "textSample": "个人记账\n本月总支出\n¥0.00\n本月笔数\n0 笔\n添加支出\n金额 *\n分类\n餐饮\n交通\n购物\n娱乐\n其它\n日期\n备注（可选）\n添加\n支出记录\n📋\n\n暂无支出记录\n\n添加一笔支出开始记账吧",
+        "appChildren": 1,
+        "interactive": 5,
+        "bodyHeight": 834
+      },
+      "totalMs": 19407,
+      "outcome": "ok",
+      "startedAt": "2026-12-03T15:34:47.047Z"
+    },
+    {
+      "id": "m2",
+      "level": "中等",
+      "title": "番茄钟",
+      "mode": "vue",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 18015,
+        "inputTokens": 830,
+        "outputTokens": 2946,
+        "finishReason": "stop",
+        "chars": 8611
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "src/App.vue"
+        ]
+      },
+      "build": {
+        "ok": true,
+        "ms": 1591,
+        "error": ""
+      },
+      "runtime": {
+        "ok": true,
+        "ms": 1607,
+        "errors": [],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "failedRequests": [],
+        "textLength": 80,
+        "textSample": "🍅 番茄钟\n\n保持专注，高效工作\n\n专注 25 分钟\n休息 5 分钟\n25:00\n专注中\n▶ 开始\n↺ 重置\n0\n今日已完成专注次数\n\n安静地工作，从容地休息",
+        "appChildren": 1,
+        "interactive": 4,
+        "bodyHeight": 900
+      },
+      "totalMs": 21241,
+      "outcome": "ok",
+      "startedAt": "2026-12-03T15:35:06.478Z"
+    },
+    {
+      "id": "m3",
+      "level": "中等",
+      "title": "咖啡馆落地页",
+      "mode": "vue",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 41374,
+        "inputTokens": 865,
+        "outputTokens": 6359,
+        "finishReason": "stop",
+        "chars": 16499
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "src/App.vue"
+        ]
+      },
+      "build": {
+        "ok": false,
+        "ms": 828,
+        "error": "vue] runs/vue/m3/src/App.vue: Single file component can contain only one <script setup> element\n    at createDuplicateBlockError (D:\\yupiProject\\one-to-all\\experiments\\vue-mode\\node_modules\\@vue\\compiler-sfc\\dist\\compiler-sfc.cjs.js:2048:15)\n    at D:\\yupiProject\\one-to-all\\experiments\\vue-mode\\node_modules\\@vue\\compiler-sfc\\dist\\compiler-sfc.cjs.js:1968:21\n    at Array.forEach (<anonymous>)\n    at Object.parse$1 [as parse] (D:\\yupiProject\\one-to-all\\experiments\\vue-mode\\node_modules\\@vue\\compiler-sfc\\dist\\compiler-sfc.cjs.js:1926:16)\n    at createDescriptor (file:///D:/yupiProject/one-to-all/experiments/vue-mode/node_modules/@vitejs/plugin-vue/dist/index.mjs:62:42)\n    at transformMain (file:///D:/yupiProject/one-to-all/experiments/vue-mode/node_modules/@vitejs/plugin-vue/dist/index.mjs:1409:33)\n    at Object.handler (file:///D:/yupiProject/one-to-all/experiments/vue-mode/node_modules/@vitejs/plugin-vue/dist/index.mjs:1859:27)\n    at Object.handler (file:///D:/yupiProject/one-to-all/experiments/vue-mode/node_modules/vite/dist/node/chunks/config.js:33980:13)\n    at file:///D:/yupiProject/one-to-all/experiments/vue-mode/node_modules/rollup/dist/es/shared/node-entry.js:24651:40\u001b[39m\n"
+      },
+      "runtime": {},
+      "totalMs": 42206,
+      "outcome": "build-failed",
+      "startedAt": "2026-12-03T15:35:27.747Z"
+    },
+    {
+      "id": "m4",
+      "level": "中等",
+      "title": "待办清单",
+      "mode": "vue",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 14241,
+        "inputTokens": 817,
+        "outputTokens": 2319,
+        "finishReason": "stop",
+        "chars": 6445
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "src/App.vue"
+        ]
+      },
+      "build": {
+        "ok": true,
+        "ms": 1555,
+        "error": ""
+      },
+      "runtime": {
+        "ok": true,
+        "ms": 1586,
+        "errors": [],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "failedRequests": [],
+        "textLength": 53,
+        "textSample": "待办清单\n添加\n全部\n未完成\n已完成\n当前显示: 0 条\n剩余未完成: 0 条\n\n暂无待办事项，请添加吧！",
+        "appChildren": 1,
+        "interactive": 5,
+        "bodyHeight": 416
+      },
+      "totalMs": 17412,
+      "outcome": "ok",
+      "startedAt": "2026-12-03T15:36:09.979Z"
+    },
+    {
+      "id": "m5",
+      "level": "中等",
+      "title": "天气卡片",
+      "mode": "vue",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 22403,
+        "inputTokens": 836,
+        "outputTokens": 3436,
+        "finishReason": "stop",
+        "chars": 9308
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "src/App.vue"
+        ]
+      },
+      "build": {
+        "ok": true,
+        "ms": 1544,
+        "error": ""
+      },
+      "runtime": {
+        "ok": true,
+        "ms": 1667,
+        "errors": [],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "failedRequests": [],
+        "textLength": 32,
+        "textSample": "🌤️ 天气查询\n查询\n°C\n|\n°F\n\n请输入城市名称进行查询",
+        "appChildren": 1,
+        "interactive": 2,
+        "bodyHeight": 900
+      },
+      "totalMs": 25647,
+      "outcome": "ok",
+      "startedAt": "2026-12-03T15:36:27.413Z"
+    },
+    {
+      "id": "c1",
+      "level": "复杂",
+      "title": "团队任务看板",
+      "mode": "vue",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 46534,
+        "inputTokens": 860,
+        "outputTokens": 5585,
+        "finishReason": "stop",
+        "chars": 16771
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "src/App.vue"
+        ]
+      },
+      "build": {
+        "ok": true,
+        "ms": 1543,
+        "error": ""
+      },
+      "runtime": {
+        "ok": true,
+        "ms": 1621,
+        "errors": [],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "failedRequests": [],
+        "textLength": 274,
+        "textSample": "团队任务看板\n+ 新建任务\n筛选负责人:\n全部\n张三\n李四\n王五\n赵六\n筛选优先级:\n全部\n高\n中\n低\n待办: 2\n进行中: 1\n已完成: 1\n总计: 4\n待办\n2\n高\n×\n设计首页原型\n\n完成首页的线框图和视觉稿\n\n张\n张三\n2023-10-25\n开始处理 →\n低\n×\n编写测试用例\n\n覆盖核心业务流程\n\n王\n王五\n2023-10-28\n开始处理 →\n进行中\n1\n中\n×\n后端接口开发\n\n实现用户登",
+        "appChildren": 1,
+        "interactive": 12,
+        "bodyHeight": 564
+      },
+      "totalMs": 49726,
+      "outcome": "ok",
+      "startedAt": "2026-12-03T15:36:53.086Z"
+    },
+    {
+      "id": "c2",
+      "level": "复杂",
+      "title": "个人博客",
+      "mode": "vue",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 49332,
+        "inputTokens": 877,
+        "outputTokens": 7349,
+        "finishReason": "stop",
+        "chars": 19303
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "src/router.ts",
+          "src/App.vue",
+          "src/components/NavBar.vue",
+          "src/data/articles.ts",
+          "src/pages/Home.vue",
+          "src/components/ArticleCard.vue",
+          "src/pages/ArticleDetail.vue",
+          "src/pages/Categories.vue",
+          "src/pages/About.vue"
+        ]
+      },
+      "build": {
+        "ok": true,
+        "ms": 1613,
+        "error": ""
+      },
+      "runtime": {
+        "ok": true,
+        "ms": 1665,
+        "errors": [],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "failedRequests": [],
+        "textLength": 672,
+        "textSample": "我的博客\n首页\n分类\n关于\n欢迎来到我的技术博客\n\n这里分享关于前端、后端及运维的技术心得与实践案例。\n\n最新文章\n前端开发\n2023-10-01\nVue 3 组合式 API 入门指南\n\n深入理解 Vue 3 的 Composition API，包括 ref, reactive, computed 和 watch 的核心用法。\n\n阅读时长: 5 分钟\n阅读全文 →\n前端开发\n2023-09-15\n",
+        "appChildren": 1,
+        "interactive": 11,
+        "bodyHeight": 1138
+      },
+      "totalMs": 52654,
+      "outcome": "ok",
+      "startedAt": "2026-12-03T15:37:42.849Z"
+    },
+    {
+      "id": "c3",
+      "level": "复杂",
+      "title": "商品管理后台",
+      "mode": "vue",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 40282,
+        "inputTokens": 897,
+        "outputTokens": 8563,
+        "finishReason": "stop",
+        "chars": 24309
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "src/App.vue"
+        ]
+      },
+      "build": {
+        "ok": true,
+        "ms": 1628,
+        "error": ""
+      },
+      "runtime": {
+        "ok": true,
+        "ms": 1660,
+        "errors": [],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "failedRequests": [],
+        "textLength": 490,
+        "textSample": "📦\n商品管理后台\n🏠\n仪表盘\n🛒\n商品管理\n📋\n订单管理\n👥\n用户管理\n⚙️\n系统设置\n商品管理\n商品总数\n12\n在售商品\n11\n库存预警\n3\n全部分类\n电子产品\n服装鞋帽\n家居用品\n食品饮料\n图书音像\n默认排序\n价格升序\n价格降序\n+ 新增商品\nID\t名称\t分类\t价格\t库存\t状态\t更新时间\t操作\n1\tiPhone 15 Pro\t电子产品\t¥7999.00\t50\t在售\t2024-01-1",
+        "appChildren": 1,
+        "interactive": 29,
+        "bodyHeight": 900
+      },
+      "totalMs": 43608,
+      "outcome": "ok",
+      "startedAt": "2026-12-03T15:38:35.533Z"
+    },
+    {
+      "id": "c4",
+      "level": "复杂",
+      "title": "课程报名系统",
+      "mode": "vue",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 80428,
+        "inputTokens": 880,
+        "outputTokens": 12539,
+        "finishReason": "stop",
+        "chars": 34953
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "src/App.vue",
+          "src/router.ts",
+          "src/pages/Home.vue",
+          "src/pages/CourseDetail.vue",
+          "src/pages/EnrollForm.vue",
+          "src/pages/EnrollSuccess.vue",
+          "src/pages/MyEnrollments.vue",
+          "src/data/courses.ts",
+          "src/utils/storage.ts"
+        ]
+      },
+      "build": {
+        "ok": true,
+        "ms": 1691,
+        "error": ""
+      },
+      "runtime": {
+        "ok": true,
+        "ms": 1708,
+        "errors": [],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "failedRequests": [],
+        "textLength": 361,
+        "textSample": "课程报名中心\n首页\n我的报名\n精选课程\n全部\n前端\n后端\n设计\n数据\nAI\n🎨\nVue 3 从入门到精通\n\n讲师：张三\n\n前端\n¥299\n剩余 15 名额\n⚛️\nReact 18 高级开发实战\n\n讲师：李四\n\n前端\n¥399\n剩余 8 名额\n🟢\nNode.js 后端服务开发\n\n讲师：王五\n\n后端\n¥349\n剩余 20 名额\n🐍\nPython 数据分析实战\n\n讲师：赵六\n\n数据\n¥279\n剩余",
+        "appChildren": 1,
+        "interactive": 9,
+        "bodyHeight": 1362
+      },
+      "totalMs": 83868,
+      "outcome": "ok",
+      "startedAt": "2026-12-03T15:39:19.163Z"
+    },
+    {
+      "id": "c5",
+      "level": "复杂",
+      "title": "记账仪表盘",
+      "mode": "vue",
+      "model": "qwen3.8-flash",
+      "maxTokens": 16000,
+      "generation": {
+        "ok": true,
+        "ms": 89554,
+        "inputTokens": 885,
+        "outputTokens": 13387,
+        "finishReason": "stop",
+        "chars": 39959
+      },
+      "parse": {
+        "ok": true,
+        "errors": [],
+        "files": [
+          "src/App.vue",
+          "src/router.ts",
+          "src/pages/Overview.vue",
+          "src/pages/Transactions.vue",
+          "src/pages/Statistics.vue",
+          "src/composables/useStore.ts",
+          "src/components/DonutChart.vue",
+          "src/components/BarChart.vue",
+          "src/components/TransactionForm.vue"
+        ]
+      },
+      "build": {
+        "ok": true,
+        "ms": 1728,
+        "error": ""
+      },
+      "runtime": {
+        "ok": true,
+        "ms": 1578,
+        "errors": [],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "failedRequests": [],
+        "textLength": 274,
+        "textSample": "💰 记账仪表盘\n概览\n流水\n统计\n本月概览\n本月支出\n¥1,474.19\n本月收入\n¥15,469.84\n本月结余\n¥13,995.65\n预算使用\n¥1,474.19 / ¥5,000.00\n修改\n29.5%\n最近流水\n餐饮\n2026-12-28\n-¥28.89\n工资\n2026-12-27\n+¥8,607.45\n购物\n2026-12-19\n-¥470.52\n兼职\n2026-12-14\n+¥845",
+        "appChildren": 1,
+        "interactive": 4,
+        "bodyHeight": 900
+      },
+      "totalMs": 92894,
+      "outcome": "ok",
+      "startedAt": "2026-12-03T15:40:43.060Z"
+    }
+  ],
+  "updatedAt": "2026-12-03T15:42:15.980Z",
+  "finishedAt": "2026-12-03T15:42:16.332Z"
+}
