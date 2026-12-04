@@ -54,11 +54,19 @@
 创建任务请求：
 
 ```json
-{ "type": "generate | edit | build | deploy", "instruction": "把标题改成红色", "oid": "h1-3", "versionId": 12 }
+{
+  "type": "generate | edit | build | deploy",
+  "instruction": "把标题改成红色",
+  "selector": "body > div.card > h2.title",
+  "tag": "h2",
+  "text": "林知远",
+  "pagePath": "/index.html",
+  "versionId": 12
+}
 ```
 
 - `type=generate` 使用应用的 `initPrompt` 或新的 `instruction`
-- `type=edit` 必须带 `oid`，`instruction` 为修改要求（阶段 2）
+- `type=edit` 必须带 `selector`，`instruction` 为修改要求；`tag`、`text`、`pagePath` 用于选择器失效时辅助定位
 - `retryMessageId`：编辑并重新发送任意一条产出版本的用户消息。**发送时立即删除**这条消息及其之后的对话，用 `instruction` 从这条消息之前最近的有效版本重新生成；成功后把 `[这条消息的版本, 新版本)` 区间的版本标记为已作废，失败时版本保持原样、仍可回滚
 - 客户端发送 `Idempotency-Key`，相同 key 返回同一任务，不重复扣费；key 属于其它用户或应用时返回 409 `IDEMPOTENCY_CONFLICT`
 - 同一应用同时只允许一个未结束的任务，冲突返回 409 `TASK_IN_PROGRESS`
@@ -82,7 +90,7 @@ data: {"path":"index.html","bytes":1420}
 
 event: check
 id: 260
-data: {"passed":false,"errors":["index.html 至少需要 3 个 data-oid 标记"]}
+data: {"passed":false,"errors":["index.html 未通过解析检查"]}
 
 event: runtime
 id: 280
@@ -94,7 +102,7 @@ data: {"taskId":42,"versionId":7,"versionNo":3,"previewUrl":"http://host:8081/pr
 ```
 
 - 事件顺序：`plan` → `delta` / `file`（逐文件）→ `check` → `runtime` → `done`；任一环节失败发 `error` 后结束
-- `type=edit` 没有 `plan` 事件，`delta.scope` 是目标元素所在文件，`done.changedFiles` 列出本次实际改动的文件；`file` 事件在检查通过后才发
+- `type=edit` 没有 `plan` 事件；模型工具循环期间可发 `delta` 展示文字输出，不暴露工具名、文件名与行号；`done.changedFiles` 列出本次实际改动的文件；`file` 事件在检查通过后才发
 - `runtime`：用无头浏览器打开临时预览后的结果，`status` 为 `passed / failed / skipped`；`skipped` 时 `reason` 说明原因。失败后可能再出现一轮 `check → runtime`（自动修复）
 - `delta.scope` 为 `plan` 或文件路径，前端用于实时展示模型输出；不参与回放逻辑的消费方可忽略
 - 每 15 秒发送一次 `: ping` 心跳注释行

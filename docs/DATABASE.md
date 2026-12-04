@@ -92,7 +92,7 @@ create table generation_task
     app_id          bigint unsigned not null,
     user_id         bigint unsigned not null,
     type            varchar(16)     not null comment 'generate / edit / build / deploy',
-    payload         varchar(1024)   not null default '' comment '任务参数 JSON，如点选修改的 oid',
+    payload         varchar(1024)   not null default '' comment '任务参数 JSON，如点选修改的选择器上下文',
     status          varchar(16)     not null comment 'queued / running / succeeded / failed / canceled',
     progress        tinyint         not null default 0 comment '0-100',
     model           varchar(64)     not null default '',
@@ -177,7 +177,7 @@ create table deploy
 - 回滚版本用 `source_version_no` 记录来源版本，`source=rollback`；历史中可以直接看出「v11 回滚自 v2」
 - 被重试放弃的版本置 `abandoned=1`：内容保留、可对比，但不参与回滚；重试的起点会跳过作废版本
 - `app_file` 只保存当前状态；历史在 `app_version`
-- `generation_task.payload` 存任务参数 JSON（点选修改的 `{"oid":"..."}`、重试的 `{"baseVersionNo":2}`），避免为每种任务加大段字段；`type` 区分 `generate` / `edit`
+- `generation_task.payload` 存任务参数 JSON（点选修改的 `{"selector":"...","tag":"h2","text":"林知远","pagePath":"/index.html"}`、重试的 `{"baseVersionNo":2}`），避免为每种任务加大段字段；`type` 区分 `generate` / `edit`
 - `chat_message.version_no` 记录这条消息产出的版本；回滚时删除目标版本之后的对话，重试时按它定位「回到哪一版」
 - 保存时按 `(app_id, path)` 与 `hash` 比对：新增插入、内容变化更新、消失删除，未改动文件的数据库行与自增 id 不动；整次操作在应用行锁内完成
 - `deploy` 一行一次发布：`deploy_key` 唯一、`path` 指向发布目录；`app.deploy_key` 是应用固定标识，首次发布生成后不变；`app.current_deploy_id` 指向当前发布的 `deploy` 行
