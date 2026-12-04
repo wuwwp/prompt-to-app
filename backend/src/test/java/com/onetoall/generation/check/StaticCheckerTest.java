@@ -21,19 +21,6 @@ class StaticCheckerTest {
     }
 
     @Test
-    void rejectsDuplicateOid() {
-        String html = page("""
-                <h1 data-oid="title-1">待办</h1>
-                <p data-oid="title-1">重复</p>
-                <button data-oid="btn-1">添加</button>
-                """);
-
-        List<String> errors = checker.checkFile("index.html", html);
-
-        assertThat(errors).anyMatch(error -> error.contains("重复的 data-oid"));
-    }
-
-    @Test
     void rejectsUnknownExternalHost() {
         String html = page("""
                 <h1 data-oid="title-1">待办</h1>
@@ -108,21 +95,6 @@ class StaticCheckerTest {
     }
 
     @Test
-    void oidSelectorsInsideScriptsDoNotCountAsDuplicates() {
-        String html = page("""
-                <h1 data-oid="time-1">时钟</h1>
-                <p data-oid="date-1">日期</p>
-                <span data-oid="weekday-1">星期</span>
-                <script>
-                  document.querySelector('[data-oid="time-1"]').textContent = '12:00';
-                  document.querySelector('[data-oid="date-1"]').textContent = '1月1日';
-                </script>
-                """);
-
-        assertThat(checker.checkFile("index.html", html)).isEmpty();
-    }
-
-    @Test
     void scriptReferencingMissingIdIsReported() {
         String html = page("""
                 <h1 data-oid="title-1">时钟</h1>
@@ -145,27 +117,6 @@ class StaticCheckerTest {
                 """);
 
         assertThat(checker.checkFile("index.html", html)).isEmpty();
-    }
-
-    @Test
-    void rootRequiresOidSoTheBackgroundIsClickable() {
-        String html = page("<h1 data-oid=\"title-1\">待办</h1>");
-
-        assertThat(checker.checkRoot("index.html", html))
-                .anyMatch(error -> error.contains("<body> 缺少 data-oid"));
-    }
-
-    @Test
-    void rootWithOidPasses() {
-        String html = page("<h1 data-oid=\"title-1\">待办</h1>")
-                .replace("<body>", "<body data-oid=\"page-1\">");
-
-        assertThat(checker.checkRoot("index.html", html)).isEmpty();
-    }
-
-    @Test
-    void rootCheckIgnoresNonHtmlFiles() {
-        assertThat(checker.checkRoot("style.css", "body { margin: 0; }")).isEmpty();
     }
 
     private Map<String, String> validFiles() {

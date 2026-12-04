@@ -18,13 +18,13 @@ const props = defineProps<{
 const emit = defineEmits<{
   refresh: []
   start: []
-  edit: [payload: { oid: string; instruction: string }]
+  edit: [payload: { selector: string; tag: string; text: string; pagePath: string; instruction: string }]
 }>()
 
 const frameReady = ref(false)
 const frame = ref<HTMLIFrameElement | null>(null)
 const editing = ref(false)
-const selected = ref<{ oid: string; tag: string; text: string } | null>(null)
+const selected = ref<{ selector: string; tag: string; text: string; pagePath: string } | null>(null)
 const missed = ref(false)
 const editInstruction = ref('')
 
@@ -70,15 +70,26 @@ function onMessage(event: MessageEvent) {
     missed.value = true
     return
   }
-  if (data.type !== 'element-selected' || !data.oid) return
-  selected.value = { oid: data.oid, tag: data.tag ?? '', text: data.text ?? '' }
+  if (data.type !== 'element-selected' || !data.selector) return
+  selected.value = {
+    selector: data.selector,
+    tag: data.tag ?? '',
+    text: data.text ?? '',
+    pagePath: data.pagePath ?? 'index.html',
+  }
   missed.value = false
   editInstruction.value = ''
 }
 
 function submitEdit() {
   if (!selected.value || !editInstruction.value.trim()) return
-  emit('edit', { oid: selected.value.oid, instruction: editInstruction.value.trim() })
+  emit('edit', {
+    selector: selected.value.selector,
+    tag: selected.value.tag,
+    text: selected.value.text,
+    pagePath: selected.value.pagePath,
+    instruction: editInstruction.value.trim(),
+  })
   selected.value = null
   editInstruction.value = ''
   editing.value = false
@@ -160,7 +171,7 @@ function openPreview() {
         <template v-if="selected">
           <div class="edit-target">
             <span class="eyebrow">已选中</span>
-            <span class="mono edit-oid">{{ selected.tag }} · {{ selected.oid }}</span>
+            <span class="mono edit-target">{{ selected.tag }}<template v-if="selected.text"> · {{ selected.text }}</template></span>
             <span v-if="selected.text" class="edit-preview ellipsis">{{ selected.text }}</span>
           </div>
           <div class="edit-input">
@@ -178,7 +189,7 @@ function openPreview() {
         <p v-else class="edit-hint">
           {{
             missed
-              ? '这块区域没有可编辑标记：试试点里面的文字、按钮或卡片；重新生成的应用，整页背景也能点选'
+              ? '没点中元素：试试点文字、按钮或卡片'
               : '单击页面里想改的元素，再描述要改成什么'
           }}
         </p>
@@ -276,9 +287,6 @@ function openPreview() {
   align-items: baseline;
   gap: 8px;
   min-width: 0;
-}
-
-.edit-oid {
   font-size: 11px;
   color: var(--ink);
 }

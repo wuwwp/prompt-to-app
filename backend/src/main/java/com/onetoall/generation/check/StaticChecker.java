@@ -2,7 +2,7 @@ package com.onetoall.generation.check;
 
 import com.onetoall.generation.protocol.FilePaths;
 import com.onetoall.generation.protocol.GeneratedResources;
-import com.onetoall.generation.protocol.HtmlOids;
+import com.onetoall.generation.protocol.HtmlIds;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -19,7 +19,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 生成产物的静态检查：语法形态、data-oid、外链白名单、本地引用是否存在。
+ * 生成产物的静态检查：语法形态、外链白名单、本地引用是否存在。
  * 只做确定性检查，不对模型输出写内容断言。
  */
 @Component
@@ -28,7 +28,6 @@ public class StaticChecker {
     public static final int MAX_FILE_BYTES = 512 * 1024;
     public static final int MAX_TOTAL_BYTES = 2 * 1024 * 1024;
 
-    private static final Pattern BODY_TAG = Pattern.compile("<body[^>]*>", Pattern.CASE_INSENSITIVE);
     private static final Pattern BY_ID = Pattern.compile("getElementById\\(\\s*[\"']([^\"']+)[\"']\\s*\\)");
     private static final Pattern SELECTOR_ID =
             Pattern.compile("querySelector(?:All)?\\(\\s*[\"']#([A-Za-z0-9_-]+)[\"']\\s*\\)");
@@ -105,21 +104,6 @@ public class StaticChecker {
                 || ref.startsWith("http://") || ref.startsWith("https://") || ref.startsWith("#");
     }
 
-    /**
-     * 页面根元素要可点选：body 上没有 data-oid，用户点空白处就选不中任何东西。
-     * 只用于生成链路；历史产物里没有这个标记也不影响后续修改其它元素。
-     */
-    public List<String> checkRoot(String path, String content) {
-        if (!FilePaths.isHtml(path) || content == null) {
-            return List.of();
-        }
-        Matcher body = BODY_TAG.matcher(content);
-        if (!body.find() || HtmlOids.OID_PATTERN.matcher(body.group()).find()) {
-            return List.of();
-        }
-        return List.of(path + " 的 <body> 缺少 data-oid，页面空白处无法点选");
-    }
-
     public List<String> checkFile(String path, String content) {
         List<String> errors = new ArrayList<>();
         if (content == null || content.isBlank()) {
@@ -164,21 +148,6 @@ public class StaticChecker {
         if (count(lower, "<style") != count(lower, "</style>")) {
             errors.add(path + " 的 style 标签未闭合");
         }
-        // 只数标签属性；脚本里的 [data-oid="x"] 选择器不算标记
-        Set<String> seen = new HashSet<>();
-        int count = 0;
-        for (String raw : HtmlOids.values(content)) {
-            String value = raw.trim();
-            count++;
-            if (value.isEmpty()) {
-                errors.add(path + " 存在空的 data-oid");
-            } else if (!seen.add(value)) {
-                errors.add(path + " 存在重复的 data-oid：" + value);
-            }
-        }
-        if (count < 3) {
-            errors.add(path + " 至少需要 3 个 data-oid 标记，当前 " + count + " 个");
-        }
         checkScriptIds(path, content, errors);
     }
 
@@ -187,7 +156,7 @@ public class StaticChecker {
      * 在这里查出来可以按文件重试，比等浏览器报 null 再整页重写更便宜。
      */
     private void checkScriptIds(String path, String content, List<String> errors) {
-        Set<String> ids = new HashSet<>(HtmlOids.ids(content));
+        Set<String> ids = new HashSet<>(HtmlIds.ids(content));
         Set<String> missing = new LinkedHashSet<>();
         for (Pattern pattern : new Pattern[]{BY_ID, SELECTOR_ID}) {
             Matcher matcher = pattern.matcher(content);

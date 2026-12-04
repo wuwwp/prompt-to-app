@@ -49,6 +49,7 @@ class PreviewEditorTest {
         assertThat(editor.script())
                 .contains("onetoall-edit-mode")
                 .contains("element-selected")
-                .contains("data-oid");
+                .contains("selectorFor")
+                .contains("pagePath");
     }
 }

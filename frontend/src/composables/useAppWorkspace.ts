@@ -40,6 +40,7 @@ export function useAppWorkspace() {
   const previewVersion = ref<number | null>(null)
   const pendingUserText = ref('')
   const generating = ref(false)
+  const taskType = ref<'generate' | 'edit'>('generate')
 
   const generation = reactive<GenerationState>({
     plan: [],
@@ -117,7 +118,15 @@ export function useAppWorkspace() {
   }
 
   async function createTask(
-    payload: { type: string; oid?: string; retryMessageId?: number; instruction?: string },
+    payload: {
+      type: string
+      selector?: string
+      tag?: string
+      text?: string
+      pagePath?: string
+      retryMessageId?: number
+      instruction?: string
+    },
     pendingText: string,
   ) {
     if (!app.value || generating.value) return false
@@ -125,6 +134,7 @@ export function useAppWorkspace() {
     starting.value = true
     try {
       const task = await taskApi.create(app.value.id, payload)
+      taskType.value = payload.type === 'edit' ? 'edit' : 'generate'
       resetGeneration()
       connect(task.id)
       return true
@@ -180,14 +190,27 @@ export function useAppWorkspace() {
     nextCursor.value = page.nextCursor
   }
 
-  /** 点选修改：只带目标 oid 与一句话要求，由后端取片段替换。 */
-  async function startEdit(oid: string, instruction: string) {
+  /** 点选修改：带选择器上下文与一句话要求，由模型自己读文件修改。 */
+  async function startEdit(
+    selection: { selector: string; tag: string; text: string; pagePath: string },
+    instruction: string,
+  ) {
     const text = instruction.trim()
     if (!text) {
       Message.warning('先说一句要改成什么')
       return false
     }
-    return createTask({ type: 'edit', oid, instruction: text }, text)
+    return createTask(
+      {
+        type: 'edit',
+        selector: selection.selector,
+        tag: selection.tag,
+        text: selection.text,
+        pagePath: selection.pagePath,
+        instruction: text,
+      },
+      text,
+    )
   }
 
   function resetGeneration() {
@@ -196,7 +219,8 @@ export function useAppWorkspace() {
     generation.tail = ''
     generation.checked = false
     generation.errors = []
-    generation.statusText = '正在规划文件…'
+    generation.statusText = taskType.value === 'edit' ? '正在修改…' : '正在规划文件…'
+    generation.tail = taskType.value === 'edit' ? '正在修改页面…' : ''
     generation.startedAt = Date.now()
     generation.elapsed = 0
     generating.value = true
@@ -228,14 +252,14 @@ export function useAppWorkspace() {
     es.addEventListener('file', (event) => {
       const data = JSON.parse((event as MessageEvent).data)
       generation.doneFiles[data.path] = data.bytes
-      generation.statusText = `${data.path} 已写出`
+      generation.statusText = taskType.value === 'edit' ? '正在保存修改…' : '正在写入页面…'
     })
 
     es.addEventListener('check', (event) => {
       const data = JSON.parse((event as MessageEvent).data)
       generation.checked = true
       generation.errors = data.errors ?? []
-      generation.statusText = data.passed ? '静态检查通过，正在保存版本' : '检查未通过，准备重试'
+      generation.statusText = data.passed ? '检查通过，正在保存…' : '检查未通过，正在修复…'
     })
 
     es.addEventListener('runtime', (event) => {
@@ -248,11 +272,11 @@ export function useAppWorkspace() {
       }
       if (data.status === 'passed') {
         generation.errors = []
-        generation.statusText = '页面运行检查通过，正在保存版本'
+        generation.statusText = '页面检查通过，正在保存…'
         return
       }
       generation.errors = data.errors ?? []
-      generation.statusText = '页面运行有问题，正在自动修复'
+      generation.statusText = '页面有问题，正在修复…'
     })
 
     es.addEventListener('done', (event) => {

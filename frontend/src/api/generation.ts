@@ -82,7 +82,10 @@ export const taskApi = {
     appId: number,
     payload: {
       type?: string
-      oid?: string
+      selector?: string
+      tag?: string
+      text?: string
+      pagePath?: string
       retryMessageId?: number
       instruction?: string
     },

@@ -1,7 +1,6 @@
 package com.onetoall.generation.protocol;
 
 import com.onetoall.common.exception.GenerationException;
-import com.onetoall.generation.edit.ElementPatch;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -97,61 +96,6 @@ public class CodeProtocol {
             files.add(0, index);
         }
         return new GenerationPlan(files);
-    }
-
-    /**
-     * 片段修改的结果：新的元素源码 + 需要替换的样式规则。
-     * 模型返回的偏移量一律忽略，位置由平台索引决定。
-     */
-    public ElementPatch parsePatch(String raw) {
-        String json = extractJson(raw);
-        JsonNode root;
-        try {
-            root = objectMapper.readTree(json);
-        } catch (RuntimeException ex) {
-            throw new GenerationException("PATCH_INVALID", "修改结果不是合法 JSON");
-        }
-        String element = root.path("element").asString("");
-        if (element.isBlank()) {
-            element = root.path("html").asString("");
-        }
-        JsonNode stylesNode = root.get("styles") != null ? root.get("styles") : root.get("css");
-        List<ElementPatch.StylePatch> styles = new ArrayList<>();
-        if (stylesNode != null && stylesNode.isArray()) {
-            for (JsonNode node : stylesNode) {
-                String id = node.path("id").asString("");
-                String content = node.path("content").asString("");
-                if (!id.isBlank() && !content.isBlank()) {
-                    styles.add(new ElementPatch.StylePatch(id, content));
-                }
-            }
-        }
-        List<ElementPatch.ScriptPatch> scripts = new ArrayList<>();
-        JsonNode scriptsNode = root.get("scripts");
-        if (scriptsNode != null && scriptsNode.isArray()) {
-            for (JsonNode node : scriptsNode) {
-                String path = node.path("path").asString("");
-                String oldContent = text(node, "oldContent", "old");
-                String newContent = text(node, "newContent", "new");
-                if (!path.isBlank() && !oldContent.isBlank() && newContent != null) {
-                    scripts.add(new ElementPatch.ScriptPatch(path, oldContent, newContent));
-                }
-            }
-        }
-        if (element.isBlank() && styles.isEmpty() && scripts.isEmpty()) {
-            throw new GenerationException("PATCH_INVALID", "修改结果没有任何内容");
-        }
-        return new ElementPatch(element, styles, scripts);
-    }
-
-    private static String text(JsonNode node, String primary, String alias) {
-        if (node.hasNonNull(primary)) {
-            return node.path(primary).asString();
-        }
-        if (node.hasNonNull(alias)) {
-            return node.path(alias).asString();
-        }
-        return null;
     }
 
     public String extractJson(String raw) {

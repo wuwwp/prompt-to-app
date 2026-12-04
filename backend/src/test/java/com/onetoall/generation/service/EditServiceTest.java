@@ -3,6 +3,7 @@ package com.onetoall.generation.service;
 import com.onetoall.app.entity.App;
 import com.onetoall.app.mapper.AppMapper;
 import com.onetoall.config.AppProperties;
+import com.onetoall.generation.agent.EditAgent;
 import com.onetoall.generation.ai.ModelGateway;
 import com.onetoall.generation.check.StaticChecker;
 import com.onetoall.generation.entity.AppFile;
@@ -10,8 +11,6 @@ import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.entity.GenerationTask;
 import com.onetoall.generation.mapper.AppFileMapper;
 import com.onetoall.generation.preview.PreviewTokenService;
-import com.onetoall.generation.protocol.CodeProtocol;
-import com.onetoall.generation.protocol.GenerationPlan;
 import com.onetoall.generation.runtime.RuntimeChecker;
 import com.onetoall.generation.runtime.RuntimeReport;
 import com.onetoall.generation.sse.GenerationSink;
@@ -29,7 +28,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -40,17 +38,15 @@ class EditServiceTest {
             <html>
             <head><link rel="stylesheet" href="style.css"></head>
             <body>
-              <h1 data-oid="title-1" class="title">旧标题</h1>
-              <p data-oid="hint-1" class="hint">提示</p>
-              <button data-oid="btn-1">确定</button>
+              <h1 class="title">旧标题</h1>
+              <p>说明</p>
+              <button>按钮</button>
+              <script src="app.js"></script>
             </body>
             </html>
             """;
 
-    private static final String CSS = ".title { color: #333; }\n.hint { color: #999; }\n";
-
     private AppMapper appMapper;
-    private AppFileMapper appFileMapper;
     private TaskService taskService;
     private VersionService versionService;
     private ChatService chatService;
@@ -62,15 +58,18 @@ class EditServiceTest {
     @BeforeEach
     void setUp() {
         appMapper = mock(AppMapper.class);
-        appFileMapper = mock(AppFileMapper.class);
+        AppFileMapper appFileMapper = mock(AppFileMapper.class);
         taskService = mock(TaskService.class);
         versionService = mock(VersionService.class);
         chatService = mock(ChatService.class);
         modelGateway = mock(ModelGateway.class);
         runtimeChecker = mock(RuntimeChecker.class);
         when(runtimeChecker.check(any())).thenReturn(RuntimeReport.ok());
-        when(versionService.files(1L)).thenReturn(List.of(file("index.html", HTML), file("style.css", CSS)));
-        when(chatService.requirementOf(7L)).thenReturn("标题改成深棕色");
+        when(versionService.files(1L)).thenReturn(List.of(
+                file("index.html", HTML),
+                file("style.css", ".title { color: #333; }"),
+                file("app.js", "document.querySelector('.title');")));
+        when(chatService.requirementOf(7L)).thenReturn("标题改成新标题");
 
         App app = new App();
         app.setId(1L);
@@ -81,30 +80,34 @@ class EditServiceTest {
                 new AppProperties.Jwt("secret", 3600, "token", false),
                 new AppProperties.Admin("", ""),
                 new AppProperties.Generation(2, 180),
+                new AppProperties.Edit(12, 120),
                 new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"),
                 new AppProperties.Deploy("./data/deploy-test", "http://127.0.0.1:8081"));
         ObjectMapper objectMapper = new ObjectMapper();
         TaskSupport taskSupport = new TaskSupport(appMapper, appFileMapper, versionService,
                 chatService);
+        EditAgent editAgent = new EditAgent(modelGateway, objectMapper, properties);
         editService = new EditService(appMapper, taskSupport, taskService, versionService,
-                chatService, modelGateway, new CodeProtocol(objectMapper), new StaticChecker(),
-                runtimeChecker, new PreviewTokenService(properties), objectMapper);
+                chatService, editAgent, new StaticChecker(), runtimeChecker,
+                new PreviewTokenService(properties), objectMapper);
 
         task = new GenerationTask();
         task.setId(7L);
         task.setAppId(1L);
         task.setUserId(2L);
         task.setType("edit");
-        task.setPayload("{\"oid\":\"title-1\"}");
+        task.setPayload("{\"selector\":\"body > h1.title\",\"tag\":\"h1\","
+                + "\"text\":\"旧标题\",\"pagePath\":\"index.html\"}");
     }
 
     @Test
-    void savesOnlyThePatchedFragment() {
+    void runsTheToolLoopAndSavesTheChangedFile() {
         when(modelGateway.stream(anyString(), anyString(), any())).thenReturn(
-                new ModelGateway.ModelReply("""
-                        {"element":"<h1 data-oid=\\"title-1\\" class=\\"title\\">新标题</h1>",
-                         "styles":[{"id":"css-1","content":".title { color: #8b5a2b; }"}]}
-                        """, 10, 20));
+                reply("{\"action\":\"read_file\",\"path\":\"index.html\"}"),
+                reply("{\"action\":\"replace_in_file\",\"path\":\"index.html\","
+                        + "\"search\":\"<h1 class=\\\"title\\\">旧标题</h1>\","
+                        + "\"replace\":\"<h1 class=\\\"title\\\">新标题</h1>\"}"),
+                reply("{\"action\":\"finish\"}"));
         AppVersion version = new AppVersion();
         version.setId(9L);
         version.setVersionNo(3);
@@ -118,134 +121,53 @@ class EditServiceTest {
         ArgumentCaptor<Map<String, String>> files = ArgumentCaptor.forClass(Map.class);
         verify(versionService).save(eq(1L), eq(2L), eq(7L), files.capture(),
                 eq(VersionService.SOURCE_EDIT));
-        assertThat(files.getValue().get("index.html"))
-                .contains("新标题")
-                .contains("<p data-oid=\"hint-1\" class=\"hint\">提示</p>");
-        assertThat(files.getValue().get("style.css")).contains("#8b5a2b");
-        assertThat(sink.done).containsEntry("versionNo", 3);
-        assertThat(sink.error).isNull();
-        verify(runtimeChecker).check(any());
-        verify(taskService).markSucceeded(eq(7L), eq(10), eq(20));
-    }
-
-    @Test
-    void appliesTheScriptPatchReturnedByTheModel() {
-        String html = """
-                <!doctype html>
-                <html>
-                <head><link rel="stylesheet" href="style.css"></head>
-                <body>
-                  <h1 data-oid="title-1">旧标题</h1>
-                  <p data-oid="hint-1">说明</p>
-                  <button data-oid="btn-1">按钮</button>
-                  <script src="app.js"></script>
-                </body>
-                </html>
-                """;
-        String js = """
-                const text = "旧标题";
-                document.querySelector('[data-oid="title-1"]').textContent = text;
-                """;
-        when(versionService.files(1L)).thenReturn(List.of(
-                file("index.html", html),
-                file("style.css", ".title { color: #333; }"),
-                file("app.js", js)));
-        when(chatService.requirementOf(7L)).thenReturn("标题改成新标题");
-        when(modelGateway.stream(anyString(), anyString(), any())).thenReturn(
-                new ModelGateway.ModelReply("""
-                        {"element":"<h1 data-oid=\\"title-1\\">新标题</h1>",
-                         "scripts":[{"path":"app.js","oldContent":"const text = \\"旧标题\\";","newContent":"const text = \\"新标题\\";"}]}
-                        """, 10, 20));
-        AppVersion version = new AppVersion();
-        version.setId(9L);
-        version.setVersionNo(5);
-        when(versionService.save(eq(1L), eq(2L), eq(7L), any(), eq(VersionService.SOURCE_EDIT)))
-                .thenReturn(version);
-
-        CapturingSink sink = new CapturingSink();
-        editService.run(task, sink);
-
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Map<String, String>> files = ArgumentCaptor.forClass(Map.class);
-        verify(versionService).save(eq(1L), eq(2L), eq(7L), files.capture(),
-                eq(VersionService.SOURCE_EDIT));
         assertThat(files.getValue().get("index.html")).contains("新标题");
-        assertThat(files.getValue().get("app.js")).contains("const text = \"新标题\";");
-        assertThat(sink.done).containsEntry("versionNo", 5);
+        assertThat(sink.done).containsEntry("versionNo", 3);
+        assertThat(sink.done.get("changedFiles").toString()).contains("index.html");
         assertThat(sink.error).isNull();
     }
 
     @Test
-    void acceptsAScriptOnlyPatchWithoutAnElement() {
-        String html = """
-                <!doctype html>
-                <html>
-                <head><link rel="stylesheet" href="style.css"></head>
-                <body>
-                  <h1 data-oid="title-1">旧标题</h1>
-                  <p data-oid="hint-1">说明</p>
-                  <button data-oid="btn-1">按钮</button>
-                  <script src="app.js"></script>
-                </body>
-                </html>
-                """;
-        String js = """
-                const text = "旧标题";
-                document.querySelector('[data-oid="title-1"]').textContent = text;
-                """;
-        when(versionService.files(1L)).thenReturn(List.of(
-                file("index.html", html),
-                file("style.css", ".title { color: #333; }"),
-                file("app.js", js)));
-        when(chatService.requirementOf(7L)).thenReturn("标题改成新标题");
+    void pathEscapeIsRejectedAndNothingIsSaved() {
         when(modelGateway.stream(anyString(), anyString(), any())).thenReturn(
-                new ModelGateway.ModelReply("""
-                        {"scripts":[{"path":"app.js","oldContent":"const text = \\"旧标题\\";","newContent":"const text = \\"新标题\\";"}]}
-                        """, 10, 20));
-        AppVersion version = new AppVersion();
-        version.setId(9L);
-        version.setVersionNo(6);
-        when(versionService.save(eq(1L), eq(2L), eq(7L), any(), eq(VersionService.SOURCE_EDIT)))
-                .thenReturn(version);
+                reply("{\"action\":\"read_file\",\"path\":\"../other/index.html\"}"),
+                reply("{\"action\":\"finish\"}"));
 
         CapturingSink sink = new CapturingSink();
         editService.run(task, sink);
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Map<String, String>> files = ArgumentCaptor.forClass(Map.class);
-        verify(versionService).save(eq(1L), eq(2L), eq(7L), files.capture(),
-                eq(VersionService.SOURCE_EDIT));
-        assertThat(files.getValue().get("app.js")).contains("const text = \"新标题\";");
-        assertThat(files.getValue().get("index.html")).isEqualTo(html);
-        assertThat(sink.done).containsEntry("versionNo", 6);
-        assertThat(sink.error).isNull();
+        verify(versionService, never()).save(any(), any(), any(), any(), any());
+        assertThat(sink.error).containsEntry("code", "NO_CHANGES");
     }
 
     @Test
-    void invalidPatchIsRetriedOnceThenRejected() {
+    void stopsWhenTheStepBudgetIsExhausted() {
+        AppProperties tight = new AppProperties(
+                new AppProperties.Jwt("secret", 3600, "token", false),
+                new AppProperties.Admin("", ""),
+                new AppProperties.Generation(2, 180),
+                new AppProperties.Edit(2, 120),
+                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"),
+                new AppProperties.Deploy("./data/deploy-test", "http://127.0.0.1:8081"));
+        ObjectMapper objectMapper = new ObjectMapper();
+        TaskSupport taskSupport = new TaskSupport(appMapper, mock(AppFileMapper.class),
+                versionService, chatService);
+        editService = new EditService(appMapper, taskSupport, taskService, versionService,
+                chatService, new EditAgent(modelGateway, objectMapper, tight),
+                new StaticChecker(), runtimeChecker,
+                new PreviewTokenService(tight), objectMapper);
         when(modelGateway.stream(anyString(), anyString(), any())).thenReturn(
-                new ModelGateway.ModelReply(
-                        "{\"element\":\"<h1 class=\\\"title\\\">新标题</h1>\"}", 10, 20));
+                reply("{\"action\":\"read_file\",\"path\":\"index.html\"}"));
 
         CapturingSink sink = new CapturingSink();
         editService.run(task, sink);
 
-        verify(modelGateway, times(2)).stream(anyString(), anyString(), any());
         verify(versionService, never()).save(any(), any(), any(), any(), any());
-        verify(taskService).markFailed(eq(7L), anyString());
-        assertThat(sink.error).containsEntry("code", "PATCH_INVALID");
+        assertThat(sink.error).containsEntry("code", "EDIT_NOT_FINISHED");
     }
 
-    @Test
-    void missingElementFailsWithoutCallingTheModel() {
-        task.setPayload("{\"oid\":\"ghost-1\"}");
-
-        CapturingSink sink = new CapturingSink();
-        editService.run(task, sink);
-
-        verify(modelGateway, never()).stream(anyString(), anyString(), any());
-        verify(versionService, never()).save(any(), any(), any(), any(), any());
-        assertThat(sink.error).containsEntry("code", "ELEMENT_NOT_FOUND");
+    private static ModelGateway.ModelReply reply(String content) {
+        return new ModelGateway.ModelReply(content, 10, 5);
     }
 
     private static AppFile file(String path, String content) {
@@ -261,7 +183,7 @@ class EditServiceTest {
         private Map<String, Object> error;
 
         @Override
-        public void plan(List<GenerationPlan.FileSpec> files) {
+        public void plan(List<com.onetoall.generation.protocol.GenerationPlan.FileSpec> files) {
         }
 
         @Override

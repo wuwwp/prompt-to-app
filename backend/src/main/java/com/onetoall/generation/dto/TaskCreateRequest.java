@@ -4,7 +4,10 @@ import jakarta.validation.constraints.Size;
 
 public record TaskCreateRequest(
         String type,
-        @Size(max = 64, message = "元素标识最多 64 字") String oid,
+        @Size(max = 300, message = "选择器最多 300 字") String selector,
+        @Size(max = 40, message = "标签最多 40 字") String tag,
+        @Size(max = 200, message = "元素文字最多 200 字") String text,
+        @Size(max = 200, message = "页面路径最多 200 字") String pagePath,
         Long retryMessageId,
         @Size(max = 4000, message = "需求最多 4000 字") String instruction
 ) {

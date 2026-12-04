@@ -24,15 +24,12 @@ public final class GenerationPrompts {
             硬性要求：
             1. HTML 必须是完整文档：<!doctype html>、<html>、<head>、<body> 齐全。
                只能引用“完整文件清单”里出现的文件；清单里没有的样式或脚本，必须内联在 HTML 中。
-            2. 所有可见、可能需要修改的元素（标题、段落、按钮、输入框、卡片、列表项）都必须带 data-oid，
-               值唯一，格式为“语义-序号”，例如 title-1、btn-2、card-3。
-               <body> 标签本身也必须带 data-oid（例如 page-1）；页面背景色、整体字体与铺满视口的布局
-               写在这个 body 上，而不是靠外层容器，这样用户点页面空白处也能选中整页。
+            2. 为可见、可能需要修改的元素（标题、段落、按钮、输入框、卡片、列表项）保留稳定的 id
+               或语义化 class，方便用户点选后定位；不要求特定标记，也没有数量下限。
+               页面背景色、整体字体与铺满视口的布局写在 <body> 上，而不是靠外层容器。
             3. 交互只在前端完成，不使用 fetch、XMLHttpRequest、WebSocket 等网络请求；数据可以存在 localStorage。
                需求里出现的新增、删除、计时、切换、拖拽等交互，必须写出真正可用的 JavaScript，
-               不能只放一个没有反应的外观按钮。脚本操作页面元素时必须通过 [data-oid="..."] 选择，
-               例如 document.querySelector('[data-oid="title-1"]')，不要用 id 或 class 作为行为选择器；
-               这样点选修改才能把相关脚本一起交给模型。
+               不能只放一个没有反应的外观按钮。脚本选择元素时优先使用稳定的 id 或 class。
             4. 不引用外部图片、字体或脚本；如果使用 Tailwind 工具类，必须在 <head> 里引入
                https://cdn.tailwindcss.com；否则把所有样式写进同目录的 CSS 文件。
             5. 代码必须完整可运行，不写 TODO、占位符或省略号。

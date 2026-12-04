@@ -7,7 +7,7 @@ import java.util.Set;
 
 /**
  * 只把 HTML 里的标签切出来，跳过注释与 script/style 正文。
- * 解析 data-oid、检查 id 引用时都从这里取，避免把脚本里的字符串当成真实标记。
+ * 检查 id 引用、提取标签文本时都从这里取，避免把脚本里的字符串当成真实标记。
  */
 public final class HtmlScanner {
 

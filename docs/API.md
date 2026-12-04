@@ -102,7 +102,7 @@ data: {"taskId":42,"versionId":7,"versionNo":3,"previewUrl":"http://host:8081/pr
 ```
 
 - 事件顺序：`plan` → `delta` / `file`（逐文件）→ `check` → `runtime` → `done`；任一环节失败发 `error` 后结束
-- `type=edit` 没有 `plan` 事件；模型工具循环期间可发 `delta` 展示文字输出，不暴露工具名、文件名与行号；`done.changedFiles` 列出本次实际改动的文件；`file` 事件在检查通过后才发
+- `type=edit` 没有 `plan` / `delta` 事件；工具循环只通过任务进度体现，前端显示“正在修改/检查/保存”等平台状态，不暴露工具名、文件名与行号；`done.changedFiles` 列出本次实际改动的文件；`file` 事件在检查通过后才发
 - `runtime`：用无头浏览器打开临时预览后的结果，`status` 为 `passed / failed / skipped`；`skipped` 时 `reason` 说明原因。失败后可能再出现一轮 `check → runtime`（自动修复）
 - `delta.scope` 为 `plan` 或文件路径，前端用于实时展示模型输出；不参与回放逻辑的消费方可忽略
 - 每 15 秒发送一次 `: ping` 心跳注释行

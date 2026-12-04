@@ -16,7 +16,6 @@ import com.onetoall.generation.preview.PreviewTokenService;
 import com.onetoall.generation.protocol.CodeProtocol;
 import com.onetoall.generation.protocol.FilePaths;
 import com.onetoall.generation.protocol.GenerationPlan;
-import com.onetoall.generation.protocol.OidDeduplicator;
 import com.onetoall.generation.protocol.TailwindInjector;
 import com.onetoall.generation.runtime.RuntimeChecker;
 import com.onetoall.generation.runtime.RuntimeReport;
@@ -229,12 +228,7 @@ public class GenerationService {
             addUsage(usage, reply);
             try {
                 String code = codeProtocol.extractCode(reply.content(), FilePaths.extension(path));
-                if (FilePaths.isHtml(path)) {
-                    // 重复的 data-oid 由平台机械修复，检查之前就要处理掉
-                    code = OidDeduplicator.dedupe(code);
-                }
                 errors = new ArrayList<>(staticChecker.checkFile(path, code));
-                errors.addAll(staticChecker.checkRoot(path, code));
                 errors.addAll(staticChecker.checkReferences(path, code, planned));
                 if (errors.isEmpty()) {
                     return code;
@@ -267,12 +261,14 @@ public class GenerationService {
         if ("edit".equals(task.getType())) {
             return requirement;
         }
-        String lastOid = taskService.lastEditOid(app.getId(), task.getId());
-        if (lastOid == null || lastOid.isBlank()) {
+        TaskPayload last = taskService.lastEditSelection(app.getId(), task.getId());
+        if (last == null || last.selector() == null || last.selector().isBlank()) {
             return requirement;
         }
-        return requirement + "\n\n上一次点选修改的元素：data-oid=\"" + lastOid
-                + "\"。如果用户是在说这次修改没生效，先检查当前文件里这个元素及其关联脚本，再决定改哪里。";
+        return requirement + "\n\n上一次点选修改的元素：选择器=" + last.selector()
+                + (last.pagePath() == null || last.pagePath().isBlank()
+                ? "" : "，页面=" + last.pagePath())
+                + "。如果用户是在说这次修改没生效，先检查当前文件里这个元素，再决定改哪里。";
     }
 
     /**

@@ -54,6 +54,9 @@ app:
   generation:
     max-file-retries: ${ONETOALL_GEN_RETRIES:2}
     timeout-seconds: ${ONETOALL_GEN_TIMEOUT:180}
+  edit:
+    max-steps: ${ONETOALL_EDIT_MAX_STEPS:12}
+    max-seconds: ${ONETOALL_EDIT_MAX_SECONDS:120}
   preview:
     port: ${ONETOALL_PREVIEW_PORT:8081}
     address: ${ONETOALL_PREVIEW_ADDRESS:127.0.0.1}

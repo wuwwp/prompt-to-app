@@ -47,11 +47,12 @@ public class TaskService {
         }
         TaskPayload payload = TaskPayload.empty();
         if (edit) {
-            if (!StringUtils.hasText(request.oid())) {
+            if (!StringUtils.hasText(request.selector())) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST, "EMPTY_TARGET",
                         "请先选中要修改的元素");
             }
-            payload = TaskPayload.forEdit(request.oid().trim());
+            payload = TaskPayload.forEdit(request.selector().trim(),
+                    trim(request.tag()), trim(request.text()), trim(request.pagePath()));
         }
         if (StringUtils.hasText(idempotencyKey)) {
             if (idempotencyKey.length() > 64) {
@@ -220,8 +221,8 @@ public class TaskService {
         return taskMapper.selectById(taskId);
     }
 
-    /** 最近一次点选修改的目标 oid，用于用户说“没改好”时把上下文带进下一轮。 */
-    public String lastEditOid(Long appId, Long beforeTaskId) {
+    /** 最近一次点选修改的选择上下文，用于用户说“没改好”时把上下文带进下一轮。 */
+    public TaskPayload lastEditSelection(Long appId, Long beforeTaskId) {
         GenerationTask task = taskMapper.selectOne(Wrappers.<GenerationTask>lambdaQuery()
                 .select(GenerationTask::getPayload)
                 .eq(GenerationTask::getAppId, appId)
@@ -233,9 +234,13 @@ public class TaskService {
             return null;
         }
         try {
-            return TaskPayload.parse(task.getPayload(), objectMapper).oid();
+            return TaskPayload.parse(task.getPayload(), objectMapper);
         } catch (RuntimeException ex) {
             return null;
         }
+    }
+
+    private static String trim(String value) {
+        return value == null ? null : value.trim();
     }
 }

@@ -67,8 +67,14 @@ async function refresh() {
   await refreshAll()
 }
 
-async function applyEdit(payload: { oid: string; instruction: string }) {
-  await startEdit(payload.oid, payload.instruction)
+async function applyEdit(payload: {
+  selector: string
+  tag: string
+  text: string
+  pagePath: string
+  instruction: string
+}) {
+  await startEdit(payload, payload.instruction)
 }
 
 async function onRolledBack() {
