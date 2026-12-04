@@ -12,6 +12,8 @@ public final class FilePaths {
     public static final int MAX_DEPTH = 3;
 
     private static final Set<String> EXTENSIONS = Set.of("html", "css", "js");
+    private static final java.util.regex.Pattern PATH =
+            java.util.regex.Pattern.compile("[A-Za-z0-9][A-Za-z0-9._/-]*");
 
     private FilePaths() {
     }
@@ -33,7 +35,7 @@ public final class FilePaths {
         if (path.length() > MAX_LENGTH) {
             throw new IllegalArgumentException("路径过长：" + raw);
         }
-        if (!path.matches("[A-Za-z0-9][A-Za-z0-9._/-]*")) {
+        if (!PATH.matcher(path).matches()) {
             throw new IllegalArgumentException("路径包含非法字符：" + raw);
         }
         String[] segments = path.split("/", -1);
@@ -50,6 +52,47 @@ public final class FilePaths {
             throw new IllegalArgumentException("不支持的文件类型：" + raw);
         }
         return path;
+    }
+
+    /**
+     * 目录只用于列文件/搜索，不要求扩展名；返回带尾斜杠的前缀，根目录返回空串。
+     */
+    public static String normalizeDir(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String dir = raw.trim().replace('\\', '/');
+        while (dir.startsWith("./")) {
+            dir = dir.substring(2);
+        }
+        if (dir.isEmpty() || ".".equals(dir)) {
+            return "";
+        }
+        if (dir.startsWith("/")) {
+            throw new IllegalArgumentException("目录必须位于应用内：" + raw);
+        }
+        while (dir.endsWith("/")) {
+            dir = dir.substring(0, dir.length() - 1);
+        }
+        if (dir.isEmpty()) {
+            return "";
+        }
+        if (dir.length() > MAX_LENGTH) {
+            throw new IllegalArgumentException("目录过长：" + raw);
+        }
+        if (!PATH.matcher(dir).matches()) {
+            throw new IllegalArgumentException("目录包含非法字符：" + raw);
+        }
+        String[] segments = dir.split("/", -1);
+        if (segments.length > MAX_DEPTH) {
+            throw new IllegalArgumentException("目录层级过深：" + raw);
+        }
+        for (String segment : segments) {
+            if (segment.isEmpty() || segment.equals(".") || segment.equals("..")) {
+                throw new IllegalArgumentException("目录不允许穿越：" + raw);
+            }
+        }
+        return dir.endsWith("/") ? dir : dir + "/";
     }
 
     public static String extension(String path) {

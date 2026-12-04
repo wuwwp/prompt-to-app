@@ -1,12 +1,12 @@
 package com.onetoall.generation.preview;
 
+import com.onetoall.generation.protocol.FilePaths;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Locale;
 
 /**
  * 预览副本与生成产物之间的全部差异集中在这里：编辑模式给 HTML 注入点选脚本，
@@ -29,7 +29,7 @@ public class PreviewEditor {
     }
 
     public String decorate(String path, String content, PreviewMode mode) {
-        if (mode != PreviewMode.EDIT || !path.toLowerCase(Locale.ROOT).endsWith(".html")) {
+        if (mode != PreviewMode.EDIT || !FilePaths.isHtml(path)) {
             return content;
         }
         if (content.contains(SCRIPT_TAG)) {

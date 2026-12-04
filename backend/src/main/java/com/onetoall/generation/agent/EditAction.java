@@ -12,4 +12,28 @@ public record EditAction(String action, String dir, String path, String query,
     public static final String REPLACE_IN_FILE = "replace_in_file";
     public static final String WRITE_FILE = "write_file";
     public static final String FINISH = "finish";
+
+    public static EditAction list(String dir) {
+        return new EditAction(LIST_FILES, dir, null, null, null, null, null);
+    }
+
+    public static EditAction read(String path) {
+        return new EditAction(READ_FILE, null, path, null, null, null, null);
+    }
+
+    public static EditAction search(String dir, String path, String query) {
+        return new EditAction(SEARCH, dir, path, query, null, null, null);
+    }
+
+    public static EditAction replace(String path, String search, String replacement) {
+        return new EditAction(REPLACE_IN_FILE, null, path, null, search, replacement, null);
+    }
+
+    public static EditAction write(String path, String content) {
+        return new EditAction(WRITE_FILE, null, path, null, null, null, content);
+    }
+
+    public static EditAction finish() {
+        return new EditAction(FINISH, null, null, null, null, null, null);
+    }
 }

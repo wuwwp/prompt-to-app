@@ -3,6 +3,7 @@ package com.onetoall.generation.service;
 import com.onetoall.app.entity.App;
 import com.onetoall.app.mapper.AppMapper;
 import com.onetoall.config.AppProperties;
+import com.onetoall.support.TestAppProperties;
 import com.onetoall.generation.agent.EditAgent;
 import com.onetoall.generation.ai.ModelGateway;
 import com.onetoall.generation.check.StaticChecker;
@@ -76,13 +77,7 @@ class EditServiceTest {
         app.setStatus(App.STATUS_READY);
         when(appMapper.selectById(1L)).thenReturn(app);
 
-        AppProperties properties = new AppProperties(
-                new AppProperties.Jwt("secret", 3600, "token", false),
-                new AppProperties.Admin("", ""),
-                new AppProperties.Generation(2, 180),
-                new AppProperties.Edit(12, 120),
-                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"),
-                new AppProperties.Deploy("./data/deploy-test", "http://127.0.0.1:8081"));
+        AppProperties properties = TestAppProperties.defaults();
         ObjectMapper objectMapper = new ObjectMapper();
         TaskSupport taskSupport = new TaskSupport(appMapper, appFileMapper, versionService,
                 chatService);
@@ -102,7 +97,7 @@ class EditServiceTest {
 
     @Test
     void runsTheToolLoopAndSavesTheChangedFile() {
-        when(modelGateway.stream(anyString(), anyString(), any())).thenReturn(
+        when(modelGateway.complete(anyString(), anyString())).thenReturn(
                 reply("{\"action\":\"read_file\",\"path\":\"index.html\"}"),
                 reply("{\"action\":\"replace_in_file\",\"path\":\"index.html\","
                         + "\"search\":\"<h1 class=\\\"title\\\">旧标题</h1>\","
@@ -128,8 +123,36 @@ class EditServiceTest {
     }
 
     @Test
+    void staticCheckErrorsAreFedBackOnceBeforeFinishing() {
+        when(modelGateway.complete(anyString(), anyString())).thenReturn(
+                reply("{\"action\":\"replace_in_file\",\"path\":\"app.js\","
+                        + "\"search\":\"document.querySelector('.title');\","
+                        + "\"replace\":\"function broken( {\"}"),
+                reply("{\"action\":\"finish\"}"),
+                reply("{\"action\":\"replace_in_file\",\"path\":\"app.js\","
+                        + "\"search\":\"function broken( {\","
+                        + "\"replace\":\"document.querySelector('.title');\"}"),
+                reply("{\"action\":\"finish\"}"));
+        AppVersion version = new AppVersion();
+        version.setId(9L);
+        version.setVersionNo(4);
+        when(versionService.save(eq(1L), eq(2L), eq(7L), any(), eq(VersionService.SOURCE_EDIT)))
+                .thenReturn(version);
+
+        CapturingSink sink = new CapturingSink();
+        editService.run(task, sink);
+
+        verify(modelGateway, org.mockito.Mockito.times(4))
+                .complete(anyString(), anyString());
+        verify(versionService).save(eq(1L), eq(2L), eq(7L), any(),
+                eq(VersionService.SOURCE_EDIT));
+        assertThat(sink.done).containsEntry("versionNo", 4);
+        assertThat(sink.error).isNull();
+    }
+
+    @Test
     void pathEscapeIsRejectedAndNothingIsSaved() {
-        when(modelGateway.stream(anyString(), anyString(), any())).thenReturn(
+        when(modelGateway.complete(anyString(), anyString())).thenReturn(
                 reply("{\"action\":\"read_file\",\"path\":\"../other/index.html\"}"),
                 reply("{\"action\":\"finish\"}"));
 
@@ -142,13 +165,7 @@ class EditServiceTest {
 
     @Test
     void stopsWhenTheStepBudgetIsExhausted() {
-        AppProperties tight = new AppProperties(
-                new AppProperties.Jwt("secret", 3600, "token", false),
-                new AppProperties.Admin("", ""),
-                new AppProperties.Generation(2, 180),
-                new AppProperties.Edit(2, 120),
-                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"),
-                new AppProperties.Deploy("./data/deploy-test", "http://127.0.0.1:8081"));
+        AppProperties tight = TestAppProperties.withEdit(2, 120);
         ObjectMapper objectMapper = new ObjectMapper();
         TaskSupport taskSupport = new TaskSupport(appMapper, mock(AppFileMapper.class),
                 versionService, chatService);
@@ -156,7 +173,7 @@ class EditServiceTest {
                 chatService, new EditAgent(modelGateway, objectMapper, tight),
                 new StaticChecker(), runtimeChecker,
                 new PreviewTokenService(tight), objectMapper);
-        when(modelGateway.stream(anyString(), anyString(), any())).thenReturn(
+        when(modelGateway.complete(anyString(), anyString())).thenReturn(
                 reply("{\"action\":\"read_file\",\"path\":\"index.html\"}"));
 
         CapturingSink sink = new CapturingSink();

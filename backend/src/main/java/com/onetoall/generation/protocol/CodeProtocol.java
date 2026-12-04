@@ -99,13 +99,11 @@ public class CodeProtocol {
     }
 
     public String extractJson(String raw) {
-        String content = stripFence(raw).trim();
-        int start = content.indexOf('{');
-        int end = content.lastIndexOf('}');
-        if (start < 0 || end <= start) {
+        try {
+            return ModelJson.object(stripFence(raw));
+        } catch (IllegalArgumentException ex) {
             throw new GenerationException("PLAN_INVALID", "规划结果不是合法 JSON");
         }
-        return content.substring(start, end + 1);
     }
 
     private static String stripFence(String raw) {

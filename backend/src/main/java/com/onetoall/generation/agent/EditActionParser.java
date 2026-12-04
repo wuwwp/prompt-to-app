@@ -1,6 +1,7 @@
 package com.onetoall.generation.agent;
 
 import com.onetoall.common.exception.GenerationException;
+import com.onetoall.generation.protocol.ModelJson;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -15,7 +16,7 @@ public final class EditActionParser {
     public static EditAction parse(String raw, ObjectMapper mapper) {
         JsonNode root;
         try {
-            root = mapper.readTree(extractJson(raw));
+            root = mapper.readTree(ModelJson.object(raw));
         } catch (RuntimeException ex) {
             throw new GenerationException("ACTION_INVALID", "返回的不是合法 JSON 动作");
         }
@@ -24,30 +25,23 @@ public final class EditActionParser {
             throw new GenerationException("ACTION_INVALID", "动作缺少 action");
         }
         return switch (action) {
-            case EditAction.LIST_FILES -> new EditAction(action, text(root, "dir"), null,
-                    null, null, null, null);
-            case EditAction.READ_FILE -> new EditAction(action, null,
-                    required(root, "path"), null, null, null, null);
-            case EditAction.SEARCH -> search(root);
+            case EditAction.LIST_FILES -> EditAction.list(text(root, "dir"));
+            case EditAction.READ_FILE -> EditAction.read(required(root, "path"));
+            case EditAction.SEARCH -> EditAction.search(text(root, "dir"), text(root, "path"),
+                    required(root, "query"));
             case EditAction.REPLACE_IN_FILE -> replace(root);
             case EditAction.WRITE_FILE -> write(root);
-            case EditAction.FINISH -> new EditAction(action, null, null, null, null, null, null);
+            case EditAction.FINISH -> EditAction.finish();
             default -> throw new GenerationException("ACTION_INVALID", "未知动作：" + action);
         };
     }
 
-    private static EditAction search(JsonNode root) {
-        return new EditAction(EditAction.SEARCH, text(root, "dir"), text(root, "path"),
-                required(root, "query"), null, null, null);
-    }
-
     private static EditAction replace(JsonNode root) {
-        String replace = text(root, "replace");
-        if (replace == null) {
+        String replacement = text(root, "replace");
+        if (replacement == null) {
             throw new GenerationException("ACTION_INVALID", "replace_in_file 缺少 replace");
         }
-        return new EditAction(EditAction.REPLACE_IN_FILE, null, required(root, "path"),
-                null, required(root, "search"), replace, null);
+        return EditAction.replace(required(root, "path"), required(root, "search"), replacement);
     }
 
     private static EditAction write(JsonNode root) {
@@ -55,8 +49,7 @@ public final class EditActionParser {
         if (content == null) {
             throw new GenerationException("ACTION_INVALID", "write_file 缺少 content");
         }
-        return new EditAction(EditAction.WRITE_FILE, null, required(root, "path"),
-                null, null, null, content);
+        return EditAction.write(required(root, "path"), content);
     }
 
     private static String required(JsonNode root, String key) {
@@ -72,13 +65,4 @@ public final class EditActionParser {
         return value == null || value.isNull() ? null : value.asString();
     }
 
-    private static String extractJson(String raw) {
-        String content = raw == null ? "" : raw.trim();
-        int start = content.indexOf('{');
-        int end = content.lastIndexOf('}');
-        if (start < 0 || end <= start) {
-            throw new GenerationException("ACTION_INVALID", "没有找到 JSON 对象");
-        }
-        return content.substring(start, end + 1);
-    }
 }

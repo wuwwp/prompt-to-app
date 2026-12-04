@@ -258,9 +258,6 @@ public class GenerationService {
         String requirement = GenerationPrompts.requirement(app.getInitPrompt(),
                 chatService.requirementOf(task.getId()),
                 chatService.recentInstructions(app.getId(), task.getId(), 3));
-        if ("edit".equals(task.getType())) {
-            return requirement;
-        }
         TaskPayload last = taskService.lastEditSelection(app.getId(), task.getId());
         if (last == null || last.selector() == null || last.selector().isBlank()) {
             return requirement;

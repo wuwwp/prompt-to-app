@@ -3,12 +3,12 @@ package com.onetoall.generation.check;
 import com.onetoall.generation.protocol.FilePaths;
 import com.onetoall.generation.protocol.GeneratedResources;
 import com.onetoall.generation.protocol.HtmlIds;
+import com.onetoall.generation.protocol.HtmlScanner;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -99,18 +99,29 @@ public class StaticChecker {
     }
 
     private static boolean isExternalReference(String ref) {
-        return ref.isEmpty() || ref.startsWith("//") || ref.startsWith("data:")
+        return ref.startsWith("//") || ref.startsWith("data:")
                 || ref.startsWith("mailto:") || ref.startsWith("javascript:")
-                || ref.startsWith("http://") || ref.startsWith("https://") || ref.startsWith("#");
+                || ref.startsWith("http://") || ref.startsWith("https://");
     }
 
     public List<String> checkFile(String path, String content) {
+        return checkFile(path, content, true);
+    }
+
+    /**
+     * 编辑后的文件只检查结构健康，不把生成阶段的“占位内容”规则带进来。
+     */
+    public List<String> checkFileForEdit(String path, String content) {
+        return checkFile(path, content, false);
+    }
+
+    private List<String> checkFile(String path, String content, boolean generation) {
         List<String> errors = new ArrayList<>();
         if (content == null || content.isBlank()) {
             errors.add(path + " 内容为空");
             return errors;
         }
-        int bytes = content.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        int bytes = content.getBytes(StandardCharsets.UTF_8).length;
         if (bytes > MAX_FILE_BYTES) {
             errors.add(path + " 超过 " + MAX_FILE_BYTES / 1024 + "KB");
         }
@@ -128,7 +139,7 @@ public class StaticChecker {
             errors.add(path + " 不是支持的文件类型");
         }
         checkExternalLinks(path, content, errors);
-        if (content.contains("TODO") || content.contains("待补充")) {
+        if (generation && (content.contains("TODO") || content.contains("待补充"))) {
             errors.add(path + " 含有未完成的占位内容");
         }
         return errors;
@@ -142,10 +153,27 @@ public class StaticChecker {
         if (!lower.contains("<html") || !lower.contains("</html>")) {
             errors.add(path + " 不是完整的 HTML 文档");
         }
-        if (count(lower, "<script") != count(lower, "</script>")) {
+        int openScript = 0;
+        int closeScript = 0;
+        int openStyle = 0;
+        int closeStyle = 0;
+        for (HtmlScanner.Tag tag : HtmlScanner.tags(content)) {
+            if (!"script".equals(tag.name()) && !"style".equals(tag.name())) {
+                continue;
+            }
+            boolean script = "script".equals(tag.name());
+            if (tag.closing()) {
+                if (script) closeScript++;
+                else closeStyle++;
+            } else {
+                if (script) openScript++;
+                else openStyle++;
+            }
+        }
+        if (openScript != closeScript) {
             errors.add(path + " 的 script 标签未闭合");
         }
-        if (count(lower, "<style") != count(lower, "</style>")) {
+        if (openStyle != closeStyle) {
             errors.add(path + " 的 style 标签未闭合");
         }
         checkScriptIds(path, content, errors);
@@ -198,7 +226,9 @@ public class StaticChecker {
      * 跳过字符串、模板字面量与注释后，检查括号是否配对。
      */
     static boolean balanced(String code, boolean js) {
-        Map<Character, Integer> stack = new HashMap<>();
+        int braces = 0;
+        int brackets = 0;
+        int parens = 0;
         char state = 0;
         for (int i = 0; i < code.length(); i++) {
             char c = code.charAt(i);
@@ -251,30 +281,24 @@ public class StaticChecker {
                 i++;
                 continue;
             }
-            if (c == '{' || c == '[' || c == '(') {
-                stack.merge(c, 1, Integer::sum);
-            } else if (c == '}' || c == ']' || c == ')') {
-                char open = c == '}' ? '{' : c == ']' ? '[' : '(';
-                Integer count = stack.get(open);
-                if (count == null || count == 0) {
-                    return false;
-                }
-                stack.put(open, count - 1);
+            if (c == '{') {
+                braces++;
+            } else if (c == '[') {
+                brackets++;
+            } else if (c == '(') {
+                parens++;
+            } else if (c == '}') {
+                if (--braces < 0) return false;
+            } else if (c == ']') {
+                if (--brackets < 0) return false;
+            } else if (c == ')') {
+                if (--parens < 0) return false;
             }
         }
         if (state == '\'' || state == '"' || state == '`' || state == 'b') {
             return false;
         }
-        return stack.values().stream().allMatch(value -> value == 0);
+        return braces == 0 && brackets == 0 && parens == 0;
     }
 
-    private static int count(String text, String token) {
-        int count = 0;
-        int index = 0;
-        while ((index = text.indexOf(token, index)) >= 0) {
-            count++;
-            index += token.length();
-        }
-        return count;
-    }
 }

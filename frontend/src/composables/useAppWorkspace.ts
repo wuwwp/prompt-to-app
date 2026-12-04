@@ -7,7 +7,9 @@ import {
   taskApi,
   versionApi,
   type ChatMessageItem,
+  type ElementSelection,
   type PlanFile,
+  type TaskCreatePayload,
   type TaskDone,
   type VersionItem,
 } from '../api/generation'
@@ -41,6 +43,7 @@ export function useAppWorkspace() {
   const pendingUserText = ref('')
   const generating = ref(false)
   const taskType = ref<'generate' | 'edit'>('generate')
+  const isEdit = computed(() => taskType.value === 'edit')
 
   const generation = reactive<GenerationState>({
     plan: [],
@@ -117,18 +120,7 @@ export function useAppWorkspace() {
     nextCursor.value = page.nextCursor
   }
 
-  async function createTask(
-    payload: {
-      type: string
-      selector?: string
-      tag?: string
-      text?: string
-      pagePath?: string
-      retryMessageId?: number
-      instruction?: string
-    },
-    pendingText: string,
-  ) {
+  async function createTask(payload: TaskCreatePayload & { type: string }, pendingText: string) {
     if (!app.value || generating.value) return false
     pendingUserText.value = pendingText
     starting.value = true
@@ -191,10 +183,7 @@ export function useAppWorkspace() {
   }
 
   /** 点选修改：带选择器上下文与一句话要求，由模型自己读文件修改。 */
-  async function startEdit(
-    selection: { selector: string; tag: string; text: string; pagePath: string },
-    instruction: string,
-  ) {
+  async function startEdit(selection: ElementSelection, instruction: string) {
     const text = instruction.trim()
     if (!text) {
       Message.warning('先说一句要改成什么')
@@ -216,11 +205,10 @@ export function useAppWorkspace() {
   function resetGeneration() {
     generation.plan = []
     generation.doneFiles = {}
-    generation.tail = ''
     generation.checked = false
     generation.errors = []
-    generation.statusText = taskType.value === 'edit' ? '正在修改…' : '正在规划文件…'
-    generation.tail = taskType.value === 'edit' ? '正在修改页面…' : ''
+    generation.statusText = isEdit.value ? '正在修改…' : '正在规划文件…'
+    generation.tail = isEdit.value ? '正在修改页面…' : ''
     generation.startedAt = Date.now()
     generation.elapsed = 0
     generating.value = true
@@ -252,7 +240,7 @@ export function useAppWorkspace() {
     es.addEventListener('file', (event) => {
       const data = JSON.parse((event as MessageEvent).data)
       generation.doneFiles[data.path] = data.bytes
-      generation.statusText = taskType.value === 'edit' ? '正在保存修改…' : '正在写入页面…'
+      generation.statusText = isEdit.value ? '正在保存修改…' : '正在写入页面…'
     })
 
     es.addEventListener('check', (event) => {

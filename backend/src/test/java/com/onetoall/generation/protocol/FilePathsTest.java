@@ -13,6 +13,18 @@ class FilePathsTest {
     }
 
     @Test
+    void normalizesDirectories() {
+        assertThat(FilePaths.normalizeDir("")).isEmpty();
+        assertThat(FilePaths.normalizeDir(".")).isEmpty();
+        assertThat(FilePaths.normalizeDir("src")).isEqualTo("src/");
+        assertThat(FilePaths.normalizeDir("./src/")).isEqualTo("src/");
+        assertThatThrownBy(() -> FilePaths.normalizeDir("../other"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> FilePaths.normalizeDir("/etc"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void rejectsTraversalAndAbsolutePaths() {
         assertThatThrownBy(() -> FilePaths.normalize("../secret.js"))
                 .isInstanceOf(IllegalArgumentException.class);

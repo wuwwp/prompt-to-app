@@ -3,6 +3,7 @@ package com.onetoall.generation.service;
 import com.onetoall.app.entity.App;
 import com.onetoall.app.mapper.AppMapper;
 import com.onetoall.config.AppProperties;
+import com.onetoall.support.TestAppProperties;
 import com.onetoall.config.RuntimeCheckProperties;
 import com.onetoall.generation.ai.ModelGateway;
 import com.onetoall.generation.check.StaticChecker;
@@ -61,13 +62,7 @@ class GenerationServiceTest {
         runtimeChecker = mock(RuntimeChecker.class);
         when(runtimeChecker.check(any())).thenReturn(RuntimeReport.ok());
 
-        AppProperties properties = new AppProperties(
-                new AppProperties.Jwt("secret", 3600, "token", false),
-                new AppProperties.Admin("", ""),
-                new AppProperties.Generation(2, 180),
-                new AppProperties.Edit(12, 120),
-                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"),
-                new AppProperties.Deploy("./data/deploy-test", "http://127.0.0.1:8081"));
+        AppProperties properties = TestAppProperties.defaults();
         RuntimeCheckProperties runtimeCheck =
                 new RuntimeCheckProperties(false, "msedge", 25, 1);
         ObjectMapper objectMapper = new ObjectMapper();
@@ -236,16 +231,16 @@ class GenerationServiceTest {
                     """;
         } else if (user.contains("本次只生成：index.html")) {
             content = brokenHtml ? page("""
-                    <h1 data-oid="title-1">待办</h1>
-                    <p data-oid="hint-1">今天要做什么？</p>
-                    <button data-oid="btn-1">添加</button>
+                    <h1>待办</h1>
+                    <p>今天要做什么？</p>
+                    <button>添加</button>
                     <script src="https://evil.example/x.js"></script>
                     <link rel="stylesheet" href="style.css">
                     <script src="app.js"></script>
                     """) : page("""
-                    <h1 data-oid="title-1">待办</h1>
-                    <p data-oid="hint-1">今天要做什么？</p>
-                    <button data-oid="btn-1">添加</button>
+                    <h1>待办</h1>
+                    <p>今天要做什么？</p>
+                    <button>添加</button>
                     <link rel="stylesheet" href="style.css">
                     <script src="app.js"></script>
                     """);
@@ -262,7 +257,7 @@ class GenerationServiceTest {
                 <!doctype html>
                 <html lang="zh-CN">
                 <head><meta charset="utf-8"><title>待办</title></head>
-                <body data-oid="page-1">
+                <body>
                 %s
                 </body>
                 </html>

@@ -31,12 +31,13 @@ public record AppProperties(Jwt jwt, Admin admin, Generation generation, Edit ed
 
         /** 没配部署域名时沿用预览源，两者本来就该是同一个独立源。 */
         public String resolvedBaseUrl(String previewBaseUrl) {
-            String base = baseUrl == null || baseUrl.isBlank() ? previewBaseUrl : baseUrl;
-            String trimmed = base == null ? "" : base.trim();
-            while (trimmed.endsWith("/")) {
-                trimmed = trimmed.substring(0, trimmed.length() - 1);
+            String base = org.springframework.util.StringUtils.hasText(baseUrl)
+                    ? baseUrl : previewBaseUrl;
+            if (!org.springframework.util.StringUtils.hasText(base)) {
+                return "";
             }
-            return trimmed;
+            return org.springframework.util.StringUtils.trimTrailingCharacter(
+                    base.trim(), '/');
         }
     }
 }

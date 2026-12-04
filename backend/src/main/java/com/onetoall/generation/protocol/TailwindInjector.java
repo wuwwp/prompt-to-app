@@ -16,6 +16,7 @@ public class TailwindInjector {
     private static final String SCRIPT_TAG =
             "<script src=\"" + GeneratedResources.TAILWIND_CDN + "\"></script>";
     private static final Pattern CLASS_ATTR = Pattern.compile("class\\s*=\\s*[\"']([^\"']*)[\"']");
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     private static final Set<String> PREFIXES = Set.of(
             "p-", "px-", "py-", "pt-", "pb-", "pl-", "pr-",
             "m-", "mx-", "my-", "mt-", "mb-", "ml-", "mr-",
@@ -48,7 +49,7 @@ public class TailwindInjector {
     static boolean usesUtilityClasses(String html) {
         Matcher matcher = CLASS_ATTR.matcher(html);
         while (matcher.find()) {
-            for (String token : matcher.group(1).split("\\s+")) {
+            for (String token : WHITESPACE.split(matcher.group(1))) {
                 String value = token.trim();
                 if (value.isEmpty()) {
                     continue;

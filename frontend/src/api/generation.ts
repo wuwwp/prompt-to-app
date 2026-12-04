@@ -8,6 +8,23 @@ export interface ChatMessageItem {
   versionNo: number | null
 }
 
+export interface ElementSelection {
+  selector: string
+  tag: string
+  text: string
+  pagePath: string
+}
+
+export interface TaskCreatePayload {
+  type?: string
+  selector?: string
+  tag?: string
+  text?: string
+  pagePath?: string
+  retryMessageId?: number
+  instruction?: string
+}
+
 export interface TaskItem {
   id: number
 }
@@ -80,15 +97,7 @@ export const chatApi = {
 export const taskApi = {
   create: (
     appId: number,
-    payload: {
-      type?: string
-      selector?: string
-      tag?: string
-      text?: string
-      pagePath?: string
-      retryMessageId?: number
-      instruction?: string
-    },
+    payload: TaskCreatePayload,
   ) =>
     request<TaskItem>({
       url: `/apps/${appId}/tasks`,

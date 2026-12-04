@@ -8,6 +8,7 @@ import StagePanel from '../components/workspace/StagePanel.vue'
 import VersionPanel from '../components/workspace/VersionPanel.vue'
 import DeployPanel from '../components/workspace/DeployPanel.vue'
 import StatusDot from '../components/StatusDot.vue'
+import type { ElementSelection } from '../api/generation'
 import { useAppWorkspace } from '../composables/useAppWorkspace'
 import { formatDateTime } from '../utils/date'
 
@@ -67,13 +68,7 @@ async function refresh() {
   await refreshAll()
 }
 
-async function applyEdit(payload: {
-  selector: string
-  tag: string
-  text: string
-  pagePath: string
-  instruction: string
-}) {
+async function applyEdit(payload: ElementSelection & { instruction: string }) {
   await startEdit(payload, payload.instruction)
 }
 

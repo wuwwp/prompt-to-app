@@ -82,6 +82,29 @@ public class SpringAiModelGateway implements ModelGateway {
     }
 
     @Override
+    public ModelReply complete(String system, String user) {
+        if (chatClient == null) {
+            throw new GenerationException("MODEL_NOT_CONFIGURED", "模型服务未配置，请检查 ONETOALL_AI_API_KEY");
+        }
+        try {
+            ChatResponse response = chatClient.prompt()
+                    .options(optionsBuilder)
+                    .system(system)
+                    .user(user)
+                    .call()
+                    .chatResponse();
+            AtomicInteger promptTokens = new AtomicInteger();
+            AtomicInteger completionTokens = new AtomicInteger();
+            collectUsage(response, promptTokens, completionTokens);
+            return new ModelReply(textOf(response), promptTokens.get(), completionTokens.get());
+        } catch (ClientGoneException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            throw translate(ex);
+        }
+    }
+
+    @Override
     public String modelName() {
         return model;
     }

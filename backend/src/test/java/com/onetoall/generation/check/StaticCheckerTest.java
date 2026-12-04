@@ -23,9 +23,9 @@ class StaticCheckerTest {
     @Test
     void rejectsUnknownExternalHost() {
         String html = page("""
-                <h1 data-oid="title-1">待办</h1>
-                <p data-oid="hint-1">提示</p>
-                <button data-oid="btn-1">添加</button>
+                <h1>待办</h1>
+                <p>提示</p>
+                <button>添加</button>
                 <script src="https://evil.example.com/x.js"></script>
                 """);
 
@@ -38,9 +38,9 @@ class StaticCheckerTest {
     void rejectsMissingLocalReference() {
         Map<String, String> files = new LinkedHashMap<>();
         files.put("index.html", page("""
-                <h1 data-oid="title-1">待办</h1>
-                <p data-oid="hint-1">提示</p>
-                <button data-oid="btn-1">添加</button>
+                <h1>待办</h1>
+                <p>提示</p>
+                <button>添加</button>
                 <link rel="stylesheet" href="missing.css">
                 """));
 
@@ -82,9 +82,9 @@ class StaticCheckerTest {
     @Test
     void rejectsReferenceOutsideThePlan() {
         String html = page("""
-                <h1 data-oid="title-1">待办</h1>
-                <p data-oid="hint-1">提示</p>
-                <button data-oid="btn-1">添加</button>
+                <h1>待办</h1>
+                <p>提示</p>
+                <button>添加</button>
                 <link rel="stylesheet" href="style.css">
                 """);
 
@@ -97,9 +97,9 @@ class StaticCheckerTest {
     @Test
     void scriptReferencingMissingIdIsReported() {
         String html = page("""
-                <h1 data-oid="title-1">时钟</h1>
-                <p data-oid="hint-1">提示</p>
-                <button data-oid="btn-1">按钮</button>
+                <h1>时钟</h1>
+                <p>提示</p>
+                <button>按钮</button>
                 <script>document.getElementById('clock').textContent = '12:00';</script>
                 """);
 
@@ -110,9 +110,9 @@ class StaticCheckerTest {
     @Test
     void scriptReferencingExistingIdPasses() {
         String html = page("""
-                <h1 data-oid="title-1" id="clock">时钟</h1>
-                <p data-oid="hint-1">提示</p>
-                <button data-oid="btn-1">按钮</button>
+                <h1 id="clock">时钟</h1>
+                <p>提示</p>
+                <button>按钮</button>
                 <script>document.getElementById('clock').textContent = '12:00';</script>
                 """);
 
@@ -122,9 +122,9 @@ class StaticCheckerTest {
     private Map<String, String> validFiles() {
         Map<String, String> files = new LinkedHashMap<>();
         files.put("index.html", page("""
-                <h1 data-oid="title-1">待办</h1>
-                <p data-oid="hint-1">今天要做什么？</p>
-                <button data-oid="btn-1">添加</button>
+                <h1>待办</h1>
+                <p>今天要做什么？</p>
+                <button>添加</button>
                 <link rel="stylesheet" href="style.css">
                 <script src="app.js"></script>
                 """));

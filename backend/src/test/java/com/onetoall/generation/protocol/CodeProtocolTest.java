@@ -17,7 +17,7 @@ class CodeProtocolTest {
                 Here is the file:
                 ```html
                 <!doctype html>
-                <html><body><h1 data-oid="title-1">Hi</h1></body></html>
+                <html><body><h1>Hi</h1></body></html>
                 ```
                 and a smaller block:
                 ```css
@@ -27,7 +27,7 @@ class CodeProtocolTest {
 
         String code = protocol.extractCode(raw, "html");
 
-        assertThat(code).startsWith("<!doctype html>").contains("title-1").doesNotContain("```");
+        assertThat(code).startsWith("<!doctype html>").contains("Hi").doesNotContain("```");
     }
 
     @Test

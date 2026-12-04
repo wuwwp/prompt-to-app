@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { IconEdit, IconLaunch, IconRefresh } from '@arco-design/web-vue/es/icon'
 import type { GenerationState } from '../../composables/useAppWorkspace'
+import type { ElementSelection } from '../../api/generation'
 import { formatBytes } from '../../utils/format'
 
 const props = defineProps<{
@@ -18,13 +19,13 @@ const props = defineProps<{
 const emit = defineEmits<{
   refresh: []
   start: []
-  edit: [payload: { selector: string; tag: string; text: string; pagePath: string; instruction: string }]
+  edit: [payload: ElementSelection & { instruction: string }]
 }>()
 
 const frameReady = ref(false)
 const frame = ref<HTMLIFrameElement | null>(null)
 const editing = ref(false)
-const selected = ref<{ selector: string; tag: string; text: string; pagePath: string } | null>(null)
+const selected = ref<ElementSelection | null>(null)
 const missed = ref(false)
 const editInstruction = ref('')
 
@@ -152,7 +153,6 @@ function openPreview() {
           <a-button
             size="mini"
             :type="editing ? 'primary' : 'text'"
-            :disabled="generating"
             @click="toggleEditing"
           >
             <IconEdit class="icon" />
@@ -171,8 +171,7 @@ function openPreview() {
         <template v-if="selected">
           <div class="edit-target">
             <span class="eyebrow">已选中</span>
-            <span class="mono edit-target">{{ selected.tag }}<template v-if="selected.text"> · {{ selected.text }}</template></span>
-            <span v-if="selected.text" class="edit-preview ellipsis">{{ selected.text }}</span>
+            <span class="mono">{{ selected.tag }}<template v-if="selected.text"> · {{ selected.text }}</template></span>
           </div>
           <div class="edit-input">
             <a-input
@@ -289,12 +288,6 @@ function openPreview() {
   min-width: 0;
   font-size: 11px;
   color: var(--ink);
-}
-
-.edit-preview {
-  min-width: 0;
-  font-size: 11px;
-  color: var(--ink-3);
 }
 
 .edit-input {

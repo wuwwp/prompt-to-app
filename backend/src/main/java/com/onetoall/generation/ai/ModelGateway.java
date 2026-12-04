@@ -12,5 +12,8 @@ public interface ModelGateway {
 
     ModelReply stream(String system, String user, Consumer<String> onDelta);
 
+    /** 不流式的一次完整调用；编辑动作循环只需要最终文本。 */
+    ModelReply complete(String system, String user);
+
     String modelName();
 }

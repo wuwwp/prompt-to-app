@@ -10,6 +10,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.IntConsumer;
 
 /**
@@ -32,10 +33,12 @@ public class EditAgent {
     }
 
     public record Result(Map<String, String> files, List<String> changedFiles, int steps,
-                         int promptTokens, int completionTokens, String stopReason) {
+                         int promptTokens, int completionTokens, String stopReason,
+                         List<String> errors) {
     }
 
-    public Result run(Request request, IntConsumer onProgress) {
+    public Result run(Request request, Function<Map<String, String>, List<String>> check,
+                      IntConsumer onProgress) {
         EditWorkspace workspace = new EditWorkspace(request.files());
         StringBuilder transcript = new StringBuilder();
         int steps = 0;
@@ -44,15 +47,15 @@ public class EditAgent {
         long deadline = System.currentTimeMillis() + properties.edit().maxSeconds() * 1000L;
         int maxSteps = Math.max(1, properties.edit().maxSteps());
         String stopReason = "steps";
+        List<String> checkErrors = List.of();
+        boolean repaired = false;
 
         while (steps < maxSteps && System.currentTimeMillis() < deadline) {
             steps++;
             String user = EditPrompts.user(request.instruction(), request.selector(),
                     request.tag(), request.text(), request.pagePath(), request.history(),
                     transcript.toString());
-            ModelGateway.ModelReply reply = modelGateway.stream(EditPrompts.SYSTEM, user,
-                    chunk -> {
-                    });
+            ModelGateway.ModelReply reply = modelGateway.complete(EditPrompts.SYSTEM, user);
             promptTokens += reply.promptTokens();
             completionTokens += reply.completionTokens();
 
@@ -73,15 +76,25 @@ public class EditAgent {
             onProgress.accept(steps);
 
             if (EditAction.FINISH.equals(action.action())) {
-                stopReason = "finish";
-                break;
+                checkErrors = check.apply(workspace.files());
+                if (checkErrors.isEmpty()) {
+                    stopReason = "finish";
+                    break;
+                }
+                if (repaired) {
+                    stopReason = "check_failed";
+                    break;
+                }
+                repaired = true;
+                transcript.append("\n检查未通过：").append(trim(String.join("；", checkErrors)))
+                        .append("\n请修复后再次调用 finish。\n");
             }
         }
         if (!"finish".equals(stopReason) && System.currentTimeMillis() >= deadline) {
             stopReason = "timeout";
         }
         return new Result(workspace.files(), workspace.changedFiles(), steps,
-                promptTokens, completionTokens, stopReason);
+                promptTokens, completionTokens, stopReason, checkErrors);
     }
 
     private String execute(EditWorkspace workspace, EditAction action) {

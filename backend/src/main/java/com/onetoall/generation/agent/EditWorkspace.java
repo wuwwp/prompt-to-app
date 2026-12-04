@@ -3,7 +3,6 @@ package com.onetoall.generation.agent;
 import com.onetoall.generation.protocol.FilePaths;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +23,7 @@ public final class EditWorkspace {
     private final Set<String> changed = new LinkedHashSet<>();
 
     public EditWorkspace(Map<String, String> files) {
-        this.files = new LinkedHashMap<>(files);
+        this.files = files;
     }
 
     public String list(String dir) {
@@ -91,7 +90,7 @@ public final class EditWorkspace {
         List<String> hits = new ArrayList<>();
         for (String target : targets) {
             String content = files.get(target);
-            if (content == null) {
+            if (content == null || !content.contains(query)) {
                 continue;
             }
             String[] lines = content.split("\n", -1);
@@ -133,6 +132,9 @@ public final class EditWorkspace {
         }
         String updated = content.substring(0, first) + replacement
                 + content.substring(first + search.length());
+        if (updated.length() > MAX_WRITE_CHARS) {
+            return "修改后文件过大，单文件最多 " + MAX_WRITE_CHARS + " 字符";
+        }
         files.put(normalized, updated);
         changed.add(normalized);
         return "已替换 " + normalized + " 中的一处内容";
@@ -161,7 +163,7 @@ public final class EditWorkspace {
     }
 
     public Map<String, String> files() {
-        return new LinkedHashMap<>(files);
+        return java.util.Collections.unmodifiableMap(files);
     }
 
     public List<String> changedFiles() {
@@ -169,19 +171,6 @@ public final class EditWorkspace {
     }
 
     private static String safeDir(String dir) {
-        if (dir == null || dir.isBlank() || ".".equals(dir.trim()) || "./".equals(dir.trim())) {
-            return "";
-        }
-        String value = dir.trim().replace('\\', '/');
-        while (value.startsWith("./")) {
-            value = value.substring(2);
-        }
-        if (value.startsWith("/") || value.contains("..")) {
-            throw new IllegalArgumentException("目录必须位于应用内");
-        }
-        if (!value.endsWith("/")) {
-            value += "/";
-        }
-        return value;
+        return FilePaths.normalizeDir(dir);
     }
 }

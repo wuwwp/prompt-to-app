@@ -4,6 +4,7 @@ import com.onetoall.app.entity.App;
 import com.onetoall.app.mapper.AppMapper;
 import com.onetoall.common.exception.BusinessException;
 import com.onetoall.config.AppProperties;
+import com.onetoall.support.TestAppProperties;
 import com.onetoall.deploy.dto.DeployVO;
 import com.onetoall.deploy.entity.Deploy;
 import com.onetoall.deploy.mapper.DeployMapper;
@@ -53,13 +54,7 @@ class DeployServiceTest {
         appMapper = mock(AppMapper.class);
         appVersionMapper = mock(AppVersionMapper.class);
         versionService = mock(VersionService.class);
-        AppProperties properties = new AppProperties(
-                new AppProperties.Jwt("secret", 3600, "token", false),
-                new AppProperties.Admin("", ""),
-                new AppProperties.Generation(2, 180),
-                new AppProperties.Edit(12, 120),
-                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"),
-                new AppProperties.Deploy(tempDir.toString(), "http://deploy.test"));
+        AppProperties properties = TestAppProperties.withDeployRoot(tempDir.toString());
         TransactionTemplate transactionTemplate =
                 new TransactionTemplate(mock(PlatformTransactionManager.class));
         deployService = new DeployService(deployMapper, appMapper, appVersionMapper,

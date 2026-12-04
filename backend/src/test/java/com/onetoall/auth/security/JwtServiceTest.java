@@ -2,6 +2,7 @@ package com.onetoall.auth.security;
 
 import com.onetoall.common.security.UserPrincipal;
 import com.onetoall.config.AppProperties;
+import com.onetoall.support.TestAppProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -27,13 +28,8 @@ class JwtServiceTest {
     @BeforeEach
     void setUp() {
         when(redis.opsForValue()).thenReturn(ops);
-        AppProperties properties = new AppProperties(
-                new AppProperties.Jwt("0123456789abcdef0123456789abcdef", 3600, "token", false),
-                new AppProperties.Admin("", ""),
-                new AppProperties.Generation(2, 180),
-                new AppProperties.Edit(12, 120),
-                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"),
-                new AppProperties.Deploy("./data/deploy-test", "http://127.0.0.1:8081"));
+        AppProperties properties =
+                TestAppProperties.withJwtSecret("0123456789abcdef0123456789abcdef");
         jwtService = new JwtService(properties, redis);
     }
 
@@ -66,13 +62,7 @@ class JwtServiceTest {
 
     @Test
     void shortSecretFailsFast() {
-        AppProperties bad = new AppProperties(
-                new AppProperties.Jwt("short", 3600, "token", false),
-                new AppProperties.Admin("", ""),
-                new AppProperties.Generation(2, 180),
-                new AppProperties.Edit(12, 120),
-                new AppProperties.Preview(8081, "127.0.0.1", "http://127.0.0.1:8081"),
-                new AppProperties.Deploy("./data/deploy-test", "http://127.0.0.1:8081"));
+        AppProperties bad = TestAppProperties.withJwtSecret("short");
 
         assertThatThrownBy(() -> new JwtService(bad, redis))
                 .isInstanceOf(IllegalStateException.class);

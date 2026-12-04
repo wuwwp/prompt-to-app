@@ -4,6 +4,7 @@ import com.onetoall.config.AppProperties;
 import com.onetoall.deploy.service.DeployService;
 import com.onetoall.deploy.service.DeployService.DeployedSite.Status;
 import com.onetoall.generation.entity.AppVersion;
+import com.onetoall.generation.protocol.FilePaths;
 import com.onetoall.generation.protocol.GeneratedResources;
 import com.onetoall.generation.service.VersionService;
 import com.sun.net.httpserver.HttpExchange;
@@ -22,7 +23,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -116,7 +116,8 @@ public class PreviewServer {
                     sendText(exchange, 403, "链接已失效");
                     return;
                 }
-                version = versionService.latestWithSnapshot(appId);
+                // 先取投影，命中缓存时完全不读 snapshot 正文
+                version = versionService.latest(appId);
             } else {
                 int versionNo;
                 try {
@@ -138,8 +139,17 @@ public class PreviewServer {
             if (snapshotCache.size() > MAX_CACHED_SNAPSHOTS) {
                 snapshotCache.clear();
             }
-            Map<String, String> snapshot = snapshotCache.computeIfAbsent(version.getId(),
-                    id -> versionService.snapshot(version));
+            Map<String, String> snapshot = snapshotCache.get(version.getId());
+            if (snapshot == null) {
+                AppVersion full = version.getSnapshot() == null
+                        ? versionService.findById(version.getId()) : version;
+                if (full == null) {
+                    sendText(exchange, 404, "版本不存在");
+                    return;
+                }
+                snapshot = versionService.snapshot(full);
+                snapshotCache.put(version.getId(), snapshot);
+            }
             serveFromMap(exchange, path, segments, 5, snapshot, mode);
         } finally {
             exchange.close();
@@ -307,9 +317,8 @@ public class PreviewServer {
             Map.entry("woff2", "font/woff2"));
 
     private static String contentType(String path) {
-        int dot = path.lastIndexOf('.');
-        String extension = dot < 0 ? "" : path.substring(dot + 1).toLowerCase(Locale.ROOT);
-        return CONTENT_TYPES.getOrDefault(extension, "text/plain; charset=utf-8");
+        return CONTENT_TYPES.getOrDefault(FilePaths.extension(path),
+                "text/plain; charset=utf-8");
     }
 
     private static void sendText(HttpExchange exchange, int status, String body) throws IOException {

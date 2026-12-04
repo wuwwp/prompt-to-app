@@ -78,23 +78,23 @@ public class EditService {
             EditAgent.Result result = editAgent.run(new EditAgent.Request(
                     instruction, payload.selector(), payload.tag(), payload.text(),
                     payload.pagePath(), files, history),
+                    this::staticCheck,
                     step -> taskService.updateProgress(taskId,
                             20 + Math.min(60, step * 6)));
             promptTokens = result.promptTokens();
             completionTokens = result.completionTokens();
 
+            if ("check_failed".equals(result.stopReason())) {
+                sink.check(false, result.errors());
+                throw new GenerationException("CHECK_FAILED",
+                        String.join("；", result.errors()));
+            }
             if (!"finish".equals(result.stopReason())) {
                 throw new GenerationException("EDIT_NOT_FINISHED",
                         "这次修改没有完成，可以换个说法再试");
             }
             if (result.changedFiles().isEmpty()) {
                 throw new GenerationException("NO_CHANGES", "这次没有修改任何文件");
-            }
-
-            List<String> errors = check(result);
-            if (!errors.isEmpty()) {
-                sink.check(false, errors);
-                throw new GenerationException("CHECK_FAILED", String.join("；", errors));
             }
             sink.check(true, List.of());
 
@@ -148,12 +148,12 @@ public class EditService {
         }
     }
 
-    private List<String> check(EditAgent.Result result) {
+    private List<String> staticCheck(Map<String, String> files) {
         List<String> errors = new ArrayList<>();
-        for (String path : result.changedFiles()) {
-            errors.addAll(staticChecker.checkFile(path, result.files().get(path)));
+        for (Map.Entry<String, String> entry : files.entrySet()) {
+            errors.addAll(staticChecker.checkFileForEdit(entry.getKey(), entry.getValue()));
         }
-        errors.addAll(staticChecker.checkProduct(result.files()));
+        errors.addAll(staticChecker.checkProduct(files));
         return errors;
     }
 

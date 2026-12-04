@@ -52,7 +52,9 @@ public class TaskService {
                         "请先选中要修改的元素");
             }
             payload = TaskPayload.forEdit(request.selector().trim(),
-                    trim(request.tag()), trim(request.text()), trim(request.pagePath()));
+                    StringUtils.trimWhitespace(request.tag()),
+                    StringUtils.trimWhitespace(request.text()),
+                    StringUtils.trimWhitespace(request.pagePath()));
         }
         if (StringUtils.hasText(idempotencyKey)) {
             if (idempotencyKey.length() > 64) {
@@ -240,7 +242,4 @@ public class TaskService {
         }
     }
 
-    private static String trim(String value) {
-        return value == null ? null : value.trim();
-    }
 }
