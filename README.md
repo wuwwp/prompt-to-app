@@ -19,11 +19,13 @@ JDK 21 · Spring Boot 4.2 · Spring AI 2.1 · MyBatis-Plus · MySQL · Redis · 
 
 ## 项目状态
 
-阶段 1（生成闭环）与阶段 2（编辑与版本）已完成：描述需求生成多文件网页应用，产物经过静态与浏览器运行检查；预览里点选元素即可局部修改，每次修改都是一个新版本，可对比上一版、随时回滚。进度见 [docs/STATUS.md](docs/STATUS.md)，路线见 [docs/ROADMAP.md](docs/ROADMAP.md)。
+阶段 3（部署发布）已完成：描述需求生成多文件网页应用，产物经过静态与浏览器运行检查；预览里点选元素即可局部修改，每次修改都是一个新版本，可对比上一版、随时回滚；发布到应用固定地址，支持下线与源码下载。编辑链路已改为模型工具循环（`docs/modules/EDITING.md`）。下一步是阶段 4（任务化与配额）。进度见 [docs/STATUS.md](docs/STATUS.md)，路线见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
 ## 文档
 
-- [架构设计](docs/ARCHITECTURE.md)
+- [总体架构](docs/ARCHITECTURE.md)
+- [技术栈](docs/TECH_STACK.md)
+- [模块设计：生成](docs/modules/GENERATION.md)、[编辑](docs/modules/EDITING.md)、[预览与发布](docs/modules/PUBLISHING.md)
 - [需求与验收](docs/REQUIREMENTS.md)
 - [接口约定](docs/API.md)
 - [数据库设计](docs/DATABASE.md)
@@ -78,9 +80,12 @@ ssh -N -L 3307:127.0.0.1:3307 -L 6381:127.0.0.1:6381 <user>@<dev-host>
 ## 目录结构
 
 ```
-backend/    Spring Boot 服务
-frontend/   Vue 3 管理界面
-docs/       设计、需求、路线与工程记录
+backend/      Spring Boot 服务与预览服务
+frontend/     Vue 3 管理界面
+docs/         架构、需求、路线、模块设计与工程记录
+  modules/    生成、编辑、预览与发布的内部设计
+deploy/       docker-compose 与 Nginx 示例
+experiments/  Vue 产物 A/B 试点原型
 ```
 
 ## 许可

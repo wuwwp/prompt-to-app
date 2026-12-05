@@ -4,29 +4,28 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目概览
 
-OneToAll（一生万物）：用自然语言生成可运行网页应用，支持点选修改、版本回滚与一键部署。Java 后端 + Vue 前端，单仓库。
+OneToAll（一生万物）：用自然语言生成可运行网页应用，支持点选修改、版本回滚与一键部署。Java 后端 + Vue 前端，单仓库；产品与验收标准见 `docs/REQUIREMENTS.md`。
 
-## 先读
+本文件是唯一常驻文档。其余文档按需读，**不要用 `@` 导入**（导入会常驻上下文）；先读下表的「读哪节」，需要时再全文。
 
-- 开工前读 @docs/STATUS.md（当前阶段、交接记录、下一步）
-- 改设计前读 @docs/DECISIONS.md（已做过的取舍与代价，不要重复推翻）
-- 实现前读 @docs/ARCHITECTURE.md（功能、技术栈、数据模型、部署）
-- 改编辑链路前读 @docs/EDIT_AGENT.md（工具循环、沙箱、预算、健康检查）
-- 需求与验收标准见 @docs/REQUIREMENTS.md（R1–R27、N1–N7）
-- 接口约定见 @docs/API.md，表结构见 @docs/DATABASE.md
-- 排期看 @docs/ROADMAP.md（七个阶段，按顺序推进，每阶段结束可演示）
-- 排查历史问题看 @docs/ENGINEERING_LOG.md，性能前后数字看 @docs/PERFORMANCE.md
-- 本地虚拟机、端口与凭据见 `docs/internal/env.md`；`docs/internal/` 由 .gitignore 排除
+## 文档地图
 
-## 文档维护
-
-- 所有文档和本文件由 AI 主动维护：功能、接口、表结构、部署变化后同步更新
-- 阶段完成时按 @docs/STATUS.md 的检查清单执行：勾选 REQUIREMENTS §4、更新 ROADMAP、追加 ENGINEERING_LOG、写交接记录；完成后提示用户执行 `/compact`
-- 公开文档面向使用者与开发者，描述项目本身；参考来源写在内部笔记里
-- 解决非显而易见的问题后，按「现象 → 原因 → 方案 → 验证」追加到 ENGINEERING_LOG
-- 性能优化必须把前后数字写入 `docs/PERFORMANCE.md`：结构性指标（事件数、查询数、扫描次数）优先，耗时指标注明测试环境与口径
-- 被纠正后，把可复用的规则补进本文件；某条规则已不能防止错误时删掉它
-- 提交前用 `git status` 确认只包含公开文档与代码
+| 文档 | 什么时候读 | 读哪节 |
+|---|---|---|
+| `docs/STATUS.md` | 开工前 | 「当前」 |
+| `docs/modules/GENERATION.md` | 改生成、静态/运行检查、上下文 | 调用链、改动禁区 |
+| `docs/modules/EDITING.md` | 改点选、编辑提示词、工具循环 | 全部 |
+| `docs/modules/PUBLISHING.md` | 改预览、签名令牌、发布、下载 | 全部 |
+| `docs/ARCHITECTURE.md` | 需要全局视图或数据模型 | 核心设计、数据模型 |
+| `docs/DECISIONS.md` | 要推翻已有设计 | 「按模块查」→ 对应 D 编号 |
+| `docs/REQUIREMENTS.md` | 验收、确认范围 | 对应 R 条目、§3 不做 |
+| `docs/ROADMAP.md` | 排期、看阶段目标 | 当前阶段 |
+| `docs/ENGINEERING_LOG.md` | 排查历史问题 | 「按模块查」→ 对应 P 编号 |
+| `docs/PERFORMANCE.md` | 做性能改动 | 对应行 |
+| `docs/TECH_STACK.md` | 加依赖、换版本 | 一览、升级注意 |
+| `docs/API.md` / `docs/DATABASE.md` | 改接口或表 | 对应节 |
+| `docs/DESIGN.md` | 改前端界面 | 全部 |
+| `docs/internal/env.md` | 环境、端口与凭据 | 全部（不入库） |
 
 ## 架构不变量
 
@@ -47,9 +46,8 @@ OneToAll（一生万物）：用自然语言生成可运行网页应用，支持
 - 编辑（点选与文本修改）走模型工具循环（列目录、读文件、搜索、替换、整文件写入、完成）；生成仍走固定链路
 - 工具集固定为 `list_files` / `read_file` / `search` / `replace_in_file` / `write_file` / `finish`，动作由 `EditActionParser` 校验；不提供删除文件、执行命令、访问网络
 - 工具只能访问当前应用目录；路径 normalize 后必须仍在根内，拒绝绝对路径、`..`、符号链接逃逸；单文件与总写入有上限
-- 编辑预算由 `app.edit.max-steps` / `max-seconds` 控制（默认 12 / 120），超预算强制结束并失败
+- 编辑预算由 `app.edit.max-steps` / `max-seconds` 控制（默认 12 / 120），超预算强制结束；任何失败都不写版本，磁盘保持原样
 - `replace_in_file` 的 `search` 必须在目标文件中恰好出现一次；大改由模型判断是否用 `write_file`，平台不设“多少行算大改”
-- 工具步数与总时长有硬上限，超限强制结束；任何失败都不写版本，磁盘保持原样
 - 编辑保存前只做通用健康检查（解析、构建、页面打开、控制台错误、确实有改动）；不做文字、样式、截图等意图校验，改得对不对由用户判断
 - `data-oid` 已删除：生成提示词、检查器、索引、去重和编辑器都不再要求；选择上下文 = CSS 选择器 + 标签 + 当前文字 + 页面路径
 - 点选修改走工具循环；文本修改仍走整树生成，尚未统一；最近一次选择上下文会附到下一轮生成，助手消息不进上下文
@@ -69,19 +67,16 @@ OneToAll（一生万物）：用自然语言生成可运行网页应用，支持
 - 模型调用返回额度不足或欠费错误时，立即告知用户
 - 默认模型 `qwen3.8-flash`（`ONETOALL_AI_MODEL` 可换），请求固定带 `enable_thinking=false`，思考 token 也计费且生成代码用不上
 
-## 构建与测试
+## 验证命令
 
 ```bash
-cd deploy && docker compose up -d          # MySQL 3307 / Redis 6381
-cd backend && mvn test                     # 单元测试
-cd backend && bash run-local.sh            # 读取 ../.env.local，监听 8123
-cd frontend && npm run dev                 # 5173，/api 代理到 8123
-cd frontend && npm run build
-
-cd experiments/vue-mode && npm install     # 仅首次
-cd experiments/vue-mode && node run.mjs    # Vue A/B 试点，需要模型 Key 与本机 Edge
+cd backend && mvn test          # 单元测试
+cd frontend && npm run build    # 类型检查与打包
+cd backend && bash run-local.sh # 启动后端，完整运行说明见 README.md
 ```
 
-运行检查默认使用本机 Edge（`ONETOALL_BROWSER_CHANNEL=msedge`），没有浏览器时自动跳过；不会在启动时下载 Chromium。
+## 文档维护
 
-数据库在远程机器时，先做 SSH 本地转发：`ssh -N -L 3307:127.0.0.1:3307 -L 6381:127.0.0.1:6381 <user>@<host>`。
+- 功能、接口、表结构、部署变化后同步对应文档：模块文档只写现状，历史与踩坑进 `ENGINEERING_LOG.md`
+- 阶段结束：勾选 `REQUIREMENTS.md` §4、更新 `ROADMAP.md`、在 `STATUS.md` 写交接、追加 `ENGINEERING_LOG.md`；完成后提示用户执行 `/compact`
+- 非显而易见的问题按「现象 → 原因 → 方案 → 验证」进 `ENGINEERING_LOG.md`；性能优化写 `PERFORMANCE.md`；被纠正后把可复用的规则补进本文件，失效的规则删掉
