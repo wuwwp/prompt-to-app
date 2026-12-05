@@ -14,6 +14,7 @@ MySQL 8.4，字符集 `utf8mb4`，排序规则 `utf8mb4_0900_ai_ci`，时区 `+0
 | `chat_message` | 对话记录 |
 | `quota_account` | 配额余额与每日用量 |
 | `quota_log` | 配额变动流水 |
+| `outbox_message` | 本地消息表：待发送 / 已发送的任务消息 |
 | `deploy` | 部署记录 |
 
 ## DDL
@@ -111,6 +112,21 @@ create table generation_task
     unique key uk_idempotency (idempotency_key),
     key idx_app_created (app_id, id),
     key idx_status_created (status, created_at)
+) engine = innodb;
+
+create table outbox_message
+(
+    id              bigint       not null auto_increment comment '主键，同时作为消息 id',
+    type            varchar(64)  not null comment '消息类型，决定发送目标，目前只有 task.run',
+    payload         text         not null comment '消息体 JSON',
+    status          varchar(16)  not null default 'pending' comment 'pending / sent',
+    attempts        int          not null default 0 comment '已尝试发送次数',
+    next_attempt_at datetime     not null comment '下一次允许发送的时间，失败后按指数退避',
+    last_error      varchar(500) not null default '' comment '最近一次发送失败的原因',
+    sent_at         datetime     null comment '确认发送成功的时间',
+    created_at      datetime     not null default current_timestamp,
+    primary key (id),
+    key idx_outbox_due (status, next_attempt_at)
 ) engine = innodb;
 
 create table chat_message

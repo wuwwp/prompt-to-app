@@ -78,6 +78,20 @@ public class QuotaService {
     }
 
     /**
+     * 任务结束后统一结算：成功按 token 多退少补，失败或取消全额退还。只结算一次。
+     */
+    public void settleOrRefund(GenerationTask task) {
+        if (task == null || !task.isFinished()) {
+            return;
+        }
+        if (GenerationTask.STATUS_SUCCEEDED.equals(task.getStatus())) {
+            settle(task);
+        } else {
+            refund(task);
+        }
+    }
+
+    /**
      * 失败或取消：预扣全额退还，当日次数也退回去。
      */
     public void refund(GenerationTask task) {

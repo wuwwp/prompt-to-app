@@ -134,8 +134,8 @@ public class TaskService {
                 .set(GenerationTask::getReservedPoints, reserved));
 
         chatService.add(appId, principal.id(), ChatMessage.ROLE_USER, instruction, task.getId());
-        // 提交后再投递，后台消费者不会读到还没提交的任务
-        taskQueue.enqueueAfterCommit(task.getId());
+        // 与任务同事务写本地消息表：任务提交失败则消息不落库，消息发不出去则任务还在库里
+        taskQueue.enqueue(task.getId());
         return TaskVO.from(task);
     }
 
@@ -276,34 +276,61 @@ public class TaskService {
         if (task == null) {
             return;
         }
-        quotaService.refund(task);
-        taskSupport.restoreAppStatus(task.getAppId());
-        eventStore.append(taskId, "error",
-                SseGenerationSink.errorData("CANCELED", "任务已取消"));
-        taskRuntime.clearAlive(taskId);
-        taskRuntime.clearCancel(taskId);
+        closeAndRefund(task, "CANCELED", "任务已取消");
     }
 
     /**
      * 消费者崩溃后留下的任务：状态还是运行中，但存活键已经过期。
      */
-    public void failStale(GenerationTask task) {
-        String message = "服务中断，任务已中止，请重新发起";
-        // 条件更新：扫描到判定的这段时间里任务可能刚好成功，不能把成功改成失败
+    public void failStale(Long taskId) {
+        failUnfinished(taskId, "TASK_FAILED", "服务中断，任务已中止，请重新发起",
+                GenerationTask.STATUS_RUNNING);
+    }
+
+    /** 消息重试次数用尽：任务还没结束，就地失败并全额退款。 */
+    public void failDead(Long taskId) {
+        failUnfinished(taskId, "TASK_FAILED", "任务多次处理失败，已停止重试",
+                GenerationTask.STATUS_QUEUED, GenerationTask.STATUS_RUNNING);
+    }
+
+    /** 排队过久仍没有消费者处理：多半是队列长期不可用，失败比无限期挂在排队里好。 */
+    public void failQueuedTimeout(Long taskId) {
+        failUnfinished(taskId, "TASK_FAILED", "任务排队超时，请重新发起",
+                GenerationTask.STATUS_QUEUED);
+    }
+
+    /** 执行中抛出未预料异常：与其它失败一样走条件更新、退款和事件收尾。 */
+    public void failRunning(Long taskId, String code, String message) {
+        failUnfinished(taskId, code, message, GenerationTask.STATUS_RUNNING);
+    }
+
+    /**
+     * 条件更新成失败：扫描或重试判定期间任务可能刚好结束，不能把成功改成失败。
+     * 只有真正改成失败的那一次才退款、恢复应用状态、补发事件。
+     */
+    private void failUnfinished(Long taskId, String code, String message, String... statuses) {
         int rows = taskMapper.update(null, Wrappers.<GenerationTask>lambdaUpdate()
-                .eq(GenerationTask::getId, task.getId())
-                .eq(GenerationTask::getStatus, GenerationTask.STATUS_RUNNING)
+                .eq(GenerationTask::getId, taskId)
+                .in(GenerationTask::getStatus, (Object[]) statuses)
                 .set(GenerationTask::getStatus, GenerationTask.STATUS_FAILED)
                 .set(GenerationTask::getErrorMessage, message)
                 .set(GenerationTask::getFinishedAt, LocalDateTime.now()));
         if (rows == 0) {
             return;
         }
-        GenerationTask latest = taskMapper.selectById(task.getId());
-        quotaService.refund(latest == null ? task : latest);
+        GenerationTask latest = taskMapper.selectById(taskId);
+        if (latest == null) {
+            return;
+        }
+        closeAndRefund(latest, code, message);
+    }
+
+    /** 任务进入终态后的统一收尾：退还预扣、恢复应用状态、补事件、清运行时标记。 */
+    private void closeAndRefund(GenerationTask task, String code, String message) {
+        quotaService.refund(task);
         taskSupport.restoreAppStatus(task.getAppId());
         eventStore.append(task.getId(), "error",
-                SseGenerationSink.errorData("TASK_FAILED", message));
+                SseGenerationSink.errorData(code, message));
         taskRuntime.clearAlive(task.getId());
         taskRuntime.clearCancel(task.getId());
     }

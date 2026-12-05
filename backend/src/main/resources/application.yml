@@ -16,6 +16,27 @@ spring:
       port: ${ONETOALL_REDIS_PORT:6381}
       password: ${ONETOALL_REDIS_PASSWORD:}
       database: ${ONETOALL_REDIS_DB:0}
+  rabbitmq:
+    host: ${ONETOALL_RABBITMQ_HOST:127.0.0.1}
+    port: ${ONETOALL_RABBITMQ_PORT:5672}
+    username: ${ONETOALL_RABBITMQ_USER:onetoall}
+    password: ${ONETOALL_RABBITMQ_PASSWORD:}
+    connection-timeout: 5s
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    listener:
+      simple:
+        acknowledge-mode: manual
+        prefetch: 1
+        concurrency: ${ONETOALL_QUEUE_CONSUMERS:2}
+        max-concurrency: ${ONETOALL_QUEUE_CONSUMERS:2}
+        default-requeue-rejected: false
+    template:
+      mandatory: true
+  task:
+    scheduling:
+      pool:
+        size: 2
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -71,9 +92,15 @@ app:
     generate-reserve: ${ONETOALL_QUOTA_GENERATE_RESERVE:30}
     edit-reserve: ${ONETOALL_QUOTA_EDIT_RESERVE:20}
   queue:
-    consumers: ${ONETOALL_QUEUE_CONSUMERS:2}
     stale-seconds: ${ONETOALL_QUEUE_STALE_SECONDS:120}
-    requeue-seconds: ${ONETOALL_QUEUE_REQUEUE_SECONDS:30}
+    retry-max-attempts: ${ONETOALL_QUEUE_RETRY_MAX_ATTEMPTS:3}
+    retry-ttl-seconds: ${ONETOALL_QUEUE_RETRY_TTL_SECONDS:15}
+    queued-timeout-seconds: ${ONETOALL_QUEUE_QUEUED_TIMEOUT_SECONDS:1800}
+  outbox:
+    relay-interval-ms: ${ONETOALL_OUTBOX_RELAY_INTERVAL_MS:1000}
+    batch-size: ${ONETOALL_OUTBOX_BATCH_SIZE:20}
+    max-backoff-seconds: ${ONETOALL_OUTBOX_MAX_BACKOFF_SECONDS:60}
+    retain-hours: ${ONETOALL_OUTBOX_RETAIN_HOURS:24}
   runtime-check:
     enabled: ${ONETOALL_RUNTIME_CHECK:true}
     channel: ${ONETOALL_BROWSER_CHANNEL:msedge}

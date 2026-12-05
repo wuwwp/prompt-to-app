@@ -4,7 +4,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "app")
 public record AppProperties(Jwt jwt, Admin admin, Generation generation, Edit edit,
-                            Preview preview, Deploy deploy, Quota quota, Queue queue) {
+                            Preview preview, Deploy deploy, Quota quota, Queue queue,
+                            Outbox outbox) {
 
     public record Jwt(String secret, long ttlSeconds, String cookieName, boolean cookieSecure) {
     }
@@ -30,8 +31,15 @@ public record AppProperties(Jwt jwt, Admin admin, Generation generation, Edit ed
                         int generateReserve, int editReserve) {
     }
 
-    /** 后台任务队列：消费者线程数、标记任务失联与重投排队任务的阈值。 */
-    public record Queue(int consumers, long staleSeconds, long requeueSeconds) {
+    /**
+     * 后台任务队列：消费并发、失联与排队超时阈值，以及失败后的重试次数与延迟。
+     */
+    public record Queue(long staleSeconds, int retryMaxAttempts,
+                        long retryTtlSeconds, long queuedTimeoutSeconds) {
+    }
+
+    /** 本地消息表：每批数量、发送失败的退避上限与已发送记录的保留时长。 */
+    public record Outbox(int batchSize, int maxBackoffSeconds, int retainHours) {
     }
 
     /** 部署产物写到独立目录，由预览服务按 /apps/{key}/ 提供访问。 */

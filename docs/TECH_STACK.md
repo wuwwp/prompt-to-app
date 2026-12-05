@@ -11,9 +11,10 @@
 | 安全 | Spring Security + JJWT | 7 / 0.12.x | 鉴权、角色、令牌 |
 | AI | Spring AI（OpenAI 兼容） | 2.1.0 | 模型调用、流式 |
 | ORM | MyBatis-Plus | 3.5.18 | 显式 SQL、增量写文件树 |
-| 迁移 | Flyway | V1–V7 | 表结构与初始数据 |
+| 迁移 | Flyway | V1–V9 | 表结构与初始数据 |
 | 数据库 | MySQL | 8.4 | 业务数据 |
-| 缓存/队列 | Redis | 7 | SSE 事件、任务状态、令牌黑名单 |
+| 消息队列 | RabbitMQ + Spring AMQP | 4 / 4.2 | 后台任务、重试与死信 |
+| 缓存 | Redis | 7 | SSE 事件、存活与取消标记、令牌黑名单 |
 | 浏览器检查 | Playwright | — | 运行检查，默认用本机 Edge |
 | 前端 | Vue + TypeScript | 3.5 / 6.0 | 工作台 |
 | 构建 | Vite | 8 | 开发服务器与打包 |
@@ -28,7 +29,9 @@
 
 **MyBatis-Plus，而不是 JPA。** 文件树保存需要 `app_file` 按 `(app_id, path)` + `hash` 做新增/更新/删除的增量写入，显式 SQL 更直接；版本快照是 JSON 大字段，也不需要实体关系映射。代价是手写 SQL 多，表结构变更要同时改 Flyway 与实体。
 
-**Redis 的三种用途。** SSE 事件日志（`LRANGE` 回放）、任务状态与短期缓存、JWT 令牌黑名单。阶段 4 再加 Stream 作为任务队列；不引入独立消息队列（D7 语境下的容量判断，见 `ROADMAP.md`）。
+**RabbitMQ 做任务队列，而不是 Redis Stream 或 Kafka。** 任务是工作队列语义：一条一确认、失败重投、死信兜底，RabbitMQ 原生支持；Kafka 按位点消费，重试与死信要自己搭。投递可靠性用本地消息表（outbox）：任务与消息同事务落库，转发员确认 broker 收到后才标记发送，至少一次投递，消费端用任务状态机做幂等。选型对比见 `DECISIONS.md` D19。
+
+**Redis 的三种用途。** SSE 事件日志（`LRANGE` 回放）、长任务的存活与取消标记（短 TTL 键）、JWT 令牌黑名单。它不再承担排队职责。
 
 **静态多文件产物，而不是 Vue 工程。** 产物是 HTML / CSS / JS，可直接预览、下载、部署，不需要构建环境；Vue 工程只作为实验候选，10 条试点达到门槛但未产品化（D11–D13）。
 
