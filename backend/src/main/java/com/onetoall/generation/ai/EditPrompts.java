@@ -7,7 +7,8 @@ import java.util.List;
  */
 public final class EditPrompts {
 
-    private static final int MAX_TRANSCRIPT_CHARS = 6_000;
+    /** 保留最近一到两次完整观察（单个观察最多 20,000 字符）与动作摘要。 */
+    private static final int MAX_TRANSCRIPT_CHARS = 24_000;
 
     public static final String SYSTEM = """
             你是资深前端工程师，正在修改一个已经生成好的静态网页项目。

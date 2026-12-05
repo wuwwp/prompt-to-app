@@ -67,4 +67,19 @@ class EditWorkspaceTest {
 
         assertThat(hits).contains("index.html:1:").contains("app.js:1:");
     }
+
+    @Test
+    void searchReturnsVerbatimContextAroundHits() {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("style.css", "\n".repeat(50)
+                + ".btn {\n  color: blue;\n  background: red;\n}");
+        EditWorkspace workspace = new EditWorkspace(files);
+
+        String hits = workspace.search("style.css", null, "background");
+
+        assertThat(hits)
+                .contains("style.css:51: .btn {")
+                .contains("style.css:52:   color: blue;")
+                .contains("style.css:53:   background: red;");
+    }
 }

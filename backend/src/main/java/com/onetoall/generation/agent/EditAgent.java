@@ -22,7 +22,8 @@ import java.util.function.IntConsumer;
 @RequiredArgsConstructor
 public class EditAgent {
 
-    private static final int MAX_OBSERVATION_CHARS = 2_000;
+    /** 观察结果要装得下常见生成文件（多为 1–10KB），否则模型看不到要改的位置。 */
+    private static final int MAX_OBSERVATION_CHARS = 20_000;
 
     private final ModelGateway modelGateway;
     private final ObjectMapper objectMapper;
@@ -74,7 +75,7 @@ public class EditAgent {
             log.debug("edit step detail: action={} observation={}", action,
                     clip(observation, 160));
             transcript.append("\n第 ").append(steps).append(" 步\n")
-                    .append("动作：").append(action).append('\n')
+                    .append("动作：").append(describe(action)).append('\n')
                     .append("结果：").append(trim(observation)).append('\n');
             onProgress.accept(steps);
 
@@ -111,6 +112,27 @@ public class EditAgent {
             case EditAction.FINISH -> workspace.finish();
             default -> "未知动作：" + action.action();
         };
+    }
+
+    /** 只记动作要点；write_file 的完整内容不进对话，否则会挤掉前面的观察结果。 */
+    private static String describe(EditAction action) {
+        return switch (action.action()) {
+            case EditAction.LIST_FILES -> "list_files dir=" + nullToEmpty(action.dir());
+            case EditAction.READ_FILE -> "read_file path=" + action.path();
+            case EditAction.SEARCH -> "search query=" + action.query()
+                    + " path=" + nullToEmpty(action.path()) + " dir=" + nullToEmpty(action.dir());
+            case EditAction.REPLACE_IN_FILE -> "replace_in_file path=" + action.path()
+                    + " search=" + clip(action.search(), 200)
+                    + " replace=" + clip(action.replace(), 200);
+            case EditAction.WRITE_FILE -> "write_file path=" + action.path()
+                    + " content=" + (action.content() == null ? 0 : action.content().length())
+                    + " 字符";
+            default -> action.action();
+        };
+    }
+
+    private static String nullToEmpty(String text) {
+        return text == null ? "" : text;
     }
 
     private static String trim(String text) {

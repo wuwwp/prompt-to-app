@@ -3,6 +3,7 @@ package com.onetoall.generation.agent;
 import com.onetoall.generation.protocol.FilePaths;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +18,9 @@ public final class EditWorkspace {
     static final int MAX_READ_CHARS = 40_000;
     static final int MAX_WRITE_CHARS = 200_000;
     static final int MAX_SEARCH_QUERY_CHARS = 200;
-    static final int MAX_SEARCH_RESULTS = 30;
+    static final int MAX_SEARCH_RESULTS = 20;
+    /** 命中行上下各带几行原文：模型要拿逐字片段做 replace，单行且去掉缩进不够用。 */
+    static final int SEARCH_CONTEXT_LINES = 2;
 
     private final Map<String, String> files;
     private final Set<String> changed = new LinkedHashSet<>();
@@ -87,23 +90,47 @@ public final class EditWorkspace {
                 }
             }
         }
-        List<String> hits = new ArrayList<>();
+        StringBuilder hits = new StringBuilder();
+        int matched = 0;
+        boolean truncated = false;
         for (String target : targets) {
             String content = files.get(target);
             if (content == null || !content.contains(query)) {
                 continue;
             }
             String[] lines = content.split("\n", -1);
-            for (int i = 0; i < lines.length && hits.size() < MAX_SEARCH_RESULTS; i++) {
-                if (lines[i].contains(query)) {
-                    hits.add(target + ":" + (i + 1) + ": " + lines[i].trim());
+            Set<Integer> shown = new HashSet<>();
+            for (int i = 0; i < lines.length; i++) {
+                if (!lines[i].contains(query)) {
+                    continue;
+                }
+                if (matched >= MAX_SEARCH_RESULTS) {
+                    truncated = true;
+                    break;
+                }
+                matched++;
+                int from = Math.max(0, i - SEARCH_CONTEXT_LINES);
+                int to = Math.min(lines.length - 1, i + SEARCH_CONTEXT_LINES);
+                for (int j = from; j <= to; j++) {
+                    if (!shown.add(j)) {
+                        continue;
+                    }
+                    hits.append(target).append(':').append(j + 1).append(": ")
+                            .append(lines[j].stripTrailing()).append('\n');
                 }
             }
-            if (hits.size() >= MAX_SEARCH_RESULTS) {
+            if (truncated) {
                 break;
             }
         }
-        return hits.isEmpty() ? "没有找到：" + query : String.join("\n", hits);
+        if (matched == 0) {
+            return "没有找到：" + query;
+        }
+        if (truncated) {
+            hits.append("……命中超过 ").append(MAX_SEARCH_RESULTS)
+                    .append(" 处，只显示前 ").append(MAX_SEARCH_RESULTS).append(" 处\n");
+        }
+        return hits.toString().stripTrailing();
     }
 
     public String replace(String path, String search, String replacement) {
