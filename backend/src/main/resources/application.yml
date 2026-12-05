@@ -64,6 +64,16 @@ app:
   deploy:
     root: ${ONETOALL_DEPLOY_ROOT:./data/deploy}
     base-url: ${ONETOALL_DEPLOY_BASE_URL:${ONETOALL_PREVIEW_BASE_URL:http://127.0.0.1:8081}}
+  quota:
+    initial-points: ${ONETOALL_QUOTA_INITIAL:500}
+    daily-limit: ${ONETOALL_QUOTA_DAILY_LIMIT:20}
+    tokens-per-point: ${ONETOALL_QUOTA_TOKENS_PER_POINT:1000}
+    generate-reserve: ${ONETOALL_QUOTA_GENERATE_RESERVE:30}
+    edit-reserve: ${ONETOALL_QUOTA_EDIT_RESERVE:20}
+  queue:
+    consumers: ${ONETOALL_QUEUE_CONSUMERS:2}
+    stale-seconds: ${ONETOALL_QUEUE_STALE_SECONDS:120}
+    requeue-seconds: ${ONETOALL_QUEUE_REQUEUE_SECONDS:30}
   runtime-check:
     enabled: ${ONETOALL_RUNTIME_CHECK:true}
     channel: ${ONETOALL_BROWSER_CHANNEL:msedge}

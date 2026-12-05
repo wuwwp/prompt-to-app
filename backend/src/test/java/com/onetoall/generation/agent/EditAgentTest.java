@@ -36,6 +36,25 @@ class EditAgentTest {
     }
 
     @Test
+    void cancellationStopsBeforeTheNextModelCall() {
+        RecordingGateway gateway = new RecordingGateway(
+                "{\"action\":\"read_file\",\"path\":\"index.html\"}",
+                "{\"action\":\"finish\"}");
+        AppProperties properties = TestAppProperties.defaults();
+        EditAgent agent = new EditAgent(gateway, new ObjectMapper(), properties);
+        boolean[] canceled = {false};
+        Map<String, String> input = new LinkedHashMap<>(Map.of("index.html", "<h1>标题</h1>"));
+
+        EditAgent.Result result = agent.run(
+                new EditAgent.Request("改一下", "#target", "h1", "旧文字",
+                        "/index.html", input, List.of(), () -> canceled[0]),
+                changed -> List.of(), step -> canceled[0] = true);
+
+        assertThat(result.stopReason()).isEqualTo("canceled");
+        assertThat(gateway.prompts).hasSize(1);
+    }
+
+    @Test
     void writeFileContentDoesNotCrowdOutTheTranscript() {
         String content = "const value = 1;\n".repeat(700);
         RecordingGateway gateway = new RecordingGateway(
@@ -55,7 +74,7 @@ class EditAgentTest {
         EditAgent agent = new EditAgent(gateway, new ObjectMapper(), properties);
         Map<String, String> input = new LinkedHashMap<>(files);
         agent.run(new EditAgent.Request("改一下", "#target", "h1", "旧文字",
-                        "/index.html", input, List.of()),
+                        "/index.html", input, List.of(), () -> false),
                 changed -> List.of(), step -> {
                 });
     }

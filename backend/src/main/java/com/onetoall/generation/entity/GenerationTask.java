@@ -29,6 +29,10 @@ public class GenerationTask {
     private String model;
     private Integer promptTokens;
     private Integer completionTokens;
+    /** 创建任务时预扣的积分，成功按实际 token 结算，失败或取消全额退还。 */
+    private Integer reservedPoints;
+    /** 配额只结算一次，扫描器与执行方同时收尾也不会重复退。 */
+    private Integer quotaSettled;
     private BigDecimal cost;
     private String errorMessage;
     private String idempotencyKey;

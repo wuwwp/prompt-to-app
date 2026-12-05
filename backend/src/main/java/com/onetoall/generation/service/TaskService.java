@@ -1,8 +1,11 @@
 package com.onetoall.generation.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.onetoall.app.entity.App;
 import com.onetoall.app.service.AppService;
+import com.onetoall.common.api.CursorPage;
+import com.onetoall.common.api.PageResult;
 import com.onetoall.common.exception.BusinessException;
 import com.onetoall.common.security.UserPrincipal;
 import com.onetoall.generation.ai.ModelGateway;
@@ -12,6 +15,11 @@ import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.entity.ChatMessage;
 import com.onetoall.generation.entity.GenerationTask;
 import com.onetoall.generation.mapper.GenerationTaskMapper;
+import com.onetoall.generation.queue.TaskQueue;
+import com.onetoall.generation.queue.TaskRuntime;
+import com.onetoall.generation.sse.SseGenerationSink;
+import com.onetoall.generation.sse.TaskEventStore;
+import com.onetoall.quota.service.QuotaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -22,6 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +42,11 @@ public class TaskService {
     private final ModelGateway modelGateway;
     private final ObjectMapper objectMapper;
     private final VersionService versionService;
+    private final QuotaService quotaService;
+    private final TaskQueue taskQueue;
+    private final TaskRuntime taskRuntime;
+    private final TaskEventStore eventStore;
+    private final TaskSupport taskSupport;
 
     @Transactional
     public TaskVO create(UserPrincipal principal, Long appId, TaskCreateRequest request,
@@ -112,7 +126,16 @@ public class TaskService {
             return existing;
         }
 
+        // 先落任务再预扣：预扣失败会抛 429，整个事务回滚，任务与对话都不会留下
+        int reserved = quotaService.reserve(principal.id(), task.getId(), type);
+        task.setReservedPoints(reserved);
+        taskMapper.update(null, Wrappers.<GenerationTask>lambdaUpdate()
+                .eq(GenerationTask::getId, task.getId())
+                .set(GenerationTask::getReservedPoints, reserved));
+
         chatService.add(appId, principal.id(), ChatMessage.ROLE_USER, instruction, task.getId());
+        // 提交后再投递，后台消费者不会读到还没提交的任务
+        taskQueue.enqueueAfterCommit(task.getId());
         return TaskVO.from(task);
     }
 
@@ -194,7 +217,7 @@ public class TaskService {
                 .set(GenerationTask::getFinishedAt, LocalDateTime.now()));
     }
 
-    public void markFailed(Long taskId, String message) {
+    public void markFailed(Long taskId, String message, int promptTokens, int completionTokens) {
         String stored = message == null ? "生成失败" : message;
         if (stored.length() > 1000) {
             stored = stored.substring(0, 1000);
@@ -202,7 +225,19 @@ public class TaskService {
         taskMapper.update(null, Wrappers.<GenerationTask>lambdaUpdate()
                 .eq(GenerationTask::getId, taskId)
                 .set(GenerationTask::getStatus, GenerationTask.STATUS_FAILED)
+                .set(GenerationTask::getPromptTokens, promptTokens)
+                .set(GenerationTask::getCompletionTokens, completionTokens)
                 .set(GenerationTask::getErrorMessage, stored)
+                .set(GenerationTask::getFinishedAt, LocalDateTime.now()));
+    }
+
+    public void markCanceled(Long taskId, int promptTokens, int completionTokens) {
+        taskMapper.update(null, Wrappers.<GenerationTask>lambdaUpdate()
+                .eq(GenerationTask::getId, taskId)
+                .set(GenerationTask::getStatus, GenerationTask.STATUS_CANCELED)
+                .set(GenerationTask::getPromptTokens, promptTokens)
+                .set(GenerationTask::getCompletionTokens, completionTokens)
+                .set(GenerationTask::getErrorMessage, "任务已取消")
                 .set(GenerationTask::getFinishedAt, LocalDateTime.now()));
     }
 
@@ -211,8 +246,123 @@ public class TaskService {
                 .eq(GenerationTask::getId, taskId)
                 .eq(GenerationTask::getStatus, GenerationTask.STATUS_QUEUED)
                 .set(GenerationTask::getStatus, GenerationTask.STATUS_CANCELED)
+                .set(GenerationTask::getErrorMessage, "任务已取消")
                 .set(GenerationTask::getFinishedAt, LocalDateTime.now()));
         return rows > 0;
+    }
+
+    /**
+     * 排队中的任务直接取消并退还；正在运行的只写取消标记，由执行方在下一个检查点停下。
+     */
+    public TaskVO cancel(UserPrincipal principal, Long taskId) {
+        requireOwned(principal, taskId);
+        if (cancelIfQueued(taskId)) {
+            finishCanceled(taskId);
+            return TaskVO.from(requireOwned(principal, taskId));
+        }
+        GenerationTask latest = requireOwned(principal, taskId);
+        if (latest.isFinished()) {
+            throw new BusinessException(HttpStatus.CONFLICT, "CANNOT_CANCEL", "任务已经结束");
+        }
+        taskRuntime.requestCancel(taskId);
+        return TaskVO.from(latest);
+    }
+
+    /**
+     * 已取消的任务不走执行方，由取消接口自己结算与通知。
+     */
+    public void finishCanceled(Long taskId) {
+        GenerationTask task = taskMapper.selectById(taskId);
+        if (task == null) {
+            return;
+        }
+        quotaService.refund(task);
+        taskSupport.restoreAppStatus(task.getAppId());
+        eventStore.append(taskId, "error",
+                SseGenerationSink.errorData("CANCELED", "任务已取消"));
+        taskRuntime.clearAlive(taskId);
+        taskRuntime.clearCancel(taskId);
+    }
+
+    /**
+     * 消费者崩溃后留下的任务：状态还是运行中，但存活键已经过期。
+     */
+    public void failStale(GenerationTask task) {
+        String message = "服务中断，任务已中止，请重新发起";
+        // 条件更新：扫描到判定的这段时间里任务可能刚好成功，不能把成功改成失败
+        int rows = taskMapper.update(null, Wrappers.<GenerationTask>lambdaUpdate()
+                .eq(GenerationTask::getId, task.getId())
+                .eq(GenerationTask::getStatus, GenerationTask.STATUS_RUNNING)
+                .set(GenerationTask::getStatus, GenerationTask.STATUS_FAILED)
+                .set(GenerationTask::getErrorMessage, message)
+                .set(GenerationTask::getFinishedAt, LocalDateTime.now()));
+        if (rows == 0) {
+            return;
+        }
+        GenerationTask latest = taskMapper.selectById(task.getId());
+        quotaService.refund(latest == null ? task : latest);
+        taskSupport.restoreAppStatus(task.getAppId());
+        eventStore.append(task.getId(), "error",
+                SseGenerationSink.errorData("TASK_FAILED", message));
+        taskRuntime.clearAlive(task.getId());
+        taskRuntime.clearCancel(task.getId());
+    }
+
+    public PageResult<TaskVO> page(UserPrincipal principal, Long appId, Long cursor, int size) {
+        appService.requireOwned(principal, appId);
+        int limit = CursorPage.clamp(size);
+        LambdaQueryWrapper<GenerationTask> query = Wrappers.lambdaQuery(GenerationTask.class)
+                .eq(GenerationTask::getAppId, appId)
+                .orderByDesc(GenerationTask::getId)
+                .last("limit " + (limit + 1));
+        if (cursor != null) {
+            query.lt(GenerationTask::getId, cursor);
+        }
+        return CursorPage.of(taskMapper.selectList(query), size,
+                GenerationTask::getId, TaskVO::from);
+    }
+
+    public GenerationTask activeTask(Long appId) {
+        return taskMapper.selectOne(Wrappers.<GenerationTask>lambdaQuery()
+                .eq(GenerationTask::getAppId, appId)
+                .in(GenerationTask::getStatus,
+                        GenerationTask.STATUS_QUEUED, GenerationTask.STATUS_RUNNING)
+                .orderByDesc(GenerationTask::getId)
+                .last("limit 1"));
+    }
+
+    /** 扫描器用：早于阈值仍在排队或运行的任务。 */
+    public List<GenerationTask> tasksInStatusBefore(String status, LocalDateTime before, int limit) {
+        return taskMapper.selectList(Wrappers.<GenerationTask>lambdaQuery()
+                .eq(GenerationTask::getStatus, status)
+                .lt(GenerationTask::getCreatedAt, before)
+                .orderByAsc(GenerationTask::getId)
+                .last("limit " + Math.max(1, limit)));
+    }
+
+    /**
+     * 扫描器用：已经结束但配额还没结算的任务（进程在收尾时中断）。
+     * 只回看最近一天：正常结算在秒级完成，限定时间窗后走 created_at 索引，不随历史任务变慢。
+     */
+    public List<GenerationTask> unsettledTasks(LocalDateTime finishedBefore,
+                                               LocalDateTime createdAfter, int limit) {
+        return taskMapper.selectList(Wrappers.<GenerationTask>lambdaQuery()
+                .in(GenerationTask::getStatus, GenerationTask.STATUS_SUCCEEDED,
+                        GenerationTask.STATUS_FAILED, GenerationTask.STATUS_CANCELED)
+                .eq(GenerationTask::getQuotaSettled, 0)
+                .gt(GenerationTask::getReservedPoints, 0)
+                .gt(GenerationTask::getCreatedAt, createdAfter)
+                .lt(GenerationTask::getFinishedAt, finishedBefore)
+                .orderByAsc(GenerationTask::getId)
+                .last("limit " + Math.max(1, limit)));
+    }
+
+    public List<GenerationTask> runningTasksBefore(LocalDateTime startedBefore, int limit) {
+        return taskMapper.selectList(Wrappers.<GenerationTask>lambdaQuery()
+                .eq(GenerationTask::getStatus, GenerationTask.STATUS_RUNNING)
+                .lt(GenerationTask::getStartedAt, startedBefore)
+                .orderByAsc(GenerationTask::getId)
+                .last("limit " + Math.max(1, limit)));
     }
 
     public TaskVO get(UserPrincipal principal, Long taskId) {

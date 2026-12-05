@@ -3,13 +3,13 @@ package com.onetoall.generation.service;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.onetoall.app.entity.App;
 import com.onetoall.app.mapper.AppMapper;
-import com.onetoall.common.exception.ClientGoneException;
 import com.onetoall.common.exception.GenerationException;
 import com.onetoall.generation.agent.EditAgent;
 import com.onetoall.generation.check.StaticChecker;
 import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.entity.GenerationTask;
 import com.onetoall.generation.preview.PreviewTokenService;
+import com.onetoall.generation.queue.TaskRuntime;
 import com.onetoall.generation.runtime.RuntimeChecker;
 import com.onetoall.generation.runtime.RuntimeReport;
 import com.onetoall.generation.sse.GenerationSink;
@@ -42,6 +42,7 @@ public class EditService {
     private final StaticChecker staticChecker;
     private final RuntimeChecker runtimeChecker;
     private final PreviewTokenService previewTokenService;
+    private final TaskRuntime taskRuntime;
     private final ObjectMapper objectMapper;
 
     public void run(GenerationTask task, GenerationSink sink) {
@@ -77,13 +78,18 @@ public class EditService {
 
             EditAgent.Result result = editAgent.run(new EditAgent.Request(
                     instruction, payload.selector(), payload.tag(), payload.text(),
-                    payload.pagePath(), files, history),
+                    payload.pagePath(), files, history,
+                    () -> taskRuntime.isCancelRequested(taskId)),
                     this::staticCheck,
                     step -> taskService.updateProgress(taskId,
                             20 + Math.min(60, step * 6)));
             promptTokens = result.promptTokens();
             completionTokens = result.completionTokens();
 
+            if ("canceled".equals(result.stopReason())) {
+                cancel(task, sink, promptTokens, completionTokens);
+                return;
+            }
             if ("check_failed".equals(result.stopReason())) {
                 sink.check(false, result.errors());
                 throw new GenerationException("CHECK_FAILED",
@@ -109,6 +115,11 @@ public class EditService {
             for (String path : result.changedFiles()) {
                 sink.file(path, result.files().get(path).getBytes(StandardCharsets.UTF_8).length);
             }
+            // 运行检查期间可能收到取消请求，保存前再确认一次
+            if (taskRuntime.isCancelRequested(taskId)) {
+                cancel(task, sink, promptTokens, completionTokens);
+                return;
+            }
             AppVersion version = versionService.save(appId, task.getUserId(), taskId,
                     result.files(), VersionService.SOURCE_EDIT);
             succeeded = true;
@@ -127,25 +138,25 @@ public class EditService {
             doneData.put("completionTokens", completionTokens);
             sink.done(doneData);
             taskService.markSucceeded(taskId, promptTokens, completionTokens);
-        } catch (ClientGoneException ex) {
-            if (succeeded) {
-                taskService.markSucceeded(taskId, promptTokens, completionTokens);
-                log.info("client gone after edit saved, taskId={}", taskId);
-            } else {
-                log.info("edit aborted, client gone, taskId={}", taskId);
-                taskService.markFailed(taskId, "浏览器连接中断，修改已中止");
-                taskSupport.restoreAppStatus(appId);
-            }
         } catch (GenerationException ex) {
-            fail(task, sink, ex.getCode(), ex.getMessage(), ex);
+            fail(task, sink, ex.getCode(), ex.getMessage(), ex, promptTokens, completionTokens);
         } catch (Exception ex) {
             if (succeeded) {
                 log.error("post-save step failed, taskId={}", taskId, ex);
                 taskService.markSucceeded(taskId, promptTokens, completionTokens);
                 return;
             }
-            fail(task, sink, "INTERNAL_ERROR", "修改失败，请稍后重试", ex);
+            fail(task, sink, "INTERNAL_ERROR", "修改失败，请稍后重试", ex,
+                    promptTokens, completionTokens);
         }
+    }
+
+    private void cancel(GenerationTask task, GenerationSink sink, int promptTokens,
+                        int completionTokens) {
+        log.info("edit canceled, taskId={}", task.getId());
+        taskSupport.restoreAppStatus(task.getAppId());
+        sink.error("CANCELED", "任务已取消");
+        taskService.markCanceled(task.getId(), promptTokens, completionTokens);
     }
 
     private List<String> staticCheck(Map<String, String> files) {
@@ -163,7 +174,7 @@ public class EditService {
     }
 
     private void fail(GenerationTask task, GenerationSink sink, String code, String message,
-                      Exception cause) {
+                      Exception cause, int promptTokens, int completionTokens) {
         Long taskId = task.getId();
         Long appId = task.getAppId();
         if (cause instanceof GenerationException) {
@@ -174,6 +185,6 @@ public class EditService {
         taskSupport.addAssistant(appId, task.getUserId(), message, taskId);
         taskSupport.restoreAppStatus(appId);
         sink.error(code, message);
-        taskService.markFailed(taskId, message);
+        taskService.markFailed(taskId, message, promptTokens, completionTokens);
     }
 }

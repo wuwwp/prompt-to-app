@@ -98,6 +98,8 @@ create table generation_task
     model           varchar(64)     not null default '',
     prompt_tokens   int             not null default 0,
     completion_tokens int           not null default 0,
+    reserved_points int             not null default 0 comment '预扣积分，用于结算与退还',
+    quota_settled   tinyint         not null default 0 comment '配额是否已结算，防重复退还',
     cost            decimal(12, 6)  not null default 0 comment '元',
     error_message   varchar(1024)   not null default '',
     idempotency_key varchar(64)     null comment '防重复提交',

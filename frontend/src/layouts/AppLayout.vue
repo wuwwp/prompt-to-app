@@ -1,15 +1,31 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
+import { onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { IconExport } from '@arco-design/web-vue/es/icon'
 import { useAuthStore } from '../stores/auth'
+import { quotaApi, type QuotaInfo } from '../api/quota'
 
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
+const quota = ref<QuotaInfo | null>(null)
+
+async function loadQuota() {
+  try {
+    quota.value = await quotaApi.me()
+  } catch {
+    // 配额只是展示信息，拿不到不影响主流程
+  }
+}
 
 async function logout() {
   await auth.logout()
   router.push('/login')
 }
+
+onMounted(loadQuota)
+// 任务结束或切换页面时刷新，余额与今日次数跟着更新
+watch(() => route.fullPath, loadQuota)
 </script>
 
 <template>
@@ -23,6 +39,9 @@ async function logout() {
         </span>
       </router-link>
       <div class="spacer" />
+      <span v-if="quota" class="quota mono" title="积分余额与今日生成次数">
+        {{ quota.balance }} 积分 · 今日 {{ quota.dailyUsed }}/{{ quota.dailyLimit }} 次
+      </span>
       <span class="user muted">{{ auth.user?.nickname }}</span>
       <button class="icon-btn" title="退出" @click="logout">
         <IconExport class="icon" />
@@ -78,6 +97,11 @@ async function logout() {
 
 .user {
   font-size: 12px;
+}
+
+.quota {
+  font-size: 11px;
+  color: var(--ink-3);
 }
 
 .icon-btn {

@@ -49,7 +49,8 @@
 | GET | `/api/tasks/{taskId}` | 任务状态、进度、token 与成本 |
 | POST | `/api/tasks/{taskId}/cancel` | 取消排队或执行中的任务 |
 | GET | `/api/tasks/{taskId}/events` | SSE 订阅任务事件 |
-| GET | `/api/apps/{id}/tasks?cursor=` | 任务历史（阶段 4） |
+| GET | `/api/apps/{id}/tasks/active` | 该应用未结束的任务，没有时 `data=null` |
+| GET | `/api/apps/{id}/tasks?cursor=&size=` | 任务历史，按 id 倒序游标分页 |
 
 创建任务请求：
 
@@ -70,8 +71,10 @@
 - `retryMessageId`：编辑并重新发送任意一条产出版本的用户消息。**发送时立即删除**这条消息及其之后的对话，用 `instruction` 从这条消息之前最近的有效版本重新生成；成功后把 `[这条消息的版本, 新版本)` 区间的版本标记为已作废，失败时版本保持原样、仍可回滚
 - 客户端发送 `Idempotency-Key`，相同 key 返回同一任务，不重复扣费；key 属于其它用户或应用时返回 409 `IDEMPOTENCY_CONFLICT`
 - 同一应用同时只允许一个未结束的任务，冲突返回 409 `TASK_IN_PROGRESS`
-- 阶段 1 中生成在 `GET /events` 的请求线程内执行：第一个订阅者把任务从 `queued` 改成 `running` 并开始工作，其它订阅者回放并跟随事件日志
-- 阶段 1 只支持取消尚未开始的排队任务；执行中的任务返回 409
+- 任务提交后进入 Redis Stream 队列，由后台消费者执行；创建后不订阅事件也会跑完，关闭页面不影响结果
+- `GET /events` 只回放并跟随事件日志，不执行任务；带 `Last-Event-ID` 从该序号之后继续
+- 取消排队任务立即生效；取消执行中的任务写入取消标记，执行方在下一个检查点停下（模型调用与浏览器检查本身不可中断），不保存版本、配额全额退还
+- 重新打开工作台时先查 `tasks/active`，有未结束任务就把它的事件接上
 
 ## SSE 事件
 
@@ -143,7 +146,23 @@ data: {"taskId":42,"versionId":7,"versionNo":3,"previewUrl":"http://host:8081/pr
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/quota/me` | 余额、每日上限、今日已用 |
+| GET | `/api/quota/me` | 余额、每日上限、今日已用、积分换算与预扣值 |
+
+```json
+{
+  "balance": 486,
+  "dailyLimit": 20,
+  "dailyUsed": 2,
+  "tokensPerPoint": 1000,
+  "generateReserve": 30,
+  "editReserve": 20
+}
+```
+
+- 创建任务时预扣：生成 30 分、修改 20 分；余额不足或今日次数用完返回 429 `QUOTA_EXCEEDED`
+- 成功按实际 token 结算：1 积分 = 1000 token，向上取整，多退少补
+- 失败或取消全额退还预扣，并把当日次数减回去；配额变动逐条写 `quota_log`
+- 扣减是一条带 `balance >= ?` 条件的 `update`，并发提交不会把余额扣成负数
 
 ## 管理
 

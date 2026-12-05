@@ -15,6 +15,7 @@ import com.onetoall.generation.preview.PreviewTokenService;
 import com.onetoall.generation.protocol.CodeProtocol;
 import com.onetoall.generation.protocol.GenerationPlan;
 import com.onetoall.generation.protocol.TailwindInjector;
+import com.onetoall.generation.queue.TaskRuntime;
 import com.onetoall.generation.runtime.RuntimeChecker;
 import com.onetoall.generation.runtime.RuntimeReport;
 import com.onetoall.generation.sse.GenerationSink;
@@ -71,8 +72,8 @@ class GenerationServiceTest {
         generationService = new GenerationService(appMapper, taskSupport, taskService,
                 versionService, chatService, modelGateway, new CodeProtocol(objectMapper),
                 new StaticChecker(), new TailwindInjector(),
-                new PreviewTokenService(properties), runtimeChecker, properties, runtimeCheck,
-                objectMapper);
+                new PreviewTokenService(properties), runtimeChecker,
+                mock(TaskRuntime.class), properties, runtimeCheck, objectMapper);
 
         App app = new App();
         app.setId(1L);
@@ -204,7 +205,7 @@ class GenerationServiceTest {
         generationService.run(task, sink);
 
         verify(versionService, never()).save(any(), any(), any(), any(), any());
-        verify(taskService).markFailed(eq(7L), anyString());
+        verify(taskService).markFailed(eq(7L), anyString(), anyInt(), anyInt());
         assertThat(sink.done).isNull();
         assertThat(sink.error).isNotNull();
         assertThat(sink.error).containsEntry("code", "CHECK_FAILED");

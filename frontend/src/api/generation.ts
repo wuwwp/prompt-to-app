@@ -27,6 +27,11 @@ export interface TaskCreatePayload {
 
 export interface TaskItem {
   id: number
+  appId: number
+  type: 'generate' | 'edit'
+  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled'
+  progress: number
+  errorMessage: string
 }
 
 export interface VersionItem {
@@ -105,6 +110,11 @@ export const taskApi = {
       data: payload,
       headers: { 'Idempotency-Key': idempotencyKey() },
     }),
+  /** 重新打开页面时找回还没结束的任务。 */
+  active: (appId: number) =>
+    request<TaskItem | null>({ url: `/apps/${appId}/tasks/active`, method: 'get' }),
+  cancel: (taskId: number) =>
+    request<TaskItem>({ url: `/tasks/${taskId}/cancel`, method: 'post' }),
 }
 
 export const versionApi = {

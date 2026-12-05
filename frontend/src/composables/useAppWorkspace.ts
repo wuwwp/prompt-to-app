@@ -66,6 +66,8 @@ export function useAppWorkspace() {
 
   let source: EventSource | null = null
   let timer: number | undefined
+  /** 当前正在进行（或刚结束）的任务，用于取消。 */
+  const activeTaskId = ref<number | null>(null)
 
   async function fetchWorkspace(appId: number, keepPreview = false) {
     const [detail, page, versionList, preview] = await Promise.all([
@@ -96,9 +98,29 @@ export function useAppWorkspace() {
     loading.value = true
     try {
       applyWorkspace(await fetchWorkspace(appId))
+      await resumeActiveTask()
     } finally {
       loading.value = false
     }
+  }
+
+  /**
+   * 任务在后台执行：重新打开页面时如果还有没结束的任务，直接订阅它把进度接上，
+   * 不需要用户再点一次。
+   */
+  async function resumeActiveTask() {
+    if (!app.value) return
+    const task = await taskApi.active(app.value.id).catch(() => null)
+    if (!task || task.status === 'succeeded' || task.status === 'failed'
+      || task.status === 'canceled') {
+      return
+    }
+    taskType.value = task.type === 'edit' ? 'edit' : 'generate'
+    resetGeneration()
+    if (task.status === 'queued') {
+      generation.statusText = '已排队，等待执行…'
+    }
+    connect(task.id)
   }
 
   async function refreshAll(keepPreview = false) {
@@ -221,6 +243,7 @@ export function useAppWorkspace() {
 
   function connect(taskId: number) {
     closeSource()
+    activeTaskId.value = taskId
     const es = new EventSource(`/api/tasks/${taskId}/events`)
     source = es
 
@@ -301,6 +324,7 @@ export function useAppWorkspace() {
 
   function stopGeneration() {
     closeSource()
+    activeTaskId.value = null
     generating.value = false
     clearInterval(timer)
   }
@@ -309,6 +333,17 @@ export function useAppWorkspace() {
     if (source) {
       source.close()
       source = null
+    }
+  }
+
+  /** 取消进行中的任务；服务端在下一个检查点停下，不保存版本，配额全额退还。 */
+  async function cancel() {
+    if (!activeTaskId.value) return
+    try {
+      await taskApi.cancel(activeTaskId.value)
+      generation.statusText = '正在取消…'
+    } catch (error) {
+      notifyError(error)
     }
   }
 
@@ -339,5 +374,6 @@ export function useAppWorkspace() {
     startInitial,
     retry,
     startEdit,
+    cancel,
   }
 }

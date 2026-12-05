@@ -1,14 +1,12 @@
 package com.onetoall.generation.controller;
 
 import com.onetoall.common.api.ApiResponse;
-import com.onetoall.common.exception.BusinessException;
+import com.onetoall.common.api.PageResult;
 import com.onetoall.common.exception.ClientGoneException;
 import com.onetoall.common.security.SecurityUtils;
 import com.onetoall.generation.dto.TaskCreateRequest;
 import com.onetoall.generation.dto.TaskVO;
 import com.onetoall.generation.entity.GenerationTask;
-import com.onetoall.generation.service.EditService;
-import com.onetoall.generation.service.GenerationService;
 import com.onetoall.generation.service.TaskService;
 import com.onetoall.generation.sse.SseGenerationSink;
 import com.onetoall.generation.sse.SseWriter;
@@ -27,6 +25,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.ObjectMapper;
 
@@ -40,8 +39,6 @@ public class TaskController {
     private static final long FOLLOW_TIMEOUT_MILLIS = 30 * 60 * 1000L;
 
     private final TaskService taskService;
-    private final GenerationService generationService;
-    private final EditService editService;
     private final TaskEventStore eventStore;
     private final ObjectMapper objectMapper;
 
@@ -61,17 +58,29 @@ public class TaskController {
 
     @PostMapping("/api/tasks/{taskId}/cancel")
     public ApiResponse<TaskVO> cancel(@PathVariable Long taskId) {
-        taskService.requireOwned(SecurityUtils.current(), taskId);
-        if (!taskService.cancelIfQueued(taskId)) {
-            throw new BusinessException(HttpStatus.CONFLICT, "CANNOT_CANCEL",
-                    "生成已经开始，当前阶段不支持取消");
+        return ApiResponse.ok(taskService.cancel(SecurityUtils.current(), taskId));
+    }
+
+    @GetMapping("/api/apps/{appId}/tasks")
+    public ApiResponse<PageResult<TaskVO>> list(@PathVariable Long appId,
+                                                @RequestParam(required = false) Long cursor,
+                                                @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(taskService.page(SecurityUtils.current(), appId, cursor, size));
+    }
+
+    /** 重新打开页面时用它找回还没结束的任务，再订阅事件把进度接上。 */
+    @GetMapping("/api/apps/{appId}/tasks/active")
+    public ApiResponse<TaskVO> active(@PathVariable Long appId) {
+        GenerationTask task = taskService.activeTask(appId);
+        if (task != null && !SecurityUtils.current().canAccess(task.getUserId())) {
+            task = null;
         }
-        return ApiResponse.ok(TaskVO.from(taskService.findById(taskId)));
+        return ApiResponse.ok(task == null ? null : TaskVO.from(task));
     }
 
     /**
-     * 阶段 1 在订阅请求的线程里执行生成：第一个订阅者把 queued 改成 running 并开始工作，
-     * 其它订阅者（包括断线重连）只回放并跟随事件日志。
+     * 只负责回放并跟随事件日志：任务由后台消费者执行，订阅请求断开不影响任务。
+     * 带 Last-Event-ID 重连时从该序号之后继续，不重复不丢。
      */
     @GetMapping(value = "/api/tasks/{taskId}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public void events(@PathVariable Long taskId,
@@ -82,15 +91,6 @@ public class TaskController {
         try (SseWriter writer = new SseWriter(response)) {
             if (task.isFinished()) {
                 replay(task, writer);
-                return;
-            }
-            if (taskService.claim(taskId)) {
-                SseGenerationSink sink = new SseGenerationSink(taskId, eventStore, writer);
-                if ("edit".equals(task.getType())) {
-                    editService.run(task, sink);
-                } else {
-                    generationService.run(task, sink);
-                }
                 return;
             }
             follow(taskId, lastSeq, writer);

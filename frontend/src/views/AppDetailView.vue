@@ -40,6 +40,7 @@ const {
   startInitial,
   retry,
   startEdit,
+  cancel,
 } = useAppWorkspace()
 
 async function loadWorkspace() {
@@ -131,6 +132,7 @@ onMounted(async () => {
           :load-older="loadOlderPage"
           @send="send"
           @retry="handleRetry"
+          @cancel="cancel"
         />
         <StagePanel
           :generating="generating"

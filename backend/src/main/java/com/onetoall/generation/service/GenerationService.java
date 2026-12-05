@@ -3,8 +3,8 @@ package com.onetoall.generation.service;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.onetoall.app.entity.App;
 import com.onetoall.app.mapper.AppMapper;
-import com.onetoall.common.exception.ClientGoneException;
 import com.onetoall.common.exception.GenerationException;
+import com.onetoall.common.exception.TaskCanceledException;
 import com.onetoall.config.AppProperties;
 import com.onetoall.config.RuntimeCheckProperties;
 import com.onetoall.generation.ai.GenerationPrompts;
@@ -17,6 +17,7 @@ import com.onetoall.generation.protocol.CodeProtocol;
 import com.onetoall.generation.protocol.FilePaths;
 import com.onetoall.generation.protocol.GenerationPlan;
 import com.onetoall.generation.protocol.TailwindInjector;
+import com.onetoall.generation.queue.TaskRuntime;
 import com.onetoall.generation.runtime.RuntimeChecker;
 import com.onetoall.generation.runtime.RuntimeReport;
 import com.onetoall.generation.sse.GenerationSink;
@@ -53,6 +54,7 @@ public class GenerationService {
     private final TailwindInjector tailwindInjector;
     private final PreviewTokenService previewTokenService;
     private final RuntimeChecker runtimeChecker;
+    private final TaskRuntime taskRuntime;
     private final AppProperties appProperties;
     private final RuntimeCheckProperties runtimeCheckProperties;
     private final ObjectMapper objectMapper;
@@ -78,6 +80,7 @@ public class GenerationService {
 
             GenerationPlan plan = includeExisting(
                     plan(requirement, previous.keySet(), sink, usage), previous);
+            ensureNotCanceled(taskId);
             sink.plan(plan.files());
             taskService.updateProgress(taskId, 10);
 
@@ -103,6 +106,8 @@ public class GenerationService {
                                 + "（已自动修复 " + repairRounds + " 轮仍未通过，可以补充说明后再发一次）");
             }
             taskService.updateProgress(taskId, 90);
+            // 检查可能跑了几十秒，保存前再看一眼用户是否已经取消
+            ensureNotCanceled(taskId);
 
             AppVersion version = versionService.save(appId, task.getUserId(), taskId, files,
                     VersionService.SOURCE_GENERATE);
@@ -122,32 +127,27 @@ public class GenerationService {
             // 先发 done 再改任务状态，订阅方看到任务结束时 done 一定已经在事件日志里
             sink.done(doneData);
             taskService.markSucceeded(taskId, usage[0], usage[1]);
-        } catch (ClientGoneException ex) {
-            if (succeeded) {
-                // 版本已经保存，只是通知没发出去；补写一条 done，任务按成功处理
-                if (doneData != null) {
-                    try {
-                        sink.done(doneData);
-                    } catch (ClientGoneException ignored) {
-                        // 连接已断开，事件已尽量写入日志
-                    }
-                }
-                taskService.markSucceeded(taskId, usage[0], usage[1]);
-                log.info("client gone after version saved, taskId={}", taskId);
-            } else {
-                log.info("generation aborted, client gone, taskId={}", taskId);
-                taskService.markFailed(taskId, "浏览器连接中断，生成已中止");
-                taskSupport.restoreAppStatus(appId);
-            }
+        } catch (TaskCanceledException ex) {
+            log.info("generation canceled, taskId={}", taskId);
+            taskSupport.restoreAppStatus(appId);
+            emitError(sink, "CANCELED", "任务已取消");
+            taskService.markCanceled(taskId, usage[0], usage[1]);
         } catch (GenerationException ex) {
-            fail(task, sink, ex.getCode(), ex.getMessage(), ex);
+            fail(task, sink, ex.getCode(), ex.getMessage(), ex, usage);
         } catch (Exception ex) {
             if (succeeded) {
                 log.error("post-save step failed, taskId={}", taskId, ex);
                 taskService.markSucceeded(taskId, usage[0], usage[1]);
                 return;
             }
-            fail(task, sink, "INTERNAL_ERROR", "生成失败，请稍后重试", ex);
+            fail(task, sink, "INTERNAL_ERROR", "生成失败，请稍后重试", ex, usage);
+        }
+    }
+
+    /** 取消只在这些检查点生效：模型调用和浏览器检查本身不可中断。 */
+    private void ensureNotCanceled(Long taskId) {
+        if (taskRuntime.isCancelRequested(taskId)) {
+            throw new TaskCanceledException();
         }
     }
 
@@ -168,6 +168,7 @@ public class GenerationService {
                 .collect(Collectors.toSet());
         int total = plan.files().size();
         for (int index = 0; index < total; index++) {
+            ensureNotCanceled(taskId);
             GenerationPlan.FileSpec spec = plan.files().get(index);
             String basePrompt = GenerationPrompts.fileUser(requirement, plan, spec, files, previous);
             String content = generateFile(spec.path(), basePrompt, planned, sink, usage);
@@ -181,7 +182,8 @@ public class GenerationService {
         return files;
     }
 
-    private void fail(GenerationTask task, GenerationSink sink, String code, String message, Exception cause) {
+    private void fail(GenerationTask task, GenerationSink sink, String code, String message,
+                      Exception cause, int[] usage) {
         Long taskId = task.getId();
         Long appId = task.getAppId();
         if (cause instanceof GenerationException) {
@@ -193,7 +195,8 @@ public class GenerationService {
                 cause instanceof GenerationException ? "生成失败：" + message : message, taskId);
         taskSupport.restoreAppStatus(appId);
         emitError(sink, code, message);
-        taskService.markFailed(taskId, message);
+        // 失败也记录已消耗的 token，成本统计才完整
+        taskService.markFailed(taskId, message, usage[0], usage[1]);
     }
 
     private GenerationPlan plan(String requirement, Set<String> existingPaths,
@@ -325,11 +328,7 @@ public class GenerationService {
     }
 
     private void emitError(GenerationSink sink, String code, String message) {
-        try {
-            sink.error(code, message);
-        } catch (ClientGoneException ignored) {
-            // 连接已断开，没有可写出的地方
-        }
+        sink.error(code, message);
     }
 
 }

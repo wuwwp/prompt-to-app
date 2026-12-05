@@ -12,6 +12,7 @@ import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.entity.GenerationTask;
 import com.onetoall.generation.mapper.AppFileMapper;
 import com.onetoall.generation.preview.PreviewTokenService;
+import com.onetoall.generation.queue.TaskRuntime;
 import com.onetoall.generation.runtime.RuntimeChecker;
 import com.onetoall.generation.runtime.RuntimeReport;
 import com.onetoall.generation.sse.GenerationSink;
@@ -84,7 +85,7 @@ class EditServiceTest {
         EditAgent editAgent = new EditAgent(modelGateway, objectMapper, properties);
         editService = new EditService(appMapper, taskSupport, taskService, versionService,
                 chatService, editAgent, new StaticChecker(), runtimeChecker,
-                new PreviewTokenService(properties), objectMapper);
+                new PreviewTokenService(properties), mock(TaskRuntime.class), objectMapper);
 
         task = new GenerationTask();
         task.setId(7L);
@@ -172,7 +173,7 @@ class EditServiceTest {
         editService = new EditService(appMapper, taskSupport, taskService, versionService,
                 chatService, new EditAgent(modelGateway, objectMapper, tight),
                 new StaticChecker(), runtimeChecker,
-                new PreviewTokenService(tight), objectMapper);
+                new PreviewTokenService(tight), mock(TaskRuntime.class), objectMapper);
         when(modelGateway.complete(anyString(), anyString())).thenReturn(
                 reply("{\"action\":\"read_file\",\"path\":\"index.html\"}"));
 

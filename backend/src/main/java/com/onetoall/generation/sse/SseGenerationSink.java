@@ -7,7 +7,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 生成事件的出口：先写入事件日志，再推给当前连接。
+ * 生成事件的出口：只写入事件日志，由订阅接口按序号推给各自的连接。
+ * 执行方与连接解耦，浏览器断开不会中止任务。
  */
 public class SseGenerationSink implements GenerationSink {
 
@@ -16,15 +17,13 @@ public class SseGenerationSink implements GenerationSink {
 
     private final Long taskId;
     private final TaskEventStore store;
-    private final SseWriter writer;
     private final StringBuilder pending = new StringBuilder();
     private String pendingScope = "";
     private long lastFlushAt = System.nanoTime();
 
-    public SseGenerationSink(Long taskId, TaskEventStore store, SseWriter writer) {
+    public SseGenerationSink(Long taskId, TaskEventStore store) {
         this.taskId = taskId;
         this.store = store;
-        this.writer = writer;
     }
 
     @Override
@@ -99,6 +98,6 @@ public class SseGenerationSink implements GenerationSink {
     }
 
     private void emit(String type, Map<String, Object> data) {
-        writer.send(store.append(taskId, type, data));
+        store.append(taskId, type, data);
     }
 }

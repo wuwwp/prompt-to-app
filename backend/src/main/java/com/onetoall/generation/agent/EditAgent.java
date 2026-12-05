@@ -10,6 +10,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
 
@@ -30,7 +31,8 @@ public class EditAgent {
     private final AppProperties properties;
 
     public record Request(String instruction, String selector, String tag, String text,
-                          String pagePath, Map<String, String> files, List<String> history) {
+                          String pagePath, Map<String, String> files, List<String> history,
+                          BooleanSupplier canceled) {
     }
 
     public record Result(Map<String, String> files, List<String> changedFiles, int steps,
@@ -52,6 +54,10 @@ public class EditAgent {
         boolean repaired = false;
 
         while (steps < maxSteps && System.currentTimeMillis() < deadline) {
+            if (request.canceled() != null && request.canceled().getAsBoolean()) {
+                stopReason = "canceled";
+                break;
+            }
             steps++;
             String user = EditPrompts.user(request.instruction(), request.selector(),
                     request.tag(), request.text(), request.pagePath(), request.history(),

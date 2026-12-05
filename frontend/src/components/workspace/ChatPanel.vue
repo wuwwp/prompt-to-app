@@ -18,6 +18,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   send: []
   retry: [payload: { messageId: number; instruction: string }]
+  cancel: []
 }>()
 const instruction = defineModel<string>('instruction', { required: true })
 
@@ -195,15 +196,20 @@ onBeforeUnmount(() => {
         @keydown.enter.exact.prevent="send"
       />
       <div class="composer-foot">
-        <span class="hint muted">{{ generating ? '生成中，先等它长完' : 'Enter 发送 · Shift+Enter 换行' }}</span>
-        <a-button
-          type="primary"
-          :loading="starting || generating"
-          :disabled="generating || !canSend"
-          @click="send"
-        >
-          发送
-        </a-button>
+        <span class="hint muted">{{ generating ? '任务在后台执行，可以放心关闭页面' : 'Enter 发送 · Shift+Enter 换行' }}</span>
+        <span class="composer-actions">
+          <a-button v-if="generating" size="small" type="text" @click="emit('cancel')">
+            停止
+          </a-button>
+          <a-button
+            type="primary"
+            :loading="starting || generating"
+            :disabled="generating || !canSend"
+            @click="send"
+          >
+            发送
+          </a-button>
+        </span>
       </div>
     </div>
   </section>
@@ -372,6 +378,12 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   margin-top: 8px;
+}
+
+.composer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .hint {

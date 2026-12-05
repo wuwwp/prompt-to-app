@@ -4,7 +4,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "app")
 public record AppProperties(Jwt jwt, Admin admin, Generation generation, Edit edit,
-                            Preview preview, Deploy deploy) {
+                            Preview preview, Deploy deploy, Quota quota, Queue queue) {
 
     public record Jwt(String secret, long ttlSeconds, String cookieName, boolean cookieSecure) {
     }
@@ -20,6 +20,18 @@ public record AppProperties(Jwt jwt, Admin admin, Generation generation, Edit ed
     }
 
     public record Preview(int port, String address, String baseUrl) {
+    }
+
+    /**
+     * 配额按 token 折算积分：1 积分 = tokensPerPoint 个 token；新建账户赠送 initialPoints。
+     * 生成前按任务类型预扣，成功后按实际 token 结算，失败或取消全额退还。
+     */
+    public record Quota(int initialPoints, int dailyLimit, int tokensPerPoint,
+                        int generateReserve, int editReserve) {
+    }
+
+    /** 后台任务队列：消费者线程数、标记任务失联与重投排队任务的阈值。 */
+    public record Queue(int consumers, long staleSeconds, long requeueSeconds) {
     }
 
     /** 部署产物写到独立目录，由预览服务按 /apps/{key}/ 提供访问。 */
