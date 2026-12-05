@@ -18,6 +18,8 @@ class EditPromptsTest {
     void asksTheModelToSearchOldTextAfterEditing() {
         assertThat(EditPrompts.SYSTEM)
                 .contains("search 一下旧文字")
-                .contains("打字机");
+                .contains("打字机")
+                .contains("页脚")
+                .contains("只改选中元素本身");
     }
 }
