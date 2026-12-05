@@ -1,0 +1,64 @@
+# 技术栈
+
+> 低频文档：加依赖、换版本或面试前复习时读。版本以 `backend/pom.xml`、`frontend/package.json` 为准。
+
+## 一览
+
+| 层 | 选型 | 版本 | 用途 |
+|---|---|---|---|
+| 语言 | JDK | 21 LTS | 后端运行时 |
+| 框架 | Spring Boot | 4.2.0 | Web、配置、任务 |
+| 安全 | Spring Security + JJWT | 7 / 0.12.x | 鉴权、角色、令牌 |
+| AI | Spring AI（OpenAI 兼容） | 2.1.0 | 模型调用、流式 |
+| ORM | MyBatis-Plus | 3.5.18 | 显式 SQL、增量写文件树 |
+| 迁移 | Flyway | V1–V7 | 表结构与初始数据 |
+| 数据库 | MySQL | 8.4 | 业务数据 |
+| 缓存/队列 | Redis | 7 | SSE 事件、任务状态、令牌黑名单 |
+| 浏览器检查 | Playwright | — | 运行检查，默认用本机 Edge |
+| 前端 | Vue + TypeScript | 3.5 / 6.0 | 工作台 |
+| 构建 | Vite | 8 | 开发服务器与打包 |
+| UI | Arco Design Vue | 2.59 | 组件库（全量引入） |
+| 状态/路由 | Pinia / vue-router | 4 / 5 | 会话与页面 |
+| 反向代理 | Nginx | — | 80 → 8123，TLS |
+| 对象存储 | 阿里云 OSS | — | 备份与源码包（部署用） |
+
+## 选型理由
+
+**Spring AI，而不是直接写 HTTP 客户端。** 项目用 OpenAI 兼容接口接百炼，Spring AI 提供统一的 `ChatClient`、流式与 token 用量，切换模型只改配置。代价是封装层出问题时排查链路更长；`ModelGateway` 把调用收敛在一处，必要时可换成直接 `RestClient`。
+
+**MyBatis-Plus，而不是 JPA。** 文件树保存需要 `app_file` 按 `(app_id, path)` + `hash` 做新增/更新/删除的增量写入，显式 SQL 更直接；版本快照是 JSON 大字段，也不需要实体关系映射。代价是手写 SQL 多，表结构变更要同时改 Flyway 与实体。
+
+**Redis 的三种用途。** SSE 事件日志（`LRANGE` 回放）、任务状态与短期缓存、JWT 令牌黑名单。阶段 4 再加 Stream 作为任务队列；不引入独立消息队列（D7 语境下的容量判断，见 `ROADMAP.md`）。
+
+**静态多文件产物，而不是 Vue 工程。** 产物是 HTML / CSS / JS，可直接预览、下载、部署，不需要构建环境；Vue 工程只作为实验候选，10 条试点达到门槛但未产品化（D11–D13）。
+
+**预览与部署放在 8081 独立源。** 生成代码不能读平台 Cookie；同一套签名令牌、相对路径与注入规则只实现一次（详见 `modules/PUBLISHING.md`）。
+
+**Arco Design Vue。** 工作台大量使用表单、表格、弹窗、抽屉，Arco 覆盖完整且中文文档齐全；全量引入换来开发速度，代价是前端包体偏大。
+
+## 模型服务
+
+- 默认 `qwen3.8-flash`，走 DashScope 的 OpenAI 兼容接口；`ONETOALL_AI_MODEL` 可换
+- 请求固定 `enable_thinking=false`：思考 token 同样计费，生成代码用不上
+- 生成主链路用文本协议流式输出；编辑主链路用自定义 JSON action 的非流式循环（D17）
+
+## 关键配置
+
+| 配置 | 默认 | 说明 |
+|---|---|---|
+| `ONETOALL_AI_MODEL` | `qwen3.8-flash` | 模型名 |
+| `ONETOALL_AI_BASE_URL` | 百炼兼容地址 | OpenAI 兼容端点 |
+| `app.edit.max-steps` | 12 | 编辑工具循环步数上限 |
+| `app.edit.max-seconds` | 120 | 编辑循环总时长上限 |
+| `ONETOALL_RUNTIME_CHECK` | `true` | 是否做浏览器运行检查 |
+| `ONETOALL_RUNTIME_RETRIES` | 1 | 运行时失败后的自动修复轮数 |
+| `ONETOALL_BROWSER_CHANNEL` | `msedge` | 运行检查使用的浏览器 |
+| `ONETOALL_DEPLOY_ROOT` | `backend/data/deploy` | 发布目录 |
+| 后端 / 前端 / 预览端口 | 8123 / 5173 / 8081 | 开发环境 |
+
+## 升级注意
+
+- Spring Boot 4 把 Jackson 与 Flyway 拆成独立模块，升级时 starter 与包名会变（见 `ENGINEERING_LOG.md` P10）
+- MyBatis-Plus 需要 `spring-boot4` 变体的 starter，普通 starter 不兼容
+- Vite 8 要求 Node 22；前端类型检查用 `vue-tsc`
+- JDK 21 是编译与运行基线，不用预览特性
