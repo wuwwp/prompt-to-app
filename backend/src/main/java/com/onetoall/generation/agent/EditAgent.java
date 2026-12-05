@@ -70,6 +70,9 @@ public class EditAgent {
             }
 
             String observation = execute(workspace, action);
+            log.info("edit step {} action={}", steps, action.action());
+            log.debug("edit step detail: action={} observation={}", action,
+                    clip(observation, 160));
             transcript.append("\n第 ").append(steps).append(" 步\n")
                     .append("动作：").append(action).append('\n')
                     .append("结果：").append(trim(observation)).append('\n');
@@ -111,10 +114,13 @@ public class EditAgent {
     }
 
     private static String trim(String text) {
+        return clip(text, MAX_OBSERVATION_CHARS);
+    }
+
+    private static String clip(String text, int max) {
         if (text == null) {
             return "";
         }
-        return text.length() > MAX_OBSERVATION_CHARS
-                ? text.substring(0, MAX_OBSERVATION_CHARS) + "…" : text;
+        return text.length() > max ? text.substring(0, max) + "…" : text;
     }
 }
