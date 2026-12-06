@@ -3,13 +3,17 @@ package com.onetoall.generation.agent;
 import com.onetoall.config.AppProperties;
 import com.onetoall.generation.ai.EditPrompts;
 import com.onetoall.generation.ai.ModelGateway;
-import com.onetoall.generation.ai.ReasoningStage;
+import com.onetoall.generation.ai.ModelGateway.ToolCall;
+import com.onetoall.generation.ai.ModelGateway.ToolExchange;
+import com.onetoall.generation.ai.ModelGateway.ToolReply;
+import com.onetoall.generation.ai.ModelGateway.ToolResult;
 import com.onetoall.generation.ai.VueProjectPrompts;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
@@ -17,13 +21,18 @@ import java.util.function.Function;
 import java.util.function.IntConsumer;
 
 /**
- * 编辑工具循环：模型每一步返回一个动作，平台在内存工作区执行，再把结果交回模型。
- * 步数与总时长都有硬上限；模型不 finish 或不合法都视为未完成。
+ * 编辑工具循环：模型用原生工具调用发动作，平台在内存工作区执行，再把结果按工具消息回传。
+ * 步数与总时长都有硬上限；模型不调用 finish 或参数不合法都视为未完成。
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class EditAgent {
+
+    /** 单次响应最多执行多少个工具调用，避免一次返回上百个动作绕过步数预算。 */
+    private static final int MAX_CALLS_PER_TURN = 8;
+    /** 历史超预算后，旧工具结果只保留这么多字符。 */
+    private static final int TRIMMED_OBSERVATION_CHARS = 600;
 
     private final ModelGateway modelGateway;
     private final ObjectMapper objectMapper;
@@ -48,9 +57,8 @@ public class EditAgent {
                       Function<Map<String, String>, List<String>> check,
                       IntConsumer onProgress) {
         return loop(systemPrompt, request.files(), request.canceled(), check, onProgress,
-                (transcript) -> EditPrompts.user(request.instruction(),
-                        request.selector(), request.tag(), request.text(), request.pagePath(),
-                        request.history(), transcript, properties.edit().maxTranscriptChars()));
+                () -> EditPrompts.user(request.instruction(), request.selector(), request.tag(),
+                        request.text(), request.pagePath(), request.history()));
     }
 
     /**
@@ -70,8 +78,7 @@ public class EditAgent {
                             Function<Map<String, String>, List<String>> check,
                             IntConsumer onProgress, String systemPrompt) {
         return loop(systemPrompt, files, canceled, check, onProgress,
-                (transcript) -> EditPrompts.repairUser(requirement, errors, transcript,
-                        properties.edit().maxTranscriptChars()));
+                () -> EditPrompts.repairUser(requirement, errors));
     }
 
     /**
@@ -85,19 +92,21 @@ public class EditAgent {
         int maxSteps = Math.max(1, properties.vue().generationSteps());
         int maxSeconds = Math.max(30, properties.vue().generationSeconds());
         return loop(VueProjectPrompts.SYSTEM, files, canceled, check, onProgress,
-                transcript -> VueProjectPrompts.user(requirement, files.keySet(), transcript,
-                        properties.edit().maxTranscriptChars()),
-                maxSteps, maxSeconds);
+                () -> VueProjectPrompts.user(requirement, files.keySet()), maxSteps, maxSeconds);
     }
 
-    /** Vue 类型检查/构建失败后的修复；提示词明确列出不能改的模板文件。 */
+    /**
+     * Vue 类型检查/构建失败后的修复；提示词明确列出不能改的模板文件。
+     * 修复要读源码、改多处、再自查，用独立的步数与时长预算，不受普通编辑上限约束。
+     */
     public Result runVueRepair(String requirement, Map<String, String> files, List<String> errors,
                                BooleanSupplier canceled,
                                Function<Map<String, String>, List<String>> check,
                                IntConsumer onProgress) {
+        int maxSteps = Math.max(1, properties.vue().repairSteps());
+        int maxSeconds = Math.max(30, properties.vue().repairSeconds());
         return loop(VueProjectPrompts.SYSTEM, files, canceled, check, onProgress,
-                transcript -> VueProjectPrompts.repairUser(requirement, errors, transcript,
-                        properties.edit().maxTranscriptChars()));
+                () -> VueProjectPrompts.repairUser(requirement, errors), maxSteps, maxSeconds);
     }
 
     /** 已有 Vue 应用的文字修改：只改现有源码，不走重新生成。 */
@@ -106,8 +115,7 @@ public class EditAgent {
                             Function<Map<String, String>, List<String>> check,
                             IntConsumer onProgress) {
         return loop(EditPrompts.VUE_SYSTEM, files, canceled, check, onProgress,
-                transcript -> EditPrompts.user(instruction, null, null, null, null, history,
-                        transcript, properties.edit().maxTranscriptChars()),
+                () -> EditPrompts.user(instruction, null, null, null, null, history),
                 properties.edit().maxSteps(), properties.edit().maxSeconds());
     }
 
@@ -125,7 +133,8 @@ public class EditAgent {
                         IntConsumer onProgress, PromptBuilder promptBuilder,
                         int maxSteps, int maxSeconds) {
         EditWorkspace workspace = new EditWorkspace(initialFiles, properties.edit());
-        StringBuilder transcript = new StringBuilder();
+        String user = promptBuilder.build();
+        List<ToolExchange> history = new ArrayList<>();
         int steps = 0;
         int promptTokens = 0;
         int completionTokens = 0;
@@ -135,6 +144,7 @@ public class EditAgent {
         String stopReason = "steps";
         List<String> checkErrors = List.of();
         boolean repaired = false;
+        int maxObservation = properties.edit().maxObservationChars();
 
         while (steps < maxSteps && System.currentTimeMillis() < deadline) {
             if (canceled != null && canceled.getAsBoolean()) {
@@ -142,36 +152,74 @@ public class EditAgent {
                 break;
             }
             steps++;
-            String user = promptBuilder.build(transcript.toString());
-            ModelGateway.ModelReply reply = modelGateway.complete(system, user,
-                    ReasoningStage.REPAIR);
+            ToolReply reply = modelGateway.completeWithTools(system, user, history,
+                    EditTools.DESCRIPTORS);
+            if (reply == null) {
+                stopReason = "error";
+                break;
+            }
             promptTokens += reply.promptTokens();
             completionTokens += reply.completionTokens();
             if (reply.model() != null && !reply.model().isBlank()) {
                 model = reply.model();
             }
 
-            EditAction action;
-            try {
-                action = EditActionParser.parse(reply.content(), objectMapper);
-            } catch (RuntimeException ex) {
-                transcript.append("\n第 ").append(steps).append(" 步\n")
-                        .append("动作不合法：").append(ex.getMessage()).append('\n');
+            List<ToolCall> calls = normalizedCalls(reply.toolCalls(), steps);
+            if (calls.isEmpty()) {
+                // 模型只回了文字：提示下一步必须调用工具，不把纯文本当动作
+                history.add(new ToolExchange(reply.content(), List.of(), List.of(),
+                        "请继续：使用工具完成修改，完成后调用 finish；不要用文字回答。"));
+                trimHistory(history, properties.edit().maxTranscriptChars());
                 onProgress.accept(steps);
                 continue;
             }
 
-            String observation = execute(workspace, action);
-            log.info("edit step {} action={}", steps, action.action());
-            log.debug("edit step detail: action={} observation={}", action,
-                    clip(observation, 160));
-            transcript.append("\n第 ").append(steps).append(" 步\n")
-                    .append("动作：").append(describe(action)).append('\n')
-                    .append("结果：").append(clip(observation,
-                            properties.edit().maxObservationChars())).append('\n');
+            List<ToolResult> results = new ArrayList<>();
+            boolean finishRequested = false;
+            String contract = null;
+            for (ToolCall call : calls) {
+                if (results.size() >= MAX_CALLS_PER_TURN) {
+                    results.add(new ToolResult(call.id(), call.name(),
+                            "单次最多执行 " + MAX_CALLS_PER_TURN + " 个工具调用，剩余动作请下一步提交"));
+                    continue;
+                }
+                if (finishRequested) {
+                    results.add(new ToolResult(call.id(), call.name(),
+                            "已收到 finish，本次动作未执行"));
+                    continue;
+                }
+                EditAction action;
+                try {
+                    action = EditTools.toAction(call.name(), call.arguments(), objectMapper);
+                } catch (RuntimeException ex) {
+                    results.add(new ToolResult(call.id(), call.name(),
+                            "动作不合法：" + ex.getMessage()));
+                    continue;
+                }
+                String observation = execute(workspace, action);
+                log.info("edit step {} tool={} action={}", steps, call.name(), action.action());
+                log.debug("edit step detail: action={} observation={}", action,
+                        clip(observation, 160));
+                results.add(new ToolResult(call.id(), call.name(),
+                        clip(observation, maxObservation)));
+                if (EditAction.PLAN.equals(action.action())) {
+                    contract = action.content();
+                }
+                if (EditAction.FINISH.equals(action.action())) {
+                    finishRequested = true;
+                }
+            }
+            history.add(new ToolExchange(reply.content(), calls, results, null));
+            if (contract != null) {
+                // 契约单独再提醒一次：历史被截断时，模型仍能按既定路由与页面清单实现
+                history.add(new ToolExchange(null, List.of(), List.of(),
+                        "已确认的工程契约：\n" + contract
+                                + "\n后续步骤必须严格按它实现，不得改路由名或路径。"));
+            }
+            trimHistory(history, properties.edit().maxTranscriptChars());
             onProgress.accept(steps);
 
-            if (EditAction.FINISH.equals(action.action())) {
+            if (finishRequested) {
                 checkErrors = check.apply(workspace.files());
                 if (checkErrors.isEmpty()) {
                     stopReason = "finish";
@@ -182,10 +230,9 @@ public class EditAgent {
                     break;
                 }
                 repaired = true;
-                transcript.append("\n检查未通过：")
-                        .append(clip(String.join("；", checkErrors),
-                                properties.edit().maxObservationChars()))
-                        .append("\n请修复后再次调用 finish。\n");
+                history.add(new ToolExchange(null, List.of(), List.of(),
+                        "检查未通过：" + clip(String.join("；", checkErrors), maxObservation)
+                                + "\n请修复后再次调用 finish。"));
             }
         }
         if (!"finish".equals(stopReason) && System.currentTimeMillis() >= deadline) {
@@ -195,42 +242,80 @@ public class EditAgent {
                 promptTokens, completionTokens, stopReason, checkErrors, model);
     }
 
+    /** 补齐缺失的调用 id：部分兼容接口不返回 id，但工具结果必须与调用一一对应。 */
+    private static List<ToolCall> normalizedCalls(List<ToolCall> calls, int step) {
+        if (calls == null || calls.isEmpty()) {
+            return List.of();
+        }
+        List<ToolCall> normalized = new ArrayList<>();
+        for (int i = 0; i < calls.size(); i++) {
+            ToolCall call = calls.get(i);
+            String id = call.id() == null || call.id().isBlank()
+                    ? "call-" + step + "-" + i : call.id();
+            normalized.add(new ToolCall(id, call.name(), call.arguments()));
+        }
+        return normalized;
+    }
+
+    private void trimHistory(List<ToolExchange> history, int maxChars) {
+        int budget = Math.max(4000, maxChars);
+        int total = 0;
+        for (ToolExchange exchange : history) {
+            total += size(exchange);
+        }
+        for (int i = 0; i < history.size() && total > budget; i++) {
+            ToolExchange exchange = history.get(i);
+            List<ToolResult> trimmed = new ArrayList<>();
+            boolean changed = false;
+            for (ToolResult result : exchange.results()) {
+                String output = result.output();
+                if (output != null && output.length() > TRIMMED_OBSERVATION_CHARS) {
+                    trimmed.add(new ToolResult(result.id(), result.name(),
+                            clip(output, TRIMMED_OBSERVATION_CHARS)
+                                    + "（更早的结果已截断）"));
+                    changed = true;
+                } else {
+                    trimmed.add(result);
+                }
+            }
+            if (changed) {
+                total -= size(exchange);
+                history.set(i, new ToolExchange(exchange.assistantContent(), exchange.calls(),
+                        trimmed, exchange.userMessage()));
+                total += size(history.get(i));
+            }
+        }
+    }
+
+    private static int size(ToolExchange exchange) {
+        int size = length(exchange.assistantContent()) + length(exchange.userMessage());
+        for (ToolResult result : exchange.results()) {
+            size += length(result.output());
+        }
+        return size;
+    }
+
+    private static int length(String text) {
+        return text == null ? 0 : text.length();
+    }
+
     private interface PromptBuilder {
-        String build(String transcript);
+        String build();
     }
 
     private String execute(EditWorkspace workspace, EditAction action) {
         return switch (action.action()) {
+            case EditAction.PLAN -> "计划已记录，后续步骤按此契约实现";
             case EditAction.LIST_FILES -> workspace.list(action.dir());
             case EditAction.READ_FILE -> workspace.read(action.path());
             case EditAction.SEARCH -> workspace.search(action.path(), action.dir(), action.query());
             case EditAction.REPLACE_IN_FILE -> workspace.replace(action.path(), action.search(),
                     action.replace());
             case EditAction.WRITE_FILE -> workspace.write(action.path(), action.content());
+            case EditAction.WRITE_FILES -> workspace.writeAll(action.writes());
             case EditAction.FINISH -> workspace.finish();
             default -> "未知动作：" + action.action();
         };
-    }
-
-    /** 只记动作要点；write_file 的完整内容不进对话，否则会挤掉前面的观察结果。 */
-    private static String describe(EditAction action) {
-        return switch (action.action()) {
-            case EditAction.LIST_FILES -> "list_files dir=" + nullToEmpty(action.dir());
-            case EditAction.READ_FILE -> "read_file path=" + action.path();
-            case EditAction.SEARCH -> "search query=" + action.query()
-                    + " path=" + nullToEmpty(action.path()) + " dir=" + nullToEmpty(action.dir());
-            case EditAction.REPLACE_IN_FILE -> "replace_in_file path=" + action.path()
-                    + " search=" + clip(action.search(), 200)
-                    + " replace=" + clip(action.replace(), 200);
-            case EditAction.WRITE_FILE -> "write_file path=" + action.path()
-                    + " content=" + (action.content() == null ? 0 : action.content().length())
-                    + " 字符";
-            default -> action.action();
-        };
-    }
-
-    private static String nullToEmpty(String text) {
-        return text == null ? "" : text;
     }
 
     private static String clip(String text, int max) {

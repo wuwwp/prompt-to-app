@@ -196,6 +196,24 @@ public final class EditWorkspace {
         return "已写入 " + normalized + "（" + content.length() + " 字符）";
     }
 
+    /**
+     * 批量写入：每个文件单独校验，合法的照常写入，不因为一个文件有问题就整批丢弃。
+     * 结果按文件逐条返回，模型能直接看到是哪个文件失败、为什么。
+     */
+    public String writeAll(List<EditAction.FileWrite> writes) {
+        if (writes == null || writes.isEmpty()) {
+            return "files 不能为空";
+        }
+        Set<String> before = new LinkedHashSet<>(changed);
+        StringBuilder result = new StringBuilder();
+        for (EditAction.FileWrite write : writes) {
+            result.append(write(write.path(), write.content())).append('\n');
+        }
+        int written = changed.size() - before.size();
+        result.insert(0, "批量写入完成：" + written + " / " + writes.size() + " 个文件\n");
+        return result.toString().stripTrailing();
+    }
+
     public String finish() {
         return "收到，平台开始检查";
     }

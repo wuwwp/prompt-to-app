@@ -24,6 +24,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 用本机浏览器打开临时预览：收集控制台错误、未捕获异常和空页面。
@@ -34,7 +35,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class PlaywrightRuntimeChecker implements RuntimeChecker {
 
-    private static final int MAX_ERRORS = 5;
+    private static final int MAX_ERRORS = 8;
+    private static final int MAX_ROUTES = 8;
 
     private final AppProperties properties;
     private final RuntimeCheckProperties runtimeCheck;
@@ -45,7 +47,7 @@ public class PlaywrightRuntimeChecker implements RuntimeChecker {
     private boolean unavailable;
 
     @Override
-    public RuntimeReport check(Map<String, String> files) {
+    public RuntimeReport check(Map<String, String> files, List<String> routes) {
         if (!runtimeCheck.enabled()) {
             return RuntimeReport.skipped("运行检查已关闭");
         }
@@ -55,6 +57,8 @@ public class PlaywrightRuntimeChecker implements RuntimeChecker {
         String token = draftStore.put(files);
         String url = draftStore.url(properties.preview().baseUrl(), token);
         List<String> errors = Collections.synchronizedList(new ArrayList<>());
+        // 控制台与页面异常都按“当前打开的是哪个路由”打标，模型才知道去哪修
+        String[] scope = {null};
         BrowserContext context = browser.newContext();
         try {
             Page page = context.newPage();
@@ -65,21 +69,25 @@ public class PlaywrightRuntimeChecker implements RuntimeChecker {
                     route.abort();
                 }
             });
-            page.onConsoleMessage(message -> collectConsole(message, errors));
-            page.onPageError(error -> addError(errors, "JS 异常：" + error));
-            page.navigate(url, new Page.NavigateOptions()
-                    .setWaitUntil(WaitUntilState.DOMCONTENTLOADED)
-                    .setTimeout(runtimeCheck.timeoutSeconds() * 1000.0));
-            page.waitForTimeout(800);
-            boolean visible = (boolean) page.evaluate(
-                    "() => !!(document.body && document.body.innerText.trim())");
-            if (!visible) {
+            page.onConsoleMessage(message -> collectConsole(message, errors, scope[0]));
+            page.onPageError(error -> addError(errors, scoped(scope[0], "JS 异常：" + error)));
+            navigate(page, url);
+            if (!hasVisibleText(page)) {
                 addError(errors, "页面没有可见内容");
             }
+            // 逐个打开产物声明的路由：只开首页时，详情页/表单页里的白屏与异常根本不会被发现
+            for (String path : runtimeRoutes(routes)) {
+                scope[0] = "路由 " + path + "：";
+                navigate(page, url + "#" + path);
+                if (!hasVisibleText(page)) {
+                    addError(errors, scope[0] + "没有可见内容（页面白屏或组件渲染失败）");
+                }
+            }
+            scope[0] = null;
             if (!errors.isEmpty()) {
                 String html = page.content();
-                log.debug("runtime check errors, url={}, html={}", url,
-                        html.substring(0, Math.min(4000, html.length())));
+                log.debug("runtime check errors, url={}, routes={}, html={}", url,
+                        routes, html.substring(0, Math.min(4000, html.length())));
             }
             return errors.isEmpty() ? RuntimeReport.ok() : RuntimeReport.failed(errors);
         } catch (PlaywrightException ex) {
@@ -89,6 +97,29 @@ public class PlaywrightRuntimeChecker implements RuntimeChecker {
             context.close();
             draftStore.remove(token);
         }
+    }
+
+    private void navigate(Page page, String url) {
+        page.navigate(url, new Page.NavigateOptions()
+                .setWaitUntil(WaitUntilState.DOMCONTENTLOADED)
+                .setTimeout(runtimeCheck.timeoutSeconds() * 1000.0));
+        page.waitForTimeout(800);
+    }
+
+    private static boolean hasVisibleText(Page page) {
+        return (boolean) page.evaluate(
+                "() => !!(document.body && document.body.innerText.trim())");
+    }
+
+    private static List<String> runtimeRoutes(List<String> routes) {
+        if (routes == null || routes.isEmpty()) {
+            return List.of();
+        }
+        return routes.stream().filter(Objects::nonNull).distinct().limit(MAX_ROUTES).toList();
+    }
+
+    private static String scoped(String scope, String message) {
+        return scope == null ? message : scope + message;
     }
 
     private synchronized boolean ensureBrowser() {
@@ -114,7 +145,7 @@ public class PlaywrightRuntimeChecker implements RuntimeChecker {
         }
     }
 
-    private void collectConsole(ConsoleMessage message, List<String> errors) {
+    private void collectConsole(ConsoleMessage message, List<String> errors, String scope) {
         if (!"error".equalsIgnoreCase(message.type())) {
             return;
         }
@@ -122,7 +153,7 @@ public class PlaywrightRuntimeChecker implements RuntimeChecker {
         if (location.contains("favicon.ico") || !isSelf(location)) {
             return;
         }
-        addError(errors, "控制台：" + message.text());
+        addError(errors, scoped(scope, "控制台：" + message.text()));
     }
 
     private boolean isSelf(String location) {

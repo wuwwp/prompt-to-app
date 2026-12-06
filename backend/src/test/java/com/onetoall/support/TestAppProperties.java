@@ -33,7 +33,7 @@ public final class TestAppProperties {
                 new AppProperties.Ai(List.of("qwen3.8-flash", "qwen3.7-plus",
                         "qwen3.7-flash"), 131072, 0.4, 180),
                 new AppProperties.Discuss(10),
-                new AppProperties.Vue("./vue-template", 180, false, 24, 600));
+                AppProperties.Vue.defaults("./vue-template", false));
     }
 
     public static AppProperties withJwtSecret(String secret) {
@@ -65,7 +65,7 @@ public final class TestAppProperties {
         return new AppProperties(base.jwt(), base.admin(), base.generation(), base.edit(),
                 base.preview(), base.deploy(), base.quota(), base.queue(), base.outbox(),
                 base.rateLimit(), base.inputGuard(), base.metrics(), base.ai(), base.discuss(),
-                new AppProperties.Vue(templateDir, 180, enabled, 24, 600));
+                AppProperties.Vue.defaults(templateDir, enabled));
     }
 
     public static AppProperties withDeployRoot(String root) {

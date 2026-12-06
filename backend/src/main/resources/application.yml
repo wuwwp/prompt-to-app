@@ -108,6 +108,8 @@ app:
     enabled: ${ONETOALL_VUE_ENABLED:true}
     generation-steps: ${ONETOALL_VUE_GENERATION_STEPS:24}
     generation-seconds: ${ONETOALL_VUE_GENERATION_SECONDS:600}
+    repair-steps: ${ONETOALL_VUE_REPAIR_STEPS:12}
+    repair-seconds: ${ONETOALL_VUE_REPAIR_SECONDS:300}
   preview:
     port: ${ONETOALL_PREVIEW_PORT:8081}
     address: ${ONETOALL_PREVIEW_ADDRESS:127.0.0.1}

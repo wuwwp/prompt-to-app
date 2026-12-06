@@ -173,7 +173,8 @@ public class VueBuildService {
                 // 只有失败时才读完整日志，成功构建不必为几 MB 的输出分配字符串
                 String log = Files.readString(logFile, StandardCharsets.UTF_8);
                 throw new GenerationException("VUE_BUILD_FAILED",
-                        "Vue 构建或类型检查未通过：\n" + tail(log));
+                        "Vue 构建或类型检查未通过：\n"
+                                + String.join("\n", BuildDiagnostics.normalize(log)));
             }
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
@@ -232,14 +233,6 @@ public class VueBuildService {
                 Files.deleteIfExists(path);
             }
         }
-    }
-
-    private static String tail(String text) {
-        if (text == null) {
-            return "";
-        }
-        int max = 4000;
-        return text.length() <= max ? text : text.substring(text.length() - max);
     }
 
     private Path templateDir() {

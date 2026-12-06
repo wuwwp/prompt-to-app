@@ -136,7 +136,7 @@ public class EditService {
                 }
             } else {
                 finalFiles = files;
-                RuntimeReport runtime = runtimeChecker.check(finalFiles);
+                RuntimeReport runtime = runtimeChecker.check(finalFiles, List.of());
                 sink.runtime(runtime);
                 if (runtime.failed()) {
                     throw new GenerationException("RUNTIME_CHECK_FAILED",

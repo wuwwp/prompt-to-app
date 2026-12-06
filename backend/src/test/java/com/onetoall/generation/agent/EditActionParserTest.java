@@ -59,6 +59,56 @@ class EditActionParserTest {
     }
 
     @Test
+    void parsesThePlanContract() {
+        EditAction action = EditActionParser.parse(
+                "{\"action\":\"plan\",\"routes\":[{\"path\":\"/\",\"name\":\"home\"}],"
+                        + "\"pages\":[{\"name\":\"home\",\"role\":\"列表\"}]}", mapper);
+
+        assertThat(action.action()).isEqualTo(EditAction.PLAN);
+        assertThat(action.content())
+                .contains("\"name\":\"home\"")
+                .contains("列表");
+    }
+
+    @Test
+    void rejectsAPlanWithoutRoutesOrNames() {
+        assertThatThrownBy(() -> EditActionParser.parse(
+                "{\"action\":\"plan\",\"pages\":[{\"name\":\"home\"}]}", mapper))
+                .isInstanceOf(GenerationException.class)
+                .hasMessageContaining("routes");
+        assertThatThrownBy(() -> EditActionParser.parse(
+                "{\"action\":\"plan\",\"routes\":[{\"path\":\"/\"}],\"pages\":[{\"name\":\"home\"}]}",
+                mapper))
+                .isInstanceOf(GenerationException.class)
+                .hasMessageContaining("name");
+    }
+
+    @Test
+    void parsesABatchWrite() {
+        EditAction action = EditActionParser.parse(
+                "{\"action\":\"write_files\",\"files\":["
+                        + "{\"path\":\"src/a.vue\",\"content\":\"<template/>\"},"
+                        + "{\"path\":\"src/b.vue\",\"content\":\"<template />\"}]}", mapper);
+
+        assertThat(action.action()).isEqualTo(EditAction.WRITE_FILES);
+        assertThat(action.writes()).extracting(EditAction.FileWrite::path)
+                .containsExactly("src/a.vue", "src/b.vue");
+        assertThat(action.writes().get(0).content()).isEqualTo("<template/>");
+    }
+
+    @Test
+    void rejectsABatchWriteWithoutFilesOrWithMissingContent() {
+        assertThatThrownBy(() -> EditActionParser.parse(
+                "{\"action\":\"write_files\",\"files\":[]}", mapper))
+                .isInstanceOf(GenerationException.class)
+                .hasMessageContaining("files");
+        assertThatThrownBy(() -> EditActionParser.parse(
+                "{\"action\":\"write_files\",\"files\":[{\"path\":\"src/a.vue\"}]}", mapper))
+                .isInstanceOf(GenerationException.class)
+                .hasMessageContaining("src/a.vue");
+    }
+
+    @Test
     void rejectsNonJsonText() {
         assertThatThrownBy(() -> EditActionParser.parse("好的，我来修改", mapper))
                 .isInstanceOf(GenerationException.class)

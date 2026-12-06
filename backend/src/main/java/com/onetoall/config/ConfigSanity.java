@@ -33,8 +33,18 @@ public class ConfigSanity implements InitializingBean {
         if (properties.discuss() == null || properties.discuss().historyLimit() <= 0) {
             throw new IllegalStateException("app.discuss.history-limit 必须大于 0");
         }
-        log.info("config sanity ok: edit {} steps / {}s, read {} chars, history {}",
-                edit.maxSteps(), edit.maxSeconds(), edit.maxReadChars(),
-                properties.discuss().historyLimit());
+        AppProperties.Vue vue = properties.vue();
+        if (vue == null) {
+            throw new IllegalStateException("app.vue 配置缺失，检查 application.yml 的缩进与字段名");
+        }
+        if (vue.generationSteps() <= 0 || vue.generationSeconds() <= 0
+                || vue.repairSteps() <= 0 || vue.repairSeconds() <= 0) {
+            throw new IllegalStateException("app.vue 的生成与修复步数、时长必须大于 0");
+        }
+        log.info("config sanity ok: edit {} steps / {}s, vue generate {} / {}s, repair {} / {}s,"
+                        + " read {} chars, history {}",
+                edit.maxSteps(), edit.maxSeconds(), vue.generationSteps(),
+                vue.generationSeconds(), vue.repairSteps(), vue.repairSeconds(),
+                edit.maxReadChars(), properties.discuss().historyLimit());
     }
 }

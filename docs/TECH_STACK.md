@@ -40,7 +40,7 @@
 | vue-tsc | 3.4.0 | 构建时执行类型检查 |
 
 - 依赖预装在服务器固定模板目录（`backend/vue-template`，部署前跑 `setup.sh`），生成时禁止安装新包、禁止修改构建配置。
-- 模式由独立短路由调用决定；静态模式逐文件生成 JavaScript，Vue 模式由模型在工具循环里自己写 `src/`，平台随后跑 `vue-tsc --noEmit` + `vite build`，把诊断交回修复。提示词只给正向依赖清单，不写负向名单、不给写法示例。
+- 模式由独立短路由调用决定；静态模式逐文件生成 JavaScript，Vue 模式由模型在工具循环里自己写 `src/`，平台随后跑 `vue-tsc --noEmit` + `vite build`，把归一化后的诊断交回修复。提示词只给正向依赖清单，不写负向名单、不给写法示例。
 - 预览与发布用构建后的 `dist`（相对路径），源码保存在版本的 `source/` 下供编辑与下载。
 - 详细方案见 [PLAN-generation-rework.md](PLAN-generation-rework.md)。
 
@@ -68,7 +68,7 @@
 - 只允许 `qwen3.8-flash`、`qwen3.7-plus`、`qwen3.7-flash` 三个已知模型，最大输出 131,072；主模型 429/5xx/网络异常时按固定链降级，欠费/鉴权错误不降级，全部不可用返回错误；配置里出现未知模型启动失败
 - 思考强度按阶段配置：讨论 medium、计划 low、生成 none、修复 medium；生成阶段关闭思考，其余用 `reasoning_effort`，不同时传 `thinking_budget`
 - 截断以模型返回的 `finish_reason` 判断，只用于提示“达到上限，请精简或拆分”，代码不主动截断
-- 生成主链路用文本协议流式输出；编辑主链路用自定义 JSON action 的非流式循环（D17）
+- 生成主链路用文本协议流式输出；编辑主链路用原生工具调用（D22），平台执行工具并回传结果；Vue 修复有独立预算
 
 ## 关键配置
 
@@ -87,6 +87,7 @@
 | `ONETOALL_VUE_TEMPLATE_DIR` | `./vue-template` | Vue 固定模板目录 |
 | `ONETOALL_VUE_ENABLED` | `true` | Vue 产物开关 |
 | `ONETOALL_VUE_GENERATION_STEPS` / `_SECONDS` | 24 / 600 | Vue 首次生成工具循环预算 |
+| `ONETOALL_VUE_REPAIR_STEPS` / `_SECONDS` | 12 / 300 | Vue 构建与运行修复的工具循环预算 |
 | `ONETOALL_BROWSER_CHANNEL` | `msedge` | 运行检查使用的浏览器 |
 | `ONETOALL_DEPLOY_ROOT` | `backend/data/deploy` | 发布目录 |
 | `ONETOALL_RATE_TASK_LIMIT` | 10 次 / 60 秒 | 任务提交限流 |

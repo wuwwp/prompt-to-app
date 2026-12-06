@@ -86,9 +86,17 @@ public record AppProperties(Jwt jwt, Admin admin, Generation generation, Edit ed
     public record Discuss(int historyLimit) {
     }
 
-    /** Vue 产物：固定模板、构建超时与首次生成的工具循环预算。 */
+    /**
+     * Vue 产物：固定模板、构建超时与工具循环预算。
+     * 首次生成和构建失败修复分开配置：修复要读文件、改多处、再自查，给的时间比普通编辑长。
+     */
     public record Vue(String templateDir, int buildTimeoutSeconds, boolean enabled,
-                      int generationSteps, int generationSeconds) {
+                      int generationSteps, int generationSeconds,
+                      int repairSteps, int repairSeconds) {
+
+        public static Vue defaults(String templateDir, boolean enabled) {
+            return new Vue(templateDir, 180, enabled, 24, 600, 12, 300);
+        }
     }
 
     /** 部署产物写到独立目录，由预览服务按 /apps/{key}/ 提供访问。 */

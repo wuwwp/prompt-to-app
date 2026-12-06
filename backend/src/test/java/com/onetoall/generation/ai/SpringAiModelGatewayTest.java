@@ -3,6 +3,7 @@ package com.onetoall.generation.ai;
 import com.onetoall.support.TestAppProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.ObjectProvider;
 
 import java.util.List;
@@ -15,9 +16,7 @@ class SpringAiModelGatewayTest {
 
     @Test
     void rejectsUnknownModelsAtStartup() {
-        ObjectProvider<ChatClient.Builder> provider = provider();
-
-        assertThatThrownBy(() -> new SpringAiModelGateway(provider,
+        assertThatThrownBy(() -> new SpringAiModelGateway(provider(), chatModelProvider(),
                 TestAppProperties.withAiModels(List.of("qwen3.8-flash", "mystery-model")),
                 "qwen3.8-flash"))
                 .isInstanceOf(IllegalStateException.class)
@@ -26,7 +25,7 @@ class SpringAiModelGatewayTest {
 
     @Test
     void acceptsTheConfirmedChainAndKeepsPrimaryFirst() {
-        SpringAiModelGateway gateway = new SpringAiModelGateway(provider(),
+        SpringAiModelGateway gateway = new SpringAiModelGateway(provider(), chatModelProvider(),
                 TestAppProperties.withAiModels(List.of("qwen3.7-plus", "qwen3.8-flash")),
                 "qwen3.8-flash");
 
@@ -35,7 +34,7 @@ class SpringAiModelGatewayTest {
 
     @Test
     void primaryModelDoesNotNeedToBeRepeatedInTheFallbackList() {
-        SpringAiModelGateway gateway = new SpringAiModelGateway(provider(),
+        SpringAiModelGateway gateway = new SpringAiModelGateway(provider(), chatModelProvider(),
                 TestAppProperties.withAiModels(List.of("qwen3.7-plus", "qwen3.7-flash")),
                 "qwen3.8-flash");
 
@@ -54,6 +53,13 @@ class SpringAiModelGatewayTest {
     @SuppressWarnings("unchecked")
     private static ObjectProvider<ChatClient.Builder> provider() {
         ObjectProvider<ChatClient.Builder> provider = mock(ObjectProvider.class);
+        org.mockito.Mockito.when(provider.getIfAvailable()).thenReturn(null);
+        return provider;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<ChatModel> chatModelProvider() {
+        ObjectProvider<ChatModel> provider = mock(ObjectProvider.class);
         org.mockito.Mockito.when(provider.getIfAvailable()).thenReturn(null);
         return provider;
     }

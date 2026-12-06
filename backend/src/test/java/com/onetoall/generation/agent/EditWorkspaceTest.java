@@ -39,6 +39,20 @@ class EditWorkspaceTest {
     }
 
     @Test
+    void batchWriteKeepsValidFilesAndReportsTheInvalidOne() {
+        EditWorkspace workspace = workspace();
+
+        String result = workspace.writeAll(java.util.List.of(
+                new EditAction.FileWrite("src/a.vue", "<template/>"),
+                new EditAction.FileWrite("../escape.vue", "x"),
+                new EditAction.FileWrite("src/b.vue", "<template />")));
+
+        assertThat(result).contains("2 / 3").contains("src/a.vue").contains("路径不合法");
+        assertThat(workspace.files()).containsKeys("src/a.vue", "src/b.vue");
+        assertThat(workspace.changedFiles()).containsExactly("src/a.vue", "src/b.vue");
+    }
+
+    @Test
     void rejectsMissingOrRepeatedSearch() {
         EditWorkspace workspace = workspace();
 

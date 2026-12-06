@@ -198,7 +198,7 @@ public class GenerationService {
         files = mergeUnplanned(files, previous);
         ensureStaticCheck(files, sink);
 
-        RuntimeReport runtime = runtimeChecker.check(files);
+        RuntimeReport runtime = runtimeChecker.check(files, List.of());
         sink.runtime(runtime);
         int rounds = 0;
         int steps = 0;
@@ -219,7 +219,7 @@ public class GenerationService {
             }
             files = repair.files();
             ensureStaticCheck(files, sink);
-            runtime = runtimeChecker.check(files);
+            runtime = runtimeChecker.check(files, List.of());
             sink.runtime(runtime);
         }
         if (runtime.failed()) {

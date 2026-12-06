@@ -5,10 +5,20 @@ import com.onetoall.common.exception.GenerationException;
 import com.onetoall.config.AppProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.metadata.FinishReasonCategory;
 import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.DefaultToolDefinition;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -24,6 +34,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * 模型调用的唯一实现：固定降级链 + 按阶段设置思考强度。
@@ -38,17 +49,21 @@ public class SpringAiModelGateway implements ModelGateway {
             Set.of("qwen3.8-flash", "qwen3.7-plus", "qwen3.7-flash");
 
     private final ChatClient chatClient;
+    private final ChatModel chatModel;
     private final List<String> chain;
     private final Duration timeout;
     private final double temperature;
     private final int maxOutputTokens;
 
     public SpringAiModelGateway(ObjectProvider<ChatClient.Builder> builderProvider,
+                                ObjectProvider<ChatModel> chatModelProvider,
                                 AppProperties properties,
                                 @Value("${spring.ai.openai.chat.options.model:qwen3.8-flash}")
                                 String primaryModel) {
         ChatClient.Builder builder = builderProvider.getIfAvailable();
         this.chatClient = builder == null ? null : builder.build();
+        // 原生工具调用直接走 ChatModel：ChatClient 默认会挂工具执行顾问，把执行权交给框架
+        this.chatModel = chatModelProvider.getIfAvailable();
 
         AppProperties.Ai ai = properties.ai();
         List<String> configured = ai == null || ai.models() == null || ai.models().isEmpty()
@@ -114,6 +129,12 @@ public class SpringAiModelGateway implements ModelGateway {
     }
 
     @Override
+    public ToolReply completeWithTools(String system, String user, List<ToolExchange> history,
+                                       List<ToolDescriptor> tools) {
+        return withFallback(model -> completeToolsOnce(model, system, user, history, tools));
+    }
+
+    @Override
     public String modelName() {
         return chain.getFirst();
     }
@@ -162,10 +183,119 @@ public class SpringAiModelGateway implements ModelGateway {
     }
 
     /**
+     * 原生工具调用的一轮：把历史消息原样还原成 assistant(tool_calls) + tool(results)，
+     * 平台自己执行工具，所以这里只声明工具、不挂工具的自动执行顾问。
+     */
+    private ToolReply completeToolsOnce(String model, String system, String user,
+                                        List<ToolExchange> history, List<ToolDescriptor> tools) {
+        if (chatModel == null) {
+            throw new GenerationException("MODEL_NOT_CONFIGURED",
+                    "模型服务未配置，请检查 ONETOALL_AI_API_KEY");
+        }
+        List<Message> messages = new ArrayList<>();
+        messages.add(new SystemMessage(system));
+        messages.add(new UserMessage(user));
+        if (history != null) {
+            for (ToolExchange exchange : history) {
+                boolean hasAssistant = exchange.assistantContent() != null
+                        || (exchange.calls() != null && !exchange.calls().isEmpty());
+                if (hasAssistant) {
+                    messages.add(AssistantMessage.builder()
+                            .content(exchange.assistantContent() == null
+                                    ? "" : exchange.assistantContent())
+                            .toolCalls(toolCallsOf(exchange.calls()))
+                            .build());
+                }
+                if (exchange.results() != null && !exchange.results().isEmpty()) {
+                    messages.add(ToolResponseMessage.builder()
+                            .responses(exchange.results().stream()
+                                    .map(result -> new ToolResponseMessage.ToolResponse(
+                                            result.id(), result.name(), result.output()))
+                                    .toList())
+                            .build());
+                }
+                if (exchange.userMessage() != null && !exchange.userMessage().isBlank()) {
+                    messages.add(new UserMessage(exchange.userMessage()));
+                }
+            }
+        }
+        ChatResponse response;
+        try {
+            response = chatModel.call(new Prompt(messages, toolOptions(model, tools)));
+        } catch (RuntimeException ex) {
+            throw translate(ex);
+        }
+        AtomicInteger promptTokens = new AtomicInteger();
+        AtomicInteger completionTokens = new AtomicInteger();
+        collectUsage(response, promptTokens, completionTokens);
+        List<ToolCall> calls = new ArrayList<>();
+        if (response != null && response.getResult() != null
+                && response.getResult().getOutput() != null
+                && response.getResult().getOutput().getToolCalls() != null) {
+            for (AssistantMessage.ToolCall call
+                    : response.getResult().getOutput().getToolCalls()) {
+                calls.add(new ToolCall(call.id(), call.name(), call.arguments()));
+            }
+        }
+        return new ToolReply(textOf(response), calls, promptTokens.get(),
+                completionTokens.get(), model, isTruncated(response));
+    }
+
+    private OpenAiChatOptions toolOptions(String model, List<ToolDescriptor> tools) {
+        return OpenAiChatOptions.builder()
+                .model(model)
+                .temperature(temperature)
+                .maxCompletionTokens(maxOutputTokens)
+                .timeout(timeout)
+                .extraBody(extraBody(ReasoningStage.REPAIR))
+                // 思考模式不支持 tool_choice=required，保持默认的 auto
+                .parallelToolCalls(true)
+                .toolCallbacks(toolCallbacks(tools))
+                .build();
+    }
+
+    private static List<AssistantMessage.ToolCall> toolCallsOf(List<ToolCall> calls) {
+        if (calls == null) {
+            return List.of();
+        }
+        return calls.stream()
+                .map(call -> new AssistantMessage.ToolCall(call.id(), "function",
+                        call.name(), call.arguments()))
+                .toList();
+    }
+
+    /** 只用于把工具声明发给模型；执行由平台在循环里完成，因此 call 永远不会被调用。 */
+    private static List<ToolCallback> toolCallbacks(List<ToolDescriptor> tools) {
+        List<ToolCallback> callbacks = new ArrayList<>();
+        if (tools == null) {
+            return callbacks;
+        }
+        for (ToolDescriptor tool : tools) {
+            ToolDefinition definition = DefaultToolDefinition.builder()
+                    .name(tool.name())
+                    .description(tool.description())
+                    .inputSchema(tool.inputSchema())
+                    .build();
+            callbacks.add(new ToolCallback() {
+                @Override
+                public ToolDefinition getToolDefinition() {
+                    return definition;
+                }
+
+                @Override
+                public String call(String toolInput) {
+                    throw new UnsupportedOperationException("工具由平台执行");
+                }
+            });
+        }
+        return callbacks;
+    }
+
+    /**
      * 固定降级链：429、5xx、网络异常、模型下线时换下一个；
      * 欠费、鉴权、参数错误换模型也没用，直接返回。
      */
-    private ModelReply withFallback(ModelCall call) {
+    private <T> T withFallback(Function<String, T> call) {
         for (int i = 0; i < chain.size(); i++) {
             String model = chain.get(i);
             try {
@@ -184,6 +314,15 @@ public class SpringAiModelGateway implements ModelGateway {
     }
 
     private OpenAiChatOptions.Builder options(String model, ReasoningStage stage) {
+        return OpenAiChatOptions.builder()
+                .model(model)
+                .temperature(temperature)
+                .maxCompletionTokens(maxOutputTokens)
+                .streamUsage(true)
+                .extraBody(extraBody(stage));
+    }
+
+    private static Map<String, Object> extraBody(ReasoningStage stage) {
         Map<String, Object> extra = new LinkedHashMap<>();
         if (stage.thinkingEnabled()) {
             extra.put("enable_thinking", true);
@@ -191,12 +330,7 @@ public class SpringAiModelGateway implements ModelGateway {
         } else {
             extra.put("enable_thinking", false);
         }
-        return OpenAiChatOptions.builder()
-                .model(model)
-                .temperature(temperature)
-                .maxCompletionTokens(maxOutputTokens)
-                .streamUsage(true)
-                .extraBody(extra);
+        return extra;
     }
 
     private static boolean isTruncated(ChatResponse response) {
@@ -288,8 +422,4 @@ public class SpringAiModelGateway implements ModelGateway {
         return message == null || message.isBlank() ? cursor.getClass().getSimpleName() : message;
     }
 
-    @FunctionalInterface
-    private interface ModelCall {
-        ModelReply apply(String model);
-    }
 }

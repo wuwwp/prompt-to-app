@@ -1,17 +1,36 @@
 package com.onetoall.generation.agent;
 
+import java.util.List;
+
 /**
- * 模型在编辑循环里的一个动作。每次只做一个动作，位置由平台校验。
+ * 模型在编辑循环里的一个动作。每次执行一个动作，位置由平台校验。
+ * write_files 一次提交多个文件，减少写多个页面时的模型往返。
  */
 public record EditAction(String action, String dir, String path, String query,
-                         String search, String replace, String content) {
+                         String search, String replace, String content,
+                         List<FileWrite> writes) {
 
+    public record FileWrite(String path, String content) {
+    }
+
+    public static final String PLAN = "plan";
     public static final String LIST_FILES = "list_files";
     public static final String READ_FILE = "read_file";
     public static final String SEARCH = "search";
     public static final String REPLACE_IN_FILE = "replace_in_file";
     public static final String WRITE_FILE = "write_file";
+    public static final String WRITE_FILES = "write_files";
     public static final String FINISH = "finish";
+
+    public EditAction(String action, String dir, String path, String query, String search,
+                      String replace, String content) {
+        this(action, dir, path, query, search, replace, content, null);
+    }
+
+    /** 第一步产出的工程契约（路由表、数据模型、页面清单），之后每一步都原样带进提示词。 */
+    public static EditAction plan(String contract) {
+        return new EditAction(PLAN, null, null, null, null, null, contract);
+    }
 
     public static EditAction list(String dir) {
         return new EditAction(LIST_FILES, dir, null, null, null, null, null);
@@ -31,6 +50,10 @@ public record EditAction(String action, String dir, String path, String query,
 
     public static EditAction write(String path, String content) {
         return new EditAction(WRITE_FILE, null, path, null, null, null, content);
+    }
+
+    public static EditAction writeAll(List<FileWrite> writes) {
+        return new EditAction(WRITE_FILES, null, null, null, null, null, null, writes);
     }
 
     public static EditAction finish() {

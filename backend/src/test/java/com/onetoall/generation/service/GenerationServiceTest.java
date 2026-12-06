@@ -68,7 +68,7 @@ class GenerationServiceTest {
                         com.onetoall.app.entity.App.GEN_TYPE_STATIC, 0, 0, "qwen3.7-flash"));
         runtimeChecker = mock(RuntimeChecker.class);
         editAgent = mock(com.onetoall.generation.agent.EditAgent.class);
-        when(runtimeChecker.check(any())).thenReturn(RuntimeReport.ok());
+        when(runtimeChecker.check(any(), any())).thenReturn(RuntimeReport.ok());
 
         AppProperties properties = TestAppProperties.defaults();
         RuntimeCheckProperties runtimeCheck =
@@ -186,7 +186,7 @@ class GenerationServiceTest {
 
     @Test
     void runtimeFailureTriggersOneRepairAndThenSaves() {
-        when(runtimeChecker.check(any())).thenReturn(
+        when(runtimeChecker.check(any(), any())).thenReturn(
                 RuntimeReport.failed(List.of("控制台：Uncaught TypeError")),
                 RuntimeReport.ok());
         when(modelGateway.stream(anyString(), anyString(), any(), any())).thenAnswer(invocation ->
@@ -203,7 +203,7 @@ class GenerationServiceTest {
         CapturingSink sink = new CapturingSink();
         generationService.run(task, sink);
 
-        verify(runtimeChecker, times(2)).check(any());
+        verify(runtimeChecker, times(2)).check(any(), any());
         verify(editAgent).runRepair(anyString(), any(), any(), any(), any(), any());
         verify(modelGateway, times(4)).stream(anyString(), anyString(), any(), any());
         verify(versionService).save(eq(1L), eq(2L), eq(7L), any(), eq(VersionService.SOURCE_GENERATE));
