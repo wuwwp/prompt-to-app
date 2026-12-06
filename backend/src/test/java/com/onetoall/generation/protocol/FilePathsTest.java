@@ -37,4 +37,18 @@ class FilePathsTest {
         assertThatThrownBy(() -> FilePaths.normalize("run.sh"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void rejectsTraversalHiddenFilesAndWindowsPaths() {
+        assertThatThrownBy(() -> FilePaths.normalize("assets/../../secret.js"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> FilePaths.normalize("assets/./style.css"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> FilePaths.normalize(".env"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> FilePaths.normalize("C:\\windows\\init.js"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> FilePaths.normalize("assets\\..\\..\\x.css"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

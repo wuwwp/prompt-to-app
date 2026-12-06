@@ -1,0 +1,11 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+# 本机直接运行 Prometheus 二进制时使用：管理端口就在 127.0.0.1:8124。
+# Docker 场景用同目录的 prometheus.yml（target 为 host.docker.internal）。
+scrape_configs:
+  - job_name: onetoall
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["127.0.0.1:8124"]

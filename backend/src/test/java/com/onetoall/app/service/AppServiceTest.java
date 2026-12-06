@@ -8,6 +8,10 @@ import com.onetoall.app.mapper.AppMapper;
 import com.onetoall.common.api.PageResult;
 import com.onetoall.common.exception.BusinessException;
 import com.onetoall.common.security.UserPrincipal;
+import com.onetoall.generation.guard.InputGuard;
+import com.onetoall.metrics.OperationMetrics;
+import com.onetoall.support.TestAppProperties;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -24,7 +28,9 @@ import static org.mockito.Mockito.when;
 class AppServiceTest {
 
     private final AppMapper appMapper = mock(AppMapper.class);
-    private final AppService appService = new AppService(appMapper);
+    private final AppService appService = new AppService(appMapper,
+            new InputGuard(TestAppProperties.defaults(),
+                    new OperationMetrics(new SimpleMeterRegistry())));
     private final UserPrincipal owner = new UserPrincipal(1L, "alice", "user");
     private final UserPrincipal other = new UserPrincipal(2L, "bob", "user");
     private final UserPrincipal admin = new UserPrincipal(9L, "admin", "admin");

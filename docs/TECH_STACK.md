@@ -1,6 +1,6 @@
 # 技术栈
 
-> 低频文档：加依赖、换版本或面试前复习时读。版本以 `backend/pom.xml`、`frontend/package.json` 为准。
+> 低频文档：加依赖、换版本或需要回顾时读。版本以 `backend/pom.xml`、`frontend/package.json` 为准。
 
 ## 一览
 
@@ -11,10 +11,12 @@
 | 安全 | Spring Security + JJWT | 7 / 0.12.x | 鉴权、角色、令牌 |
 | AI | Spring AI（OpenAI 兼容） | 2.1.0 | 模型调用、流式 |
 | ORM | MyBatis-Plus | 3.5.18 | 显式 SQL、增量写文件树 |
-| 迁移 | Flyway | V1–V9 | 表结构与初始数据 |
+| 迁移 | Flyway | V1–V10 | 表结构与初始数据 |
 | 数据库 | MySQL | 8.4 | 业务数据 |
 | 消息队列 | RabbitMQ + Spring AMQP | 4 / 4.2 | 后台任务、重试与死信 |
-| 缓存 | Redis | 7 | SSE 事件、存活与取消标记、令牌黑名单 |
+| 缓存 | Redis | 7 | SSE 事件、存活与取消标记、令牌黑名单、限流计数 |
+| 观测 | Spring Boot Actuator + Micrometer + Prometheus | — | 指标端点、JVM 与业务指标 |
+| 看板 | 平台管理页 + 可选 Grafana | — | 业务近 7 天数据；运维大盘 |
 | 浏览器检查 | Playwright | — | 运行检查，默认用本机 Edge |
 | 前端 | Vue + TypeScript | 3.5 / 6.0 | 工作台 |
 | 构建 | Vite | 8 | 开发服务器与打包 |
@@ -31,7 +33,9 @@
 
 **RabbitMQ 做任务队列，而不是 Redis Stream 或 Kafka。** 任务是工作队列语义：一条一确认、失败重投、死信兜底，RabbitMQ 原生支持；Kafka 按位点消费，重试与死信要自己搭。投递可靠性用本地消息表（outbox）：任务与消息同事务落库，转发员确认 broker 收到后才标记发送，至少一次投递，消费端用任务状态机做幂等。选型对比见 `DECISIONS.md` D19。
 
-**Redis 的三种用途。** SSE 事件日志（`LRANGE` 回放）、长任务的存活与取消标记（短 TTL 键）、JWT 令牌黑名单。它不再承担排队职责。
+**Redis 的四种用途。** SSE 事件日志（`LRANGE` 回放）、长任务的存活与取消标记（短 TTL 键）、JWT 令牌黑名单、按用户 + 接口组的滑动窗口限流。它不再承担排队职责。
+
+**指标分两层，不用一套工具回答所有问题。** Prometheus 负责运维视角：任务吞吐、耗时分位、队列与 outbox 积压、JVM；业务看板直接查 `generation_task`，回答成功率与成本，和评测报告同源。标签只放模型、任务类型、状态、接口组，避免用户/应用 id 造成时间序列膨胀（D20）。
 
 **静态多文件产物，而不是 Vue 工程。** 产物是 HTML / CSS / JS，可直接预览、下载、部署，不需要构建环境；Vue 工程只作为实验候选，10 条试点达到门槛但未产品化（D11–D13）。
 
@@ -57,7 +61,12 @@
 | `ONETOALL_RUNTIME_RETRIES` | 1 | 运行时失败后的自动修复轮数 |
 | `ONETOALL_BROWSER_CHANNEL` | `msedge` | 运行检查使用的浏览器 |
 | `ONETOALL_DEPLOY_ROOT` | `backend/data/deploy` | 发布目录 |
-| 后端 / 前端 / 预览端口 | 8123 / 5173 / 8081 | 开发环境 |
+| `ONETOALL_RATE_TASK_LIMIT` | 10 次 / 60 秒 | 任务提交限流 |
+| `ONETOALL_RATE_PUBLISH_LIMIT` | 5 次 / 60 秒 | 发布限流 |
+| `ONETOALL_RATE_AUTH_LIMIT` | 10 次 / 60 秒 | 登录/注册限流（按 IP） |
+| `ONETOALL_INPUT_MAX_CHARS` | 4000 | 单条用户文本上限 |
+| `ONETOALL_PRICE_INPUT_PER_1K` / `_OUTPUT_` | 0.001 / 0.002 元 | 看板成本估算单价 |
+| 后端 / 管理 / 前端 / 预览端口 | 8123 / 8124 / 5173 / 8081 | 开发环境 |
 
 ## 升级注意
 

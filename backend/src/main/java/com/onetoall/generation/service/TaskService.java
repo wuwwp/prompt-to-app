@@ -14,17 +14,21 @@ import com.onetoall.generation.dto.TaskVO;
 import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.entity.ChatMessage;
 import com.onetoall.generation.entity.GenerationTask;
+import com.onetoall.generation.guard.InputGuard;
 import com.onetoall.generation.mapper.GenerationTaskMapper;
 import com.onetoall.generation.queue.TaskQueue;
 import com.onetoall.generation.queue.TaskRuntime;
 import com.onetoall.generation.sse.SseGenerationSink;
 import com.onetoall.generation.sse.TaskEventStore;
+import com.onetoall.metrics.OperationMetrics;
 import com.onetoall.quota.service.QuotaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import tools.jackson.databind.ObjectMapper;
 
@@ -47,6 +51,8 @@ public class TaskService {
     private final TaskRuntime taskRuntime;
     private final TaskEventStore eventStore;
     private final TaskSupport taskSupport;
+    private final OperationMetrics metrics;
+    private final InputGuard inputGuard;
 
     @Transactional
     public TaskVO create(UserPrincipal principal, Long appId, TaskCreateRequest request,
@@ -102,6 +108,8 @@ public class TaskService {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "EMPTY_INSTRUCTION",
                     edit ? "请先描述要改什么" : "请先描述需求");
         }
+        // 长度与明显的指令劫持在这里拦下；模型本身没有危险权限，规则只做体验与成本保护
+        inputGuard.check(instruction);
 
         GenerationTask task = new GenerationTask();
         task.setAppId(appId);
@@ -115,6 +123,7 @@ public class TaskService {
         task.setCompletionTokens(0);
         task.setCost(BigDecimal.ZERO);
         task.setErrorMessage("");
+        task.setReservedPoints(quotaService.reservePoints(type));
         task.setIdempotencyKey(StringUtils.hasText(idempotencyKey) ? idempotencyKey : null);
         try {
             taskMapper.insert(task);
@@ -127,15 +136,12 @@ public class TaskService {
         }
 
         // 先落任务再预扣：预扣失败会抛 429，整个事务回滚，任务与对话都不会留下
-        int reserved = quotaService.reserve(principal.id(), task.getId(), type);
-        task.setReservedPoints(reserved);
-        taskMapper.update(null, Wrappers.<GenerationTask>lambdaUpdate()
-                .eq(GenerationTask::getId, task.getId())
-                .set(GenerationTask::getReservedPoints, reserved));
+        quotaService.reserve(principal.id(), task.getId(), type);
 
         chatService.add(appId, principal.id(), ChatMessage.ROLE_USER, instruction, task.getId());
         // 与任务同事务写本地消息表：任务提交失败则消息不落库，消息发不出去则任务还在库里
         taskQueue.enqueue(task.getId());
+        afterCommit(() -> metrics.taskSubmitted(type, task.getModel()));
         return TaskVO.from(task);
     }
 
@@ -207,14 +213,7 @@ public class TaskService {
     }
 
     public void markSucceeded(Long taskId, int promptTokens, int completionTokens) {
-        taskMapper.update(null, Wrappers.<GenerationTask>lambdaUpdate()
-                .eq(GenerationTask::getId, taskId)
-                .set(GenerationTask::getStatus, GenerationTask.STATUS_SUCCEEDED)
-                .set(GenerationTask::getProgress, 100)
-                .set(GenerationTask::getPromptTokens, promptTokens)
-                .set(GenerationTask::getCompletionTokens, completionTokens)
-                .set(GenerationTask::getErrorMessage, "")
-                .set(GenerationTask::getFinishedAt, LocalDateTime.now()));
+        finish(taskId, GenerationTask.STATUS_SUCCEEDED, promptTokens, completionTokens, "", 100);
     }
 
     public void markFailed(Long taskId, String message, int promptTokens, int completionTokens) {
@@ -222,23 +221,29 @@ public class TaskService {
         if (stored.length() > 1000) {
             stored = stored.substring(0, 1000);
         }
-        taskMapper.update(null, Wrappers.<GenerationTask>lambdaUpdate()
-                .eq(GenerationTask::getId, taskId)
-                .set(GenerationTask::getStatus, GenerationTask.STATUS_FAILED)
-                .set(GenerationTask::getPromptTokens, promptTokens)
-                .set(GenerationTask::getCompletionTokens, completionTokens)
-                .set(GenerationTask::getErrorMessage, stored)
-                .set(GenerationTask::getFinishedAt, LocalDateTime.now()));
+        finish(taskId, GenerationTask.STATUS_FAILED, promptTokens, completionTokens, stored, null);
     }
 
     public void markCanceled(Long taskId, int promptTokens, int completionTokens) {
-        taskMapper.update(null, Wrappers.<GenerationTask>lambdaUpdate()
+        finish(taskId, GenerationTask.STATUS_CANCELED, promptTokens, completionTokens,
+                "任务已取消", null);
+    }
+
+    /** 三个终态共用的条件更新：同一状态只写一次，进度只在该状态需要时更新。 */
+    private void finish(Long taskId, String status, int promptTokens, int completionTokens,
+                        String errorMessage, Integer progress) {
+        var update = Wrappers.<GenerationTask>lambdaUpdate()
                 .eq(GenerationTask::getId, taskId)
-                .set(GenerationTask::getStatus, GenerationTask.STATUS_CANCELED)
+                .ne(GenerationTask::getStatus, status)
+                .set(GenerationTask::getStatus, status)
                 .set(GenerationTask::getPromptTokens, promptTokens)
                 .set(GenerationTask::getCompletionTokens, completionTokens)
-                .set(GenerationTask::getErrorMessage, "任务已取消")
-                .set(GenerationTask::getFinishedAt, LocalDateTime.now()));
+                .set(GenerationTask::getErrorMessage, errorMessage)
+                .set(GenerationTask::getFinishedAt, LocalDateTime.now());
+        if (progress != null) {
+            update.set(GenerationTask::getProgress, progress);
+        }
+        recordFinished(taskId, taskMapper.update(null, update));
     }
 
     public boolean cancelIfQueued(Long taskId) {
@@ -248,7 +253,29 @@ public class TaskService {
                 .set(GenerationTask::getStatus, GenerationTask.STATUS_CANCELED)
                 .set(GenerationTask::getErrorMessage, "任务已取消")
                 .set(GenerationTask::getFinishedAt, LocalDateTime.now()));
+        recordFinished(taskId, rows);
         return rows > 0;
+    }
+
+    /** 只有真正产生状态变更的那一次才计数，扫描器与执行方重复收尾不会重复上报。 */
+    private void recordFinished(Long taskId, int rows) {
+        if (rows > 0) {
+            metrics.taskFinished(taskMapper.selectById(taskId));
+        }
+    }
+
+    /** 提交指标放在事务提交之后，回滚的任务不会被 Prometheus 记成已提交。 */
+    private static void afterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     /**
@@ -322,6 +349,7 @@ public class TaskService {
         if (latest == null) {
             return;
         }
+        metrics.taskFinished(latest);
         closeAndRefund(latest, code, message);
     }
 

@@ -39,6 +39,9 @@ watch(() => route.fullPath, loadQuota)
         </span>
       </router-link>
       <div class="spacer" />
+      <router-link v-if="auth.user?.role === 'admin'" to="/admin/metrics" class="nav-link">
+        数据
+      </router-link>
       <span v-if="quota" class="quota mono" title="积分余额与今日生成次数">
         {{ quota.balance }} 积分 · 今日 {{ quota.dailyUsed }}/{{ quota.dailyLimit }} 次
       </span>
@@ -97,6 +100,19 @@ watch(() => route.fullPath, loadQuota)
 
 .user {
   font-size: 12px;
+}
+
+.nav-link {
+  font-size: 12px;
+  color: var(--ink-2);
+  border-bottom: 1px solid transparent;
+  padding-bottom: 1px;
+}
+
+.nav-link:hover,
+.nav-link.router-link-active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
 }
 
 .quota {

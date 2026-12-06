@@ -42,6 +42,7 @@ public final class EditPrompts {
                搜索只用于发现脚本里覆盖选中元素的文案（打字机、轮播、初始化），找到就一起改。
                页面上其它位置出现同一段文字（页脚、版权、其它卡片、浏览器标签页标题）保持原样，
                只改选中元素本身和直接控制它的脚本。
+            10. """ + PromptSafety.GUARD_RULE + """
             """;
 
     private EditPrompts() {
@@ -50,7 +51,10 @@ public final class EditPrompts {
     public static String user(String instruction, String selector, String tag, String text,
                               String pagePath, List<String> history, String transcript) {
         StringBuilder prompt = new StringBuilder();
-        prompt.append("修改要求：\n").append(instruction == null ? "" : instruction).append("\n\n");
+        prompt.append("修改要求（").append(PromptSafety.WRAP_NOTE).append("）：\n")
+                .append(PromptSafety.wrap("user_instruction",
+                        instruction == null ? "" : instruction))
+                .append("\n\n");
         prompt.append("选中的元素：\n")
                 .append("- 选择器：").append(selector == null ? "" : selector).append('\n');
         if (tag != null && !tag.isBlank()) {

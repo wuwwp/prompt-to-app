@@ -168,11 +168,28 @@ data: {"taskId":42,"versionId":7,"versionNo":3,"previewUrl":"http://host:8081/pr
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/admin/users?keyword=&cursor=` | 用户列表 |
-| PATCH | `/api/admin/users/{id}/status` | `{status}`，启用或禁用 |
-| GET | `/api/admin/apps?cursor=` | 全部应用 |
-| GET | `/api/admin/tasks?cursor=` | 全部任务 |
-| GET | `/api/admin/metrics/overview` | 生成成功率、耗时、token 与成本 |
+| GET | `/api/admin/users?cursor=&size=20` | 用户列表，游标分页 |
+| GET | `/api/admin/metrics?days=7` | 近 N 天（1–30）的任务量、成功率、耗时、token 与成本 |
+
+`metrics` 返回按天明细与汇总：
+
+```json
+{
+  "days": [{
+    "date": "2026-12-06",
+    "total": 12, "finished": 11, "succeeded": 10, "failed": 1, "canceled": 0,
+    "refunds": 1, "successRate": 90.9, "avgDurationMs": 21500,
+    "promptTokens": 54321, "completionTokens": 32109, "tokens": 86430,
+    "cost": 0.118
+  }],
+  "summary": { "...": "字段同上，值为所选日期范围的合计" },
+  "pricing": { "inputPricePer1k": 0.001, "outputPricePer1k": 0.002 }
+}
+```
+
+- 成功率以已结束任务（成功 + 失败 + 取消）为分母；仍排队或执行中的只计入 `total`
+- 成本是 token × 配置单价的估算值，单价单位为元 / 千 token
+- 只有 `ADMIN` 角色可访问，其它角色返回 403
 
 ## 错误
 
@@ -182,3 +199,11 @@ data: {"taskId":42,"versionId":7,"versionNo":3,"previewUrl":"http://host:8081/pr
 
 - 400 参数错误，401 未登录，403 无权限，404 不存在，409 状态冲突，429 限流或配额不足，500 服务端错误
 - 配额不足返回 429，`code=QUOTA_EXCEEDED`
+- 频率超限返回 429，`code=RATE_LIMITED`，响应头 `Retry-After` 为建议等待的秒数，`X-RateLimit-Group` 标明接口组（`task` / `publish` / `auth`）；窗口过后自动恢复
+- 输入过长返回 400 `INPUT_TOO_LONG`；平台不做注入词表匹配，用户文本一律按页面需求（数据）交给模型，注入不会获得系统提示或越权能力
+
+## 运维指标
+
+- 管理端口默认 `127.0.0.1:8124`，只对 Prometheus 等本机/内网抓取开放；业务端口 8123 不暴露指标
+- `GET /actuator/prometheus` 输出 `onetoall_task_submitted_total`、`onetoall_task_finished_total`、`onetoall_task_duration_seconds`、`onetoall_task_tokens_total`、`onetoall_task_queue_depth`、`onetoall_outbox_pending`、`onetoall_rate_limit_rejected_total`、`onetoall_input_blocked_total`
+- 标签只包含模型、任务类型、状态、接口组等低基数维度

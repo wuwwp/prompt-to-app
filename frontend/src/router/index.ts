@@ -5,6 +5,7 @@ import LoginView from '../views/LoginView.vue'
 import RegisterView from '../views/RegisterView.vue'
 import HomeView from '../views/HomeView.vue'
 import AppDetailView from '../views/AppDetailView.vue'
+import AdminMetricsView from '../views/AdminMetricsView.vue'
 import NotFoundView from '../views/NotFoundView.vue'
 
 const router = createRouter({
@@ -18,6 +19,7 @@ const router = createRouter({
       children: [
         { path: '', component: HomeView },
         { path: 'apps/:id', component: AppDetailView },
+        { path: 'admin/metrics', component: AdminMetricsView, meta: { admin: true } },
       ],
     },
     { path: '/:pathMatch(.*)*', component: NotFoundView, meta: { public: true } },
@@ -33,6 +35,9 @@ router.beforeEach(async (to) => {
     } catch {
       return { path: '/login', query: { redirect: to.fullPath } }
     }
+  }
+  if (to.meta.admin && auth.user?.role !== 'admin') {
+    return { path: '/' }
   }
   return true
 })

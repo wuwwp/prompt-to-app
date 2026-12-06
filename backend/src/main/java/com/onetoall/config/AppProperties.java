@@ -2,10 +2,14 @@ package com.onetoall.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.math.BigDecimal;
+import java.util.Map;
+
 @ConfigurationProperties(prefix = "app")
 public record AppProperties(Jwt jwt, Admin admin, Generation generation, Edit edit,
                             Preview preview, Deploy deploy, Quota quota, Queue queue,
-                            Outbox outbox) {
+                            Outbox outbox, RateLimit rateLimit, InputGuard inputGuard,
+                            Metrics metrics) {
 
     public record Jwt(String secret, long ttlSeconds, String cookieName, boolean cookieSecure) {
     }
@@ -40,6 +44,24 @@ public record AppProperties(Jwt jwt, Admin admin, Generation generation, Edit ed
 
     /** 本地消息表：每批数量、发送失败的退避上限与已发送记录的保留时长。 */
     public record Outbox(int batchSize, int maxBackoffSeconds, int retainHours) {
+    }
+
+    /**
+     * 按接口分组的滑动窗口限流。键由“用户 + 接口组”组成，未登录请求按 IP。
+     * 规则名对应控制器上的 @RateLimit("task")。
+     */
+    public record RateLimit(boolean enabled, Map<String, Rule> rules) {
+
+        public record Rule(int limit, long windowSeconds) {
+        }
+    }
+
+    /** 输入防护：只做长度上限；不维护注入词表，安全由模型能力边界与数据隔离保证。 */
+    public record InputGuard(int maxChars) {
+    }
+
+    /** 业务看板的成本估算：单价单位为元 / 千 token，按服务商价目表配置。 */
+    public record Metrics(BigDecimal inputPricePer1k, BigDecimal outputPricePer1k) {
     }
 
     /** 部署产物写到独立目录，由预览服务按 /apps/{key}/ 提供访问。 */

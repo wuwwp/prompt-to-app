@@ -9,6 +9,7 @@ import com.onetoall.auth.security.TokenResolver;
 import com.onetoall.auth.service.AuthService;
 import com.onetoall.common.api.ApiResponse;
 import com.onetoall.common.security.SecurityUtils;
+import com.onetoall.ratelimit.RateLimit;
 import com.onetoall.user.entity.User;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -30,6 +31,7 @@ public class AuthController {
     private final AuthCookie authCookie;
     private final TokenResolver tokenResolver;
 
+    @RateLimit("auth")
     @PostMapping("/register")
     public ApiResponse<UserVO> register(@Valid @RequestBody RegisterRequest request,
                                         HttpServletResponse response) {
@@ -38,6 +40,7 @@ public class AuthController {
         return ApiResponse.ok(UserVO.from(user));
     }
 
+    @RateLimit("auth")
     @PostMapping("/login")
     public ApiResponse<UserVO> login(@Valid @RequestBody LoginRequest request,
                                      HttpServletResponse response) {

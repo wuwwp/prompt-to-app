@@ -31,8 +31,11 @@ public class TaskEventStore {
         String dataJson = objectMapper.writeValueAsString(data);
         String json = "{\"seq\":" + seq + ",\"type\":\"" + type + "\",\"data\":" + dataJson + "}";
         redis.opsForList().rightPush(listKey, json);
-        redis.expire(seqKey, TTL);
-        redis.expire(listKey, TTL);
+        // 事件保留 1 天；任务最长 30 分钟，TTL 在首条事件上设置一次即可
+        if (seq == 1) {
+            redis.expire(seqKey, TTL);
+            redis.expire(listKey, TTL);
+        }
         return new TaskEvent(seq, type, dataJson);
     }
 

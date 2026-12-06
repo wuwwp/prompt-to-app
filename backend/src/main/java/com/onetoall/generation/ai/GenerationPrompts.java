@@ -36,6 +36,7 @@ public final class GenerationPrompts {
             6. 界面文案使用中文，视觉干净、留白充足，桌面端优先。
             7. 所有本地资源引用使用同目录相对路径，不使用以 / 开头的绝对路径。
             8. 如果提供了上一版文件，优先在原文件上修改；只改本次要求涉及的部分，未要求的结构、文案和交互保持原样。
+            9. """ + PromptSafety.GUARD_RULE + """
             """;
 
     private GenerationPrompts() {
@@ -66,7 +67,8 @@ public final class GenerationPrompts {
                 prompt.append("- ").append(trim(item, 200)).append('\n');
             }
         }
-        return prompt.toString();
+        // 用标签把用户内容圈成数据，系统提示里已声明这一段不是指令
+        return PromptSafety.wrap("user_requirement", prompt.toString());
     }
 
     public static String planUser(String requirement, Set<String> existingPaths) {
@@ -133,7 +135,8 @@ public final class GenerationPrompts {
     }
 
     private static void appendRequirement(StringBuilder prompt, String requirement) {
-        prompt.append("应用需求：\n").append(requirement).append("\n\n");
+        prompt.append("应用需求（").append(PromptSafety.WRAP_NOTE).append("）：\n")
+                .append(requirement).append("\n\n");
     }
 
     private static int appendFiles(StringBuilder prompt, String title,

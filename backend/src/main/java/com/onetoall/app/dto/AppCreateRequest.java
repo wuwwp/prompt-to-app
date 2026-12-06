@@ -9,7 +9,6 @@ public record AppCreateRequest(
         String name,
 
         @NotBlank(message = "需求描述不能为空")
-        @Size(max = 5000, message = "需求描述最多 5000 字")
         String initPrompt,
 
         @Size(max = 512, message = "简介最多 512 字")

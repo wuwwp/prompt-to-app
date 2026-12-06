@@ -10,10 +10,17 @@ public final class SecurityUtils {
     }
 
     public static UserPrincipal current() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null && authentication.getPrincipal() instanceof UserPrincipal principal) {
-            return principal;
+        UserPrincipal principal = currentOrNull();
+        if (principal == null) {
+            throw BusinessException.unauthorized();
         }
-        throw BusinessException.unauthorized();
+        return principal;
+    }
+
+    /** 限流等场景需要“有就取、没有按匿名处理”，不抛异常。 */
+    public static UserPrincipal currentOrNull() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getPrincipal() instanceof UserPrincipal principal
+                ? principal : null;
     }
 }

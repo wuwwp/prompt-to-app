@@ -11,6 +11,7 @@ import com.onetoall.common.api.CursorPage;
 import com.onetoall.common.api.PageResult;
 import com.onetoall.common.exception.BusinessException;
 import com.onetoall.common.security.UserPrincipal;
+import com.onetoall.generation.guard.InputGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,9 +24,11 @@ import java.util.List;
 public class AppService {
 
     private final AppMapper appMapper;
+    private final InputGuard inputGuard;
 
     @Transactional
     public AppVO create(UserPrincipal principal, AppCreateRequest request) {
+        inputGuard.check(request.initPrompt());
         App app = new App();
         app.setUserId(principal.id());
         app.setName(request.name());

@@ -1,8 +1,10 @@
 package com.onetoall.common.exception;
 
 import com.onetoall.common.api.ErrorResponse;
+import com.onetoall.ratelimit.RateLimitExceededException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -22,6 +24,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusiness(BusinessException ex) {
         return build(ex.getStatus(), ex.getCode(), ex.getMessage());
+    }
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ErrorResponse> handleRateLimit(RateLimitExceededException ex) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .header("X-RateLimit-Group", ex.getGroup())
+                .body(error("RATE_LIMITED", ex.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -57,7 +67,10 @@ public class GlobalExceptionHandler {
     }
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String code, String message) {
-        return ResponseEntity.status(status)
-                .body(new ErrorResponse(code, message, UUID.randomUUID().toString()));
+        return ResponseEntity.status(status).body(error(code, message));
+    }
+
+    private static ErrorResponse error(String code, String message) {
+        return new ErrorResponse(code, message, UUID.randomUUID().toString());
     }
 }

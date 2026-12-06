@@ -12,6 +12,7 @@ import com.onetoall.deploy.service.DeployService;
 import com.onetoall.deploy.service.VersionArchive;
 import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.service.VersionService;
+import com.onetoall.ratelimit.RateLimit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -38,6 +39,7 @@ public class DeployController {
     private final VersionService versionService;
     private final VersionArchive versionArchive;
 
+    @RateLimit("publish")
     @PostMapping("/deploy")
     public ApiResponse<DeployVO> deploy(@PathVariable Long appId,
                                         @RequestBody(required = false) DeployRequest request) {

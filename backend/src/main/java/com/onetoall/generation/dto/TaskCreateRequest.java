@@ -9,6 +9,6 @@ public record TaskCreateRequest(
         @Size(max = 200, message = "元素文字最多 200 字") String text,
         @Size(max = 200, message = "页面路径最多 200 字") String pagePath,
         Long retryMessageId,
-        @Size(max = 4000, message = "需求最多 4000 字") String instruction
+        String instruction
 ) {
 }

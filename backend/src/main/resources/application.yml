@@ -2,6 +2,19 @@ server:
   port: ${SERVER_PORT:8123}
   address: 127.0.0.1
 
+# 指标端口只绑本机，由 Prometheus 内网抓取；公网与业务端口分开，避免暴露运维数据
+management:
+  server:
+    port: ${ONETOALL_MANAGEMENT_PORT:8124}
+    address: 127.0.0.1
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never
+
 spring:
   application:
     name: onetoall
@@ -101,6 +114,26 @@ app:
     batch-size: ${ONETOALL_OUTBOX_BATCH_SIZE:20}
     max-backoff-seconds: ${ONETOALL_OUTBOX_MAX_BACKOFF_SECONDS:60}
     retain-hours: ${ONETOALL_OUTBOX_RETAIN_HOURS:24}
+  # 按用户 + 接口分组的滑动窗口限流；窗口内超过 limit 次返回 429 与重试秒数
+  rate-limit:
+    enabled: ${ONETOALL_RATE_LIMIT_ENABLED:true}
+    rules:
+      task:
+        limit: ${ONETOALL_RATE_TASK_LIMIT:10}
+        window-seconds: ${ONETOALL_RATE_TASK_WINDOW:60}
+      publish:
+        limit: ${ONETOALL_RATE_PUBLISH_LIMIT:5}
+        window-seconds: ${ONETOALL_RATE_PUBLISH_WINDOW:60}
+      auth:
+        limit: ${ONETOALL_RATE_AUTH_LIMIT:10}
+        window-seconds: ${ONETOALL_RATE_AUTH_WINDOW:60}
+  # 用户文本长度上限；注入话术由规则层拦截，长度是最后一道便宜的门槛
+  input-guard:
+    max-chars: ${ONETOALL_INPUT_MAX_CHARS:4000}
+  # 成本仅用于看板估算，单位为元 / 千 token，按当前服务商价目表填写
+  metrics:
+    input-price-per-1k: ${ONETOALL_PRICE_INPUT_PER_1K:0.001}
+    output-price-per-1k: ${ONETOALL_PRICE_OUTPUT_PER_1K:0.002}
   runtime-check:
     enabled: ${ONETOALL_RUNTIME_CHECK:true}
     channel: ${ONETOALL_BROWSER_CHANNEL:msedge}

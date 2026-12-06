@@ -53,8 +53,8 @@ public class TaskMessagePublisher {
         try {
             CorrelationData.Confirm confirm = correlation.getFuture()
                     .get(CONFIRM_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            if (!confirm.isAck()) {
-                throw new IllegalStateException("broker nack: " + confirm.getReason());
+            if (!confirm.ack()) {
+                throw new IllegalStateException("broker nack: " + confirm.reason());
             }
             if (correlation.getReturned() != null) {
                 throw new IllegalStateException(

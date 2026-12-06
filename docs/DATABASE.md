@@ -111,7 +111,8 @@ create table generation_task
     primary key (id),
     unique key uk_idempotency (idempotency_key),
     key idx_app_created (app_id, id),
-    key idx_status_created (status, created_at)
+    key idx_status_created (status, created_at),
+    key idx_created_at (created_at)
 ) engine = innodb;
 
 create table outbox_message

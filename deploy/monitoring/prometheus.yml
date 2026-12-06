@@ -1,0 +1,13 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+# 后端管理端口默认 127.0.0.1:8124，只在本机开放。
+# Docker Desktop 通过 host.docker.internal 访问宿主机回环地址；
+# 若 Prometheus 与后端不在同一台机器，把 target 改成后端可访问的地址，
+# 或用 SSH 反向隧道把 8124 映射过去。
+scrape_configs:
+  - job_name: onetoall
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["host.docker.internal:8124"]

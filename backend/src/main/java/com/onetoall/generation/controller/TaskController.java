@@ -12,6 +12,7 @@ import com.onetoall.generation.sse.SseGenerationSink;
 import com.onetoall.generation.sse.SseWriter;
 import com.onetoall.generation.sse.TaskEvent;
 import com.onetoall.generation.sse.TaskEventStore;
+import com.onetoall.ratelimit.RateLimit;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +43,7 @@ public class TaskController {
     private final TaskEventStore eventStore;
     private final ObjectMapper objectMapper;
 
+    @RateLimit("task")
     @PostMapping("/api/apps/{appId}/tasks")
     public ResponseEntity<ApiResponse<TaskVO>> create(
             @PathVariable Long appId,
