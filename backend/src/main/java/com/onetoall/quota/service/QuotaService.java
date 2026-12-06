@@ -109,6 +109,43 @@ public class QuotaService {
     }
 
     /**
+     * 讨论回合预扣少量积分；不占每日生成次数，余额不足时按配额超限处理。
+     */
+    public int reserveDiscussion(Long userId) {
+        requireAccount(userId);
+        int points = Math.max(1, properties.quota().discussReserve());
+        if (accountMapper.reserveDiscussion(userId, points) == 0) {
+            throw quotaExceeded(userId);
+        }
+        writeLog(userId, null, -points, QuotaLog.REASON_DISCUSS);
+        return points;
+    }
+
+    /**
+     * 讨论成功：按本轮实际 token 多退少补，账单原因记为 discuss。
+     */
+    public void settleDiscussion(Long userId, int reserved, int promptTokens,
+                                 int completionTokens) {
+        long actual = pointsFor((long) promptTokens + completionTokens);
+        long delta = reserved - actual;
+        if (delta == 0) {
+            return;
+        }
+        accountMapper.adjust(userId, delta);
+        writeLog(userId, null, delta,
+                delta > 0 ? QuotaLog.REASON_REFUND : QuotaLog.REASON_DISCUSS);
+    }
+
+    /** 讨论调用失败：全额退回预扣。 */
+    public void refundDiscussion(Long userId, int reserved) {
+        if (reserved <= 0) {
+            return;
+        }
+        accountMapper.adjust(userId, reserved);
+        writeLog(userId, null, reserved, QuotaLog.REASON_REFUND);
+    }
+
+    /**
      * 积分 = token / tokensPerPoint 向上取整；成功任务至少算 1 分，避免零用量记录。
      */
     long pointsFor(long tokens) {

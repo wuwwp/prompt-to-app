@@ -23,6 +23,16 @@ export interface TaskCreatePayload {
   pagePath?: string
   retryMessageId?: number
   instruction?: string
+  discussionMessageId?: number
+}
+
+export interface DiscussionResult {
+  reply: string
+  action: 'discuss' | 'generate'
+  /** 这几轮讨论后的最终要求，生成时用它而不是最后一句“确认”。 */
+  instruction: string
+  messageId: number
+  replyMessageId: number
 }
 
 export interface TaskItem {
@@ -96,6 +106,16 @@ export const chatApi = {
       url: `/apps/${appId}/messages`,
       method: 'get',
       params: { cursor: cursor ?? undefined, size },
+    }),
+}
+
+export const discussionApi = {
+  /** 一轮需求讨论：AI 决定继续聊还是可以开始生成。 */
+  discuss: (appId: number, message: string) =>
+    request<DiscussionResult>({
+      url: `/apps/${appId}/discussion`,
+      method: 'post',
+      data: { message },
     }),
 }
 

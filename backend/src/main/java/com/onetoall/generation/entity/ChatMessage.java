@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Data
@@ -23,5 +24,12 @@ public class ChatMessage {
     private String content;
     private Long taskId;
     private Integer versionNo;
+    /** 讨论回合的用量与动作，用于按轮记账；普通对话与生成消息保持 0。 */
+    private Integer promptTokens;
+    private Integer completionTokens;
+    private BigDecimal cost;
+    private String model;
+    /** discuss / generate，空字符串表示普通消息。 */
+    private String action;
     private LocalDateTime createdAt;
 }

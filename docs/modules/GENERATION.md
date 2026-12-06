@@ -5,19 +5,25 @@
 ## 调用链
 
 ```
+新建应用：对话梳理需求（POST /api/apps/{id}/discussion）
+  → 模型返回 action=discuss 或 generate，大白话总结；确认后存 app.requirement_brief
+  → 用户确认（或 AI 判断要求清楚）→ 创建生成任务
 创建任务（TaskController → TaskService）
   → app 行锁内写入 generation_task，状态 queued
   → 预扣配额，与任务同事务写本地消息表（outbox）
   → 转发员发到 RabbitMQ，后台消费者领取（queued → running），与 SSE 连接无关
-  → 规划：页面结构与文件清单
-  → 逐文件生成（流式，CodeProtocol 解析）
-  → 静态检查（StaticChecker）
-      失败 → 带错误重试，超过上限任务失败
-  → 运行检查（PlaywrightRuntimeChecker）
-      失败 → 带错误整体重写一轮
+  → 路由：独立短调用决定 static / vue（用户不可见）
+  → static：规划 1–3 个文件 → 逐文件生成（流式，CodeProtocol 解析；截断看 finish_reason）
+  → vue：模型在工具循环里读模板、写 src/（不逐文件喂提示词）
+  → 静态检查（只查交付与安全）
+  → Vue：在固定模板里 vue-tsc --noEmit + vite build，产物 dist 放根目录
+  → 运行/构建检查（PlaywrightRuntimeChecker）
+      失败 → 工具循环修复（读文件、搜索、替换/整文件重写），最多 2 轮
   → 通过 → VersionService.save(source=generate)
   → 事件 done；前端刷新预览与对话
 ```
+
+讨论回合按轮预扣 3 分，按实际 token 多退少补；`chat_message` 记录 prompt/completion token、成本、模型与 action。生成任务使用 `requirement_brief` + 最近 3 条修改 + 当前文件，不塞完整聊天。
 
 任务由 `TaskConsumer` 的 RabbitMQ 消费者执行，SSE 接口只回放并跟随事件日志；浏览器断开不影响任务。检查点会读取取消标记（见「任务运行时」）。
 
@@ -41,19 +47,21 @@
 
 ## 状态与数据
 
-- `generation_task`：`status` 取 `queued` / `running` / `succeeded` / `failed` / `canceled`；`payload` 存任务参数；token 与 cost 按调用累计；`reserved_points` 记录预扣积分，`quota_settled` 保证只结算一次
+- `generation_task`：`status` 取 `queued` / `running` / `succeeded` / `failed` / `canceled`；`payload` 存任务参数；token 与 cost 按调用累计；`agent_steps` / `repair_rounds` 记录工具循环消耗；`model` 记录实际使用的模型；`reserved_points` 记录预扣积分，`quota_settled` 保证只结算一次
 - `app_version`：每次成功生成一条全量快照，`source=generate`；版本行永不删除，被重试放弃的标 `abandoned=1`
 - `app_file`：只保存当前文件树，保存时按 `(app_id, path)` + `hash` 增量写
-- `chat_message.version_no`：绑定这条消息产出的版本；重试与回滚靠它定位
+- Vue 版本：根目录是构建后的 `dist`，源码在 `source/`；下载只打包 `source/`
+- `chat_message.version_no`：绑定这条消息产出的版本；重试与回滚靠它定位；讨论消息的 token/成本/model/action 也在这里
 - `outbox_message`：待发送 / 已发送的任务消息，`attempts` 与 `next_attempt_at` 控制退避；已发送记录保留 24 小时后清理
 - SSE：事件写 Redis 列表，客户端按序号回放；`plan` / `delta` / `file` / `check` / `runtime` / `done`
 
 ## 失败边界
 
 - 静态检查不通过：逐文件重试，仍不通过则任务失败，不写版本
-- 运行检查不通过：带错误重写一轮，仍失败不写版本；磁盘保持原样
+- 运行检查不通过：工具循环修复最多 2 轮（每轮 12 步 / 120 秒），仍失败不写版本；磁盘保持原样
+- Vue 构建或类型检查不通过：同样走工具循环修复并重新构建，最多 2 轮；不会退回静态
 - 没有可用浏览器：跳过运行检查，不阻塞生成
-- 模型输出被截断：文件解析失败按静态检查失败处理，重试；复杂用例更容易触发
+- 模型输出被截断：`finish_reason` 为长度上限时明确提示“请精简或拆分”，按文件重试；代码不主动截断
 - 断线：任务照常执行，事件留在日志里，重连按序号续传
 - 取消：在检查点停下，不写版本、配额全额退还
 - 消费者崩溃：未 ACK 的消息由 RabbitMQ 重新投递，任务状态挡住重复执行；存活键过期后由扫描器标记失败并退款
@@ -64,7 +72,7 @@
 ## 改动禁区
 
 - 不引入 Agent 框架（D8）：规划、逐文件、检查、修复的顺序由代码控制
-- 生成主链路继续用文本协议；工具循环只属于编辑链路（D17）
+- 静态生成继续用文本协议；Vue 生成、编辑与失败修复用工具循环（D17）
 - 不按提示词内容写断言，生成质量由评测集衡量；代码里只测协议解析与确定性逻辑
 - 版本落盘统一走 `VersionService.save`，不要绕过它直接写 `app_version`
 - 任务执行只能由后台消费者领取；SSE 接口不得再执行任务
@@ -77,12 +85,14 @@
 
 ## 关键文件
 
+- `DiscussionService` / `DiscussionPrompts`：对话式需求梳理、确认与计费
 - `TaskController` / `TaskService`：创建任务、幂等、取消、事件订阅
 - `TaskQueue` / `TaskConsumer` / `TaskSweeper` / `TaskRuntime`：消息落库、RabbitMQ 消费者、状态兜底扫描、存活与取消标记
 - `OutboxRelay` / `TaskMessagePublisher` / `TaskRabbitConfig`：本地消息表转发员、发布确认、队列与死信拓扑
 - `QuotaService`：预扣、按 token 结算、失败退还
 - `GenerationService`：规划、逐文件生成、检查、重试、保存
 - `TaskSupport` / `TaskPayload`：生成与编辑共用的任务辅助与参数
-- `StaticChecker` / `HtmlScanner`：解析、标签与引用检查
+- `StaticChecker`：入口、引用、外链白名单、大小、CSS 外链图片、截断
+- `VueBuildService`：固定模板内串行构建，产出 dist 与 source
 - `PlaywrightRuntimeChecker`：临时草稿与无头浏览器检查
 - `VersionService`：版本快照与文件树写入

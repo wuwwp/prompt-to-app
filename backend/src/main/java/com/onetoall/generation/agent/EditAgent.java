@@ -3,6 +3,8 @@ package com.onetoall.generation.agent;
 import com.onetoall.config.AppProperties;
 import com.onetoall.generation.ai.EditPrompts;
 import com.onetoall.generation.ai.ModelGateway;
+import com.onetoall.generation.ai.ReasoningStage;
+import com.onetoall.generation.ai.VueProjectPrompts;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -23,9 +25,6 @@ import java.util.function.IntConsumer;
 @RequiredArgsConstructor
 public class EditAgent {
 
-    /** 观察结果要装得下常见生成文件（多为 1–10KB），否则模型看不到要改的位置。 */
-    private static final int MAX_OBSERVATION_CHARS = 20_000;
-
     private final ModelGateway modelGateway;
     private final ObjectMapper objectMapper;
     private final AppProperties properties;
@@ -37,34 +36,120 @@ public class EditAgent {
 
     public record Result(Map<String, String> files, List<String> changedFiles, int steps,
                          int promptTokens, int completionTokens, String stopReason,
-                         List<String> errors) {
+                         List<String> errors, String model) {
     }
 
     public Result run(Request request, Function<Map<String, String>, List<String>> check,
                       IntConsumer onProgress) {
-        EditWorkspace workspace = new EditWorkspace(request.files());
+        return run(request, EditPrompts.SYSTEM, check, onProgress);
+    }
+
+    public Result run(Request request, String systemPrompt,
+                      Function<Map<String, String>, List<String>> check,
+                      IntConsumer onProgress) {
+        return loop(systemPrompt, request.files(), request.canceled(), check, onProgress,
+                (transcript) -> EditPrompts.user(request.instruction(),
+                        request.selector(), request.tag(), request.text(), request.pagePath(),
+                        request.history(), transcript, properties.edit().maxTranscriptChars()));
+    }
+
+    /**
+     * 运行检查失败后的修复：同一套工具循环，提示词换成“带错误复现并修好”。
+     * 每轮修复单独计时与计步，避免把生成和修复的预算混在一起。
+     */
+    public Result runRepair(String requirement, Map<String, String> files, List<String> errors,
+                            BooleanSupplier canceled,
+                            Function<Map<String, String>, List<String>> check,
+                            IntConsumer onProgress) {
+        return runRepair(requirement, files, errors, canceled, check, onProgress,
+                EditPrompts.SYSTEM);
+    }
+
+    public Result runRepair(String requirement, Map<String, String> files, List<String> errors,
+                            BooleanSupplier canceled,
+                            Function<Map<String, String>, List<String>> check,
+                            IntConsumer onProgress, String systemPrompt) {
+        return loop(systemPrompt, files, canceled, check, onProgress,
+                (transcript) -> EditPrompts.repairUser(requirement, errors, transcript,
+                        properties.edit().maxTranscriptChars()));
+    }
+
+    /**
+     * 新建 Vue 工程：模型在工具循环里自己读模板、写页面，然后交给构建流程检查。
+     * 与逐文件文本生成不同，模型能看到整个 src/ 树，写完再统一构建。
+     */
+    public Result generateVue(String requirement, Map<String, String> files,
+                              BooleanSupplier canceled,
+                              Function<Map<String, String>, List<String>> check,
+                              IntConsumer onProgress) {
+        int maxSteps = Math.max(1, properties.vue().generationSteps());
+        int maxSeconds = Math.max(30, properties.vue().generationSeconds());
+        return loop(VueProjectPrompts.SYSTEM, files, canceled, check, onProgress,
+                transcript -> VueProjectPrompts.user(requirement, files.keySet(), transcript,
+                        properties.edit().maxTranscriptChars()),
+                maxSteps, maxSeconds);
+    }
+
+    /** Vue 类型检查/构建失败后的修复；提示词明确列出不能改的模板文件。 */
+    public Result runVueRepair(String requirement, Map<String, String> files, List<String> errors,
+                               BooleanSupplier canceled,
+                               Function<Map<String, String>, List<String>> check,
+                               IntConsumer onProgress) {
+        return loop(VueProjectPrompts.SYSTEM, files, canceled, check, onProgress,
+                transcript -> VueProjectPrompts.repairUser(requirement, errors, transcript,
+                        properties.edit().maxTranscriptChars()));
+    }
+
+    /** 已有 Vue 应用的文字修改：只改现有源码，不走重新生成。 */
+    public Result modifyVue(String instruction, Map<String, String> files, List<String> history,
+                            BooleanSupplier canceled,
+                            Function<Map<String, String>, List<String>> check,
+                            IntConsumer onProgress) {
+        return loop(EditPrompts.VUE_SYSTEM, files, canceled, check, onProgress,
+                transcript -> EditPrompts.user(instruction, null, null, null, null, history,
+                        transcript, properties.edit().maxTranscriptChars()),
+                properties.edit().maxSteps(), properties.edit().maxSeconds());
+    }
+
+    private Result loop(String system, Map<String, String> initialFiles,
+                        BooleanSupplier canceled,
+                        Function<Map<String, String>, List<String>> check,
+                        IntConsumer onProgress, PromptBuilder promptBuilder) {
+        return loop(system, initialFiles, canceled, check, onProgress, promptBuilder,
+                properties.edit().maxSteps(), properties.edit().maxSeconds());
+    }
+
+    private Result loop(String system, Map<String, String> initialFiles,
+                        BooleanSupplier canceled,
+                        Function<Map<String, String>, List<String>> check,
+                        IntConsumer onProgress, PromptBuilder promptBuilder,
+                        int maxSteps, int maxSeconds) {
+        EditWorkspace workspace = new EditWorkspace(initialFiles, properties.edit());
         StringBuilder transcript = new StringBuilder();
         int steps = 0;
         int promptTokens = 0;
         int completionTokens = 0;
-        long deadline = System.currentTimeMillis() + properties.edit().maxSeconds() * 1000L;
-        int maxSteps = Math.max(1, properties.edit().maxSteps());
+        String model = "";
+        long deadline = System.currentTimeMillis() + maxSeconds * 1000L;
+        maxSteps = Math.max(1, maxSteps);
         String stopReason = "steps";
         List<String> checkErrors = List.of();
         boolean repaired = false;
 
         while (steps < maxSteps && System.currentTimeMillis() < deadline) {
-            if (request.canceled() != null && request.canceled().getAsBoolean()) {
+            if (canceled != null && canceled.getAsBoolean()) {
                 stopReason = "canceled";
                 break;
             }
             steps++;
-            String user = EditPrompts.user(request.instruction(), request.selector(),
-                    request.tag(), request.text(), request.pagePath(), request.history(),
-                    transcript.toString());
-            ModelGateway.ModelReply reply = modelGateway.complete(EditPrompts.SYSTEM, user);
+            String user = promptBuilder.build(transcript.toString());
+            ModelGateway.ModelReply reply = modelGateway.complete(system, user,
+                    ReasoningStage.REPAIR);
             promptTokens += reply.promptTokens();
             completionTokens += reply.completionTokens();
+            if (reply.model() != null && !reply.model().isBlank()) {
+                model = reply.model();
+            }
 
             EditAction action;
             try {
@@ -82,7 +167,8 @@ public class EditAgent {
                     clip(observation, 160));
             transcript.append("\n第 ").append(steps).append(" 步\n")
                     .append("动作：").append(describe(action)).append('\n')
-                    .append("结果：").append(trim(observation)).append('\n');
+                    .append("结果：").append(clip(observation,
+                            properties.edit().maxObservationChars())).append('\n');
             onProgress.accept(steps);
 
             if (EditAction.FINISH.equals(action.action())) {
@@ -96,7 +182,9 @@ public class EditAgent {
                     break;
                 }
                 repaired = true;
-                transcript.append("\n检查未通过：").append(trim(String.join("；", checkErrors)))
+                transcript.append("\n检查未通过：")
+                        .append(clip(String.join("；", checkErrors),
+                                properties.edit().maxObservationChars()))
                         .append("\n请修复后再次调用 finish。\n");
             }
         }
@@ -104,7 +192,11 @@ public class EditAgent {
             stopReason = "timeout";
         }
         return new Result(workspace.files(), workspace.changedFiles(), steps,
-                promptTokens, completionTokens, stopReason, checkErrors);
+                promptTokens, completionTokens, stopReason, checkErrors, model);
+    }
+
+    private interface PromptBuilder {
+        String build(String transcript);
     }
 
     private String execute(EditWorkspace workspace, EditAction action) {
@@ -139,10 +231,6 @@ public class EditAgent {
 
     private static String nullToEmpty(String text) {
         return text == null ? "" : text;
-    }
-
-    private static String trim(String text) {
-        return clip(text, MAX_OBSERVATION_CHARS);
     }
 
     private static String clip(String text, int max) {

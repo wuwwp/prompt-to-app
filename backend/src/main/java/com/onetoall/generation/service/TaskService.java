@@ -101,8 +101,21 @@ public class TaskService {
         String instruction = StringUtils.hasText(request.instruction())
                 ? request.instruction().trim()
                 : "";
+        ChatMessage discussionMessage = null;
+        if (request.discussionMessageId() != null) {
+            discussionMessage = chatService.find(appId, request.discussionMessageId());
+            if (discussionMessage == null
+                    || !ChatMessage.ROLE_USER.equals(discussionMessage.getRole())
+                    || discussionMessage.getTaskId() != null) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_MESSAGE",
+                        "这条消息不能用于生成");
+            }
+            if (!StringUtils.hasText(instruction)) {
+                instruction = discussionMessage.getContent();
+            }
+        }
         if (!StringUtils.hasText(instruction) && !edit && request.retryMessageId() == null) {
-            instruction = app.getInitPrompt();
+            instruction = app.effectiveRequirement();
         }
         if (!StringUtils.hasText(instruction)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "EMPTY_INSTRUCTION",
@@ -138,7 +151,12 @@ public class TaskService {
         // 先落任务再预扣：预扣失败会抛 429，整个事务回滚，任务与对话都不会留下
         quotaService.reserve(principal.id(), task.getId(), type);
 
-        chatService.add(appId, principal.id(), ChatMessage.ROLE_USER, instruction, task.getId());
+        if (discussionMessage == null) {
+            chatService.add(appId, principal.id(), ChatMessage.ROLE_USER, instruction, task.getId());
+        } else {
+            // 对话里的这条用户消息已经落库，把任务挂上去即可，不重复写一条
+            chatService.bindTask(discussionMessage.getId(), task.getId());
+        }
         // 与任务同事务写本地消息表：任务提交失败则消息不落库，消息发不出去则任务还在库里
         taskQueue.enqueue(task.getId());
         afterCommit(() -> metrics.taskSubmitted(type, task.getModel()));
@@ -214,6 +232,20 @@ public class TaskService {
 
     public void markSucceeded(Long taskId, int promptTokens, int completionTokens) {
         finish(taskId, GenerationTask.STATUS_SUCCEEDED, promptTokens, completionTokens, "", 100);
+    }
+
+    /**
+     * 记录这次执行实际用的模型、工具步数与修复轮数；在终态之前写，失败任务也能看到消耗。
+     */
+    public void recordExecution(Long taskId, String model, int agentSteps, int repairRounds) {
+        var update = Wrappers.<GenerationTask>lambdaUpdate()
+                .eq(GenerationTask::getId, taskId)
+                .set(GenerationTask::getAgentSteps, Math.max(0, agentSteps))
+                .set(GenerationTask::getRepairRounds, Math.max(0, repairRounds));
+        if (StringUtils.hasText(model)) {
+            update.set(GenerationTask::getModel, model);
+        }
+        taskMapper.update(null, update);
     }
 
     public void markFailed(Long taskId, String message, int promptTokens, int completionTokens) {

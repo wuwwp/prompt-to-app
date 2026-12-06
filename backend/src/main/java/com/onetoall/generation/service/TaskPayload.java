@@ -1,6 +1,7 @@
 package com.onetoall.generation.service;
 
 import com.onetoall.common.exception.GenerationException;
+import com.onetoall.generation.protocol.ModelJson;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -33,18 +34,13 @@ record TaskPayload(String selector, String tag, String text, String pagePath,
         } catch (RuntimeException ex) {
             throw new GenerationException("INVALID_TASK", "任务参数无法解析");
         }
-        return new TaskPayload(text(node, "selector"), text(node, "tag"), text(node, "text"),
-                text(node, "pagePath"), integer(node, "baseVersionNo"),
-                integer(node, "abandonFromVersionNo"));
+        return new TaskPayload(ModelJson.text(node, "selector"), ModelJson.text(node, "tag"),
+                ModelJson.text(node, "text"), ModelJson.text(node, "pagePath"),
+                integer(node, "baseVersionNo"), integer(node, "abandonFromVersionNo"));
     }
 
     String json(ObjectMapper mapper) {
         return mapper.writeValueAsString(this);
-    }
-
-    private static String text(JsonNode node, String key) {
-        JsonNode value = node.get(key);
-        return value == null || value.isNull() ? null : value.asString();
     }
 
     private static Integer integer(JsonNode node, String key) {

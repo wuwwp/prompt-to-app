@@ -99,12 +99,8 @@ public class AdminMetricsService {
     }
 
     private BigDecimal cost(long promptTokens, long completionTokens, MetricsVO.Pricing pricing) {
-        BigDecimal perK = BigDecimal.valueOf(1000);
-        return BigDecimal.valueOf(promptTokens).divide(perK, 6, RoundingMode.HALF_UP)
-                .multiply(pricing.inputPricePer1k())
-                .add(BigDecimal.valueOf(completionTokens).divide(perK, 6, RoundingMode.HALF_UP)
-                        .multiply(pricing.outputPricePer1k()))
-                .setScale(6, RoundingMode.HALF_UP);
+        return com.onetoall.metrics.TokenCost.estimate(pricing.inputPricePer1k(),
+                pricing.outputPricePer1k(), promptTokens, completionTokens);
     }
 
     private static double rate(long succeeded, long finished) {

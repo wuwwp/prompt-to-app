@@ -51,7 +51,7 @@ async function create() {
   try {
     const app = await appApi.create({ name: deriveAppName(text), initPrompt: text })
     prompt.value = ''
-    router.push({ path: `/apps/${app.id}`, query: { start: '1' } })
+    router.push({ path: `/apps/${app.id}` })
   } catch (error) {
     notifyError(error)
   } finally {

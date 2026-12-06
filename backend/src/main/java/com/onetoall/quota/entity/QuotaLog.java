@@ -16,6 +16,7 @@ public class QuotaLog {
 
     public static final String REASON_GENERATE = "generate";
     public static final String REASON_REFUND = "refund";
+    public static final String REASON_DISCUSS = "discuss";
 
     @TableId(type = IdType.AUTO)
     private Long id;

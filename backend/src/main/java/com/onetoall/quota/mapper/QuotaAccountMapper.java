@@ -36,6 +36,17 @@ public interface QuotaAccountMapper extends BaseMapper<QuotaAccount> {
     int refund(@Param("userId") Long userId, @Param("points") int points);
 
     /**
+     * 讨论回合只扣积分，不占每日生成次数；余额不足时不更新。
+     */
+    @Update("""
+            update quota_account
+            set balance = balance - #{points}
+            where user_id = #{userId}
+              and balance >= #{points}
+            """)
+    int reserveDiscussion(@Param("userId") Long userId, @Param("points") int points);
+
+    /**
      * 按实际用量结算：delta 为正表示退还多扣的，为负表示补扣；补扣最多扣到 0，不出现负余额。
      */
     @Update("""

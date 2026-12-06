@@ -9,6 +9,7 @@ const props = defineProps<{
   loading: boolean
   generating: boolean
   starting: boolean
+  discussing: boolean
   statusText: string
   pendingUserText: string
   liveTail: string
@@ -29,7 +30,7 @@ const editingId = ref<number | null>(null)
 const retryText = ref('')
 
 function send() {
-  if (!canSend.value || props.generating) return
+  if (!canSend.value || props.generating || props.starting) return
   emit('send')
 }
 
@@ -178,6 +179,13 @@ onBeforeUnmount(() => {
         <span class="msg-role eyebrow">你</span>
         <p class="msg-text">{{ pendingUserText }}</p>
       </article>
+      <article v-if="discussing && !generating" class="msg assistant live">
+        <span class="msg-role eyebrow">生长</span>
+        <p class="msg-text">
+          <span class="live-dot" />
+          正在理解你的想法…
+        </p>
+      </article>
       <article v-if="generating" class="msg assistant live">
         <span class="msg-role eyebrow">生长中</span>
         <p class="msg-text">
@@ -191,12 +199,12 @@ onBeforeUnmount(() => {
       <textarea
         v-model="instruction"
         rows="3"
-        :disabled="generating"
-        placeholder="写下要做什么或要改什么；发送后会基于当前版本生成新版本"
+        :disabled="generating || starting"
+        placeholder="先说说你想做什么；说不清楚也没关系，它会接着问"
         @keydown.enter.exact.prevent="send"
       />
       <div class="composer-foot">
-        <span class="hint muted">{{ generating ? '任务在后台执行，可以放心关闭页面' : 'Enter 发送 · Shift+Enter 换行' }}</span>
+        <span class="hint muted">{{ generating ? '任务在后台执行，可以放心关闭页面' : (starting ? '正在理解需求…' : 'Enter 发送 · Shift+Enter 换行') }}</span>
         <span class="composer-actions">
           <a-button v-if="generating" size="small" type="text" @click="emit('cancel')">
             停止

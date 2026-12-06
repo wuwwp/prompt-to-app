@@ -34,11 +34,24 @@ class VersionArchiveTest {
     }
 
     @Test
+    void vueZipKeepsSourceAndSkipsBuiltAssets() throws IOException {
+        Map<String, String> files = new java.util.LinkedHashMap<>();
+        files.put("index.html", "<html></html>");
+        files.put("assets/index-abc.js", "built");
+        files.put("source/src/App.vue", "<template><div /></template>");
+        files.put("source/package.json", "{}");
+
+        Map<String, String> entries = unzip(VersionArchive.zip(files));
+
+        assertThat(entries).containsOnlyKeys("source/src/App.vue", "source/package.json");
+    }
+
+    @Test
     void rejectsPathsOutsideTheArtifactModel() {
         assertThat(VersionArchive.excluded("../secret.txt")).isTrue();
         assertThat(VersionArchive.excluded("/etc/passwd")).isTrue();
         assertThat(VersionArchive.excluded("a\\b.txt")).isTrue();
-        assertThat(VersionArchive.excluded("assets/logo.svg")).isTrue();
+        assertThat(VersionArchive.excluded("assets/logo.svg")).isFalse();
         assertThat(VersionArchive.excluded("index.html")).isFalse();
         assertThat(VersionArchive.excluded("pages/about.html")).isFalse();
     }

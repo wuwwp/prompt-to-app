@@ -32,6 +32,7 @@ public final class GenerationPrompts {
                不能只放一个没有反应的外观按钮。脚本选择元素时优先使用稳定的 id 或 class。
             4. 不引用外部图片、字体或脚本；如果使用 Tailwind 工具类，必须在 <head> 里引入
                https://cdn.tailwindcss.com；否则把所有样式写进同目录的 CSS 文件。
+               图片只能用内联 SVG、CSS、emoji 或 data URI，不使用外链图片，也不在 CSS url(...) 里指向外部地址。
             5. 代码必须完整可运行，不写 TODO、占位符或省略号。
             6. 界面文案使用中文，视觉干净、留白充足，桌面端优先。
             7. 所有本地资源引用使用同目录相对路径，不使用以 / 开头的绝对路径。
@@ -71,8 +72,10 @@ public final class GenerationPrompts {
         return PromptSafety.wrap("user_requirement", prompt.toString());
     }
 
+    /** 静态产物规划：模式已由路由决定，这里只列 1–3 个文件。 */
     public static String planUser(String requirement, Set<String> existingPaths) {
         StringBuilder prompt = new StringBuilder();
+        prompt.append(PromptSafety.currentTimeLine()).append("\n\n");
         appendRequirement(prompt, requirement);
         if (!existingPaths.isEmpty()) {
             prompt.append("当前应用已有文件（这是对现有应用的修改，请在这些文件上调整，不要无故重命名或删除）：\n");
@@ -82,11 +85,11 @@ public final class GenerationPrompts {
             prompt.append('\n');
         }
         prompt.append("""
-                请规划一个可直接在浏览器打开、无需构建的多文件网页应用，只输出这个 JSON：
+                只输出一个 JSON 对象：
                 {"files":[{"path":"index.html","role":"页面结构与文案"}]}
 
                 规则：
-                - 2 到 4 个文件，必须包含 index.html，且放在第一项
+                - 1 到 3 个文件，必须包含 index.html，且放在第一项
                 - 只允许 .html / .css / .js，全部放在同一层，文件名使用英文小写
                 - 不使用构建工具；样式优先手写 CSS
                 - 如果只规划 index.html，样式与脚本必须内联，不要引用其它文件
@@ -110,6 +113,7 @@ public final class GenerationPrompts {
                                   Map<String, String> generated,
                                   Map<String, String> existing) {
         StringBuilder prompt = new StringBuilder();
+        prompt.append(PromptSafety.currentTimeLine()).append("\n\n");
         appendRequirement(prompt, requirement);
         prompt.append("完整文件清单：\n");
         for (GenerationPlan.FileSpec file : plan.files()) {

@@ -9,13 +9,24 @@ import lombok.Getter;
 public class GenerationException extends RuntimeException {
 
     private final String code;
+    /** 换一个模型重试可能成功；欠费、鉴权、参数错误重试也没用。 */
+    private final boolean retryable;
 
     public GenerationException(String code, String message) {
+        this(code, message, false);
+    }
+
+    public GenerationException(String code, String message, boolean retryable) {
         super(message);
         this.code = code;
+        this.retryable = retryable;
     }
 
     public static GenerationException modelError(String message) {
         return new GenerationException("MODEL_ERROR", message);
+    }
+
+    public static GenerationException modelError(String message, boolean retryable) {
+        return new GenerationException("MODEL_ERROR", message, retryable);
     }
 }

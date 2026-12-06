@@ -59,6 +59,11 @@ public class ChatService {
 
     public void add(Long appId, Long userId, String role, String content, Long taskId,
                     Integer versionNo) {
+        addAndReturn(appId, userId, role, content, taskId, versionNo);
+    }
+
+    public ChatMessage addAndReturn(Long appId, Long userId, String role, String content,
+                                    Long taskId, Integer versionNo) {
         ChatMessage message = new ChatMessage();
         message.setAppId(appId);
         message.setUserId(userId);
@@ -66,7 +71,58 @@ public class ChatService {
         message.setContent(content);
         message.setTaskId(taskId);
         message.setVersionNo(versionNo);
+        return insert(message);
+    }
+
+    /** 讨论回合的助手消息：带上本轮 token、成本、模型与动作，便于按轮回看。 */
+    public ChatMessage addAssistant(Long appId, Long userId, String content, int promptTokens,
+                                    int completionTokens, java.math.BigDecimal cost,
+                                    String model, String action) {
+        ChatMessage message = new ChatMessage();
+        message.setAppId(appId);
+        message.setUserId(userId);
+        message.setRole(ChatMessage.ROLE_ASSISTANT);
+        message.setContent(content);
+        message.setPromptTokens(promptTokens);
+        message.setCompletionTokens(completionTokens);
+        message.setCost(cost);
+        message.setModel(model);
+        message.setAction(action);
+        return insert(message);
+    }
+
+    /** 新列在这里统一填默认值，新增消息类型不用重复记一遍。 */
+    private ChatMessage insert(ChatMessage message) {
+        if (message.getPromptTokens() == null) {
+            message.setPromptTokens(0);
+            message.setCompletionTokens(0);
+            message.setCost(java.math.BigDecimal.ZERO);
+            message.setModel("");
+            message.setAction("");
+        }
         chatMessageMapper.insert(message);
+        return message;
+    }
+
+    /** 对话里已经保存的用户消息绑到任务上，任务成功后随 attachVersion 一起挂版本。 */
+    public void bindTask(Long messageId, Long taskId) {
+        chatMessageMapper.update(null, Wrappers.<ChatMessage>lambdaUpdate()
+                .eq(ChatMessage::getId, messageId)
+                .set(ChatMessage::getTaskId, taskId));
+    }
+
+    /** 讨论上下文：最近若干条消息，按时间正序返回。 */
+    public List<ChatMessage> recent(Long appId, int limit) {
+        List<ChatMessage> rows = chatMessageMapper.selectList(Wrappers.<ChatMessage>lambdaQuery()
+                .select(ChatMessage::getRole, ChatMessage::getContent)
+                .eq(ChatMessage::getAppId, appId)
+                .orderByDesc(ChatMessage::getId)
+                .last("limit " + Math.max(1, limit)));
+        List<ChatMessage> result = new ArrayList<>();
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            result.add(rows.get(i));
+        }
+        return result;
     }
 
     /** 任务成功后把它的提问与回复挂到产出的版本上，供回滚清理与重试定位。 */

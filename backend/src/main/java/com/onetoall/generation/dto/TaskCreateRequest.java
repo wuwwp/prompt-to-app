@@ -9,6 +9,8 @@ public record TaskCreateRequest(
         @Size(max = 200, message = "元素文字最多 200 字") String text,
         @Size(max = 200, message = "页面路径最多 200 字") String pagePath,
         Long retryMessageId,
-        String instruction
+        String instruction,
+        /** 对话式需求梳理里已经落库的那条用户消息；有它就不再重复写一条。 */
+        Long discussionMessageId
 ) {
 }

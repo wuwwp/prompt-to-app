@@ -63,8 +63,6 @@ spring:
       chat:
         options:
           model: ${ONETOALL_AI_MODEL:qwen3.8-flash}
-          temperature: 0.4
-          max-completion-tokens: ${ONETOALL_AI_MAX_TOKENS:8000}
 
 mybatis-plus:
   configuration:
@@ -87,10 +85,29 @@ app:
     password: ${ONETOALL_ADMIN_PASSWORD:}
   generation:
     max-file-retries: ${ONETOALL_GEN_RETRIES:2}
-    timeout-seconds: ${ONETOALL_GEN_TIMEOUT:180}
   edit:
     max-steps: ${ONETOALL_EDIT_MAX_STEPS:12}
     max-seconds: ${ONETOALL_EDIT_MAX_SECONDS:120}
+    max-read-chars: ${ONETOALL_EDIT_MAX_READ_CHARS:40000}
+    max-write-chars: ${ONETOALL_EDIT_MAX_WRITE_CHARS:200000}
+    max-search-results: ${ONETOALL_EDIT_MAX_SEARCH_RESULTS:20}
+    max-observation-chars: ${ONETOALL_EDIT_MAX_OBSERVATION_CHARS:20000}
+    max-transcript-chars: ${ONETOALL_EDIT_MAX_TRANSCRIPT_CHARS:24000}
+    search-context-lines: ${ONETOALL_EDIT_SEARCH_CONTEXT_LINES:2}
+  # 只接受已确认模型；第一项是主模型，其余按顺序降级。未知模型启动失败。
+  ai:
+    models: ${ONETOALL_AI_MODELS:qwen3.8-flash,qwen3.7-plus,qwen3.7-flash}
+    max-output-tokens: ${ONETOALL_AI_MAX_TOKENS:131072}
+    temperature: ${ONETOALL_AI_TEMPERATURE:0.4}
+    timeout-seconds: ${ONETOALL_GEN_TIMEOUT:180}
+  discuss:
+    history-limit: ${ONETOALL_DISCUSS_HISTORY_LIMIT:10}
+  vue:
+    template-dir: ${ONETOALL_VUE_TEMPLATE_DIR:./vue-template}
+    build-timeout-seconds: ${ONETOALL_VUE_BUILD_TIMEOUT:180}
+    enabled: ${ONETOALL_VUE_ENABLED:true}
+    generation-steps: ${ONETOALL_VUE_GENERATION_STEPS:24}
+    generation-seconds: ${ONETOALL_VUE_GENERATION_SECONDS:600}
   preview:
     port: ${ONETOALL_PREVIEW_PORT:8081}
     address: ${ONETOALL_PREVIEW_ADDRESS:127.0.0.1}
@@ -104,6 +121,7 @@ app:
     tokens-per-point: ${ONETOALL_QUOTA_TOKENS_PER_POINT:1000}
     generate-reserve: ${ONETOALL_QUOTA_GENERATE_RESERVE:30}
     edit-reserve: ${ONETOALL_QUOTA_EDIT_RESERVE:20}
+    discuss-reserve: ${ONETOALL_QUOTA_DISCUSS_RESERVE:3}
   queue:
     stale-seconds: ${ONETOALL_QUEUE_STALE_SECONDS:120}
     retry-max-attempts: ${ONETOALL_QUEUE_RETRY_MAX_ATTEMPTS:3}
@@ -121,6 +139,9 @@ app:
       task:
         limit: ${ONETOALL_RATE_TASK_LIMIT:10}
         window-seconds: ${ONETOALL_RATE_TASK_WINDOW:60}
+      discuss:
+        limit: ${ONETOALL_RATE_DISCUSS_LIMIT:20}
+        window-seconds: ${ONETOALL_RATE_DISCUSS_WINDOW:60}
       publish:
         limit: ${ONETOALL_RATE_PUBLISH_LIMIT:5}
         window-seconds: ${ONETOALL_RATE_PUBLISH_WINDOW:60}
@@ -138,4 +159,4 @@ app:
     enabled: ${ONETOALL_RUNTIME_CHECK:true}
     channel: ${ONETOALL_BROWSER_CHANNEL:msedge}
     timeout-seconds: ${ONETOALL_RUNTIME_TIMEOUT:25}
-    max-repair-rounds: ${ONETOALL_RUNTIME_RETRIES:1}
+    max-repair-rounds: ${ONETOALL_RUNTIME_RETRIES:2}

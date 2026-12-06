@@ -50,33 +50,29 @@ class StaticCheckerTest {
     }
 
     @Test
-    void rejectsUnbalancedJavaScript() {
-        List<String> errors = checker.checkFile("app.js", "function run() { if (true) { return 1; }");
-
-        assertThat(errors).anyMatch(error -> error.contains("括号不配对"));
-    }
-
-    @Test
-    void ignoresBracesInsideStringsAndComments() {
-        String js = """
-                const text = "}{";
-                // a comment with }
-                const tpl = `value ${text}`;
-                function run() { return text; }
-                """;
-
-        assertThat(checker.checkFile("app.js", js)).isEmpty();
-    }
-
-    @Test
-    void rejectsPlaceholderContent() {
-        assertThat(checker.checkFile("style.css", "body { color: red; } /* TODO */"))
-                .anyMatch(error -> error.contains("占位内容"));
+    void leavesSyntaxProblemsToTheBrowser() {
+        // 语法错误由运行检查发现，静态检查不再重复做括号配对
+        assertThat(checker.checkFile("app.js",
+                "function run() { if (true) { return 1; }")).isEmpty();
     }
 
     @Test
     void allowsNormalCopyThatMentionsEllipsis() {
         assertThat(checker.checkFile("app.js", "const hint = '点击省略号展开更多内容';")).isEmpty();
+    }
+
+    @Test
+    void rejectsExternalCssImageUrls() {
+        String css = ".hero { background-image: url(https://evil.example/a.png); }";
+        List<String> errors = checker.checkReferences("style.css", css, Set.of("style.css"));
+
+        assertThat(errors).anyMatch(error -> error.contains("外部图片或资源"));
+    }
+
+    @Test
+    void allowsInlineDataUriImages() {
+        String css = ".hero { background-image: url(\"data:image/svg+xml;base64,AAAA\"); }";
+        assertThat(checker.checkReferences("style.css", css, Set.of("style.css"))).isEmpty();
     }
 
     @Test
@@ -92,19 +88,6 @@ class StaticCheckerTest {
                 .anyMatch(error -> error.contains("清单之外的文件：style.css"));
         assertThat(checker.checkReferences("index.html", html, Set.of("index.html", "style.css")))
                 .isEmpty();
-    }
-
-    @Test
-    void scriptReferencingMissingIdIsReported() {
-        String html = page("""
-                <h1>时钟</h1>
-                <p>提示</p>
-                <button>按钮</button>
-                <script>document.getElementById('clock').textContent = '12:00';</script>
-                """);
-
-        assertThat(checker.checkFile("index.html", html))
-                .anyMatch(error -> error.contains("不存在的元素 id：clock"));
     }
 
     @Test

@@ -1,9 +1,11 @@
 package com.onetoall.generation.agent;
 
+import com.onetoall.config.AppProperties;
 import com.onetoall.generation.protocol.FilePaths;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -15,18 +17,27 @@ import java.util.Set;
  */
 public final class EditWorkspace {
 
-    static final int MAX_READ_CHARS = 40_000;
-    static final int MAX_WRITE_CHARS = 200_000;
     static final int MAX_SEARCH_QUERY_CHARS = 200;
-    static final int MAX_SEARCH_RESULTS = 20;
-    /** 命中行上下各带几行原文：模型要拿逐字片段做 replace，单行且去掉缩进不够用。 */
-    static final int SEARCH_CONTEXT_LINES = 2;
+    private static final AppProperties.Edit DEFAULTS =
+            AppProperties.Edit.defaults(12, 120);
 
     private final Map<String, String> files;
     private final Set<String> changed = new LinkedHashSet<>();
+    private final int maxReadChars;
+    private final int maxWriteChars;
+    private final int maxSearchResults;
+    private final int searchContextLines;
 
     public EditWorkspace(Map<String, String> files) {
+        this(files, DEFAULTS);
+    }
+
+    public EditWorkspace(Map<String, String> files, AppProperties.Edit limits) {
         this.files = files;
+        this.maxReadChars = Math.max(1000, limits.maxReadChars());
+        this.maxWriteChars = Math.max(1000, limits.maxWriteChars());
+        this.maxSearchResults = Math.max(1, limits.maxSearchResults());
+        this.searchContextLines = Math.max(0, limits.searchContextLines());
     }
 
     public String list(String dir) {
@@ -56,9 +67,9 @@ public final class EditWorkspace {
         if (content == null) {
             return "文件不存在：" + normalized;
         }
-        if (content.length() > MAX_READ_CHARS) {
-            return "文件过大，只返回前 " + MAX_READ_CHARS + " 字符：\n"
-                    + content.substring(0, MAX_READ_CHARS);
+        if (content.length() > maxReadChars) {
+            return "文件过大，只返回前 " + maxReadChars + " 字符：\n"
+                    + content.substring(0, maxReadChars);
         }
         return content;
     }
@@ -104,13 +115,13 @@ public final class EditWorkspace {
                 if (!lines[i].contains(query)) {
                     continue;
                 }
-                if (matched >= MAX_SEARCH_RESULTS) {
+                if (matched >= maxSearchResults) {
                     truncated = true;
                     break;
                 }
                 matched++;
-                int from = Math.max(0, i - SEARCH_CONTEXT_LINES);
-                int to = Math.min(lines.length - 1, i + SEARCH_CONTEXT_LINES);
+                int from = Math.max(0, i - searchContextLines);
+                int to = Math.min(lines.length - 1, i + searchContextLines);
                 for (int j = from; j <= to; j++) {
                     if (!shown.add(j)) {
                         continue;
@@ -127,8 +138,8 @@ public final class EditWorkspace {
             return "没有找到：" + query;
         }
         if (truncated) {
-            hits.append("……命中超过 ").append(MAX_SEARCH_RESULTS)
-                    .append(" 处，只显示前 ").append(MAX_SEARCH_RESULTS).append(" 处\n");
+            hits.append("……命中超过 ").append(maxSearchResults)
+                    .append(" 处，只显示前 ").append(maxSearchResults).append(" 处\n");
         }
         return hits.toString().stripTrailing();
     }
@@ -147,7 +158,7 @@ public final class EditWorkspace {
         if (search == null || search.isEmpty()) {
             return "search 不能为空";
         }
-        if (search.length() > MAX_WRITE_CHARS || replacement.length() > MAX_WRITE_CHARS) {
+        if (search.length() > maxWriteChars || replacement.length() > maxWriteChars) {
             return "替换内容过大";
         }
         int first = content.indexOf(search);
@@ -159,8 +170,8 @@ public final class EditWorkspace {
         }
         String updated = content.substring(0, first) + replacement
                 + content.substring(first + search.length());
-        if (updated.length() > MAX_WRITE_CHARS) {
-            return "修改后文件过大，单文件最多 " + MAX_WRITE_CHARS + " 字符";
+        if (updated.length() > maxWriteChars) {
+            return "修改后文件过大，单文件最多 " + maxWriteChars + " 字符";
         }
         files.put(normalized, updated);
         changed.add(normalized);
@@ -177,8 +188,8 @@ public final class EditWorkspace {
         if (content == null) {
             return "content 不能为空";
         }
-        if (content.length() > MAX_WRITE_CHARS) {
-            return "文件过大，单文件最多 " + MAX_WRITE_CHARS + " 字符";
+        if (content.length() > maxWriteChars) {
+            return "文件过大，单文件最多 " + maxWriteChars + " 字符";
         }
         files.put(normalized, content);
         changed.add(normalized);
@@ -189,8 +200,9 @@ public final class EditWorkspace {
         return "收到，平台开始检查";
     }
 
+    /** 返回副本：下一轮修复会在这份文件树上继续修改，不能把只读视图传出去。 */
     public Map<String, String> files() {
-        return java.util.Collections.unmodifiableMap(files);
+        return new LinkedHashMap<>(files);
     }
 
     public List<String> changedFiles() {

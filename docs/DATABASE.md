@@ -42,6 +42,7 @@ create table app
     name        varchar(64)     not null comment '应用名',
     description varchar(512)    not null default '' comment '简介',
     init_prompt text            not null comment '初始需求',
+    requirement_brief text      null comment '对话确认后的需求总结，生成时优先使用',
     gen_type    varchar(32)     not null default 'multi_file' comment 'multi_file / vue_project',
     status      varchar(32)     not null default 'draft' comment 'draft / generating / ready / failed',
     cover_url   varchar(512)    not null default '' comment '封面',
@@ -103,6 +104,8 @@ create table generation_task
     quota_settled   tinyint         not null default 0 comment '配额是否已结算，防重复退还',
     cost            decimal(12, 6)  not null default 0 comment '元',
     error_message   varchar(1024)   not null default '',
+    agent_steps     int             not null default 0 comment '工具循环累计步数',
+    repair_rounds   int             not null default 0 comment '构建/运行失败后的修复轮数',
     idempotency_key varchar(64)     null comment '防重复提交',
     started_at      datetime(3)     null,
     finished_at     datetime(3)     null,
@@ -139,6 +142,11 @@ create table chat_message
     content    mediumtext      not null,
     task_id    bigint unsigned null,
     version_no int             null comment '该消息产出的版本号',
+    prompt_tokens     int           not null default 0 comment '讨论回合输入 token',
+    completion_tokens int           not null default 0 comment '讨论回合输出 token',
+    cost              decimal(12,6) not null default 0 comment '讨论回合成本估算（元）',
+    model             varchar(64)   not null default '' comment '讨论回合实际模型',
+    action            varchar(16)   not null default '' comment 'discuss / generate',
     created_at datetime(3)     not null default current_timestamp(3),
     primary key (id),
     key idx_app_id (app_id, id),
@@ -197,7 +205,9 @@ create table deploy
 - 被重试放弃的版本置 `abandoned=1`：内容保留、可对比，但不参与回滚；重试的起点会跳过作废版本
 - `app_file` 只保存当前状态；历史在 `app_version`
 - `generation_task.payload` 存任务参数 JSON（点选修改的 `{"selector":"...","tag":"h2","text":"林知远","pagePath":"/index.html"}`、重试的 `{"baseVersionNo":2}`），避免为每种任务加大段字段；`type` 区分 `generate` / `edit`
+- `generation_task.agent_steps` / `repair_rounds` 记录工具循环消耗，`model` 记录实际使用的模型
 - `chat_message.version_no` 记录这条消息产出的版本；回滚时删除目标版本之后的对话，重试时按它定位「回到哪一版」
+- 讨论消息的 `prompt_tokens` / `completion_tokens` / `cost` / `model` / `action` 用于按轮记账；`app.requirement_brief` 保存用户确认过的需求总结
 - 保存时按 `(app_id, path)` 与 `hash` 比对：新增插入、内容变化更新、消失删除，未改动文件的数据库行与自增 id 不动；整次操作在应用行锁内完成
 - `deploy` 一行一次发布：`deploy_key` 唯一、`path` 指向发布目录；`app.deploy_key` 是应用固定标识，首次发布生成后不变；`app.current_deploy_id` 指向当前发布的 `deploy` 行
 - 访问地址按 `app.deploy_key` 固定，内容跟随 `current_deploy_id`；切换是一次数据库更新，稳态只保留当前目录，发布记录全留；下线把 `current_deploy_id` 置空

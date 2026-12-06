@@ -3,13 +3,14 @@ package com.onetoall.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 
 @ConfigurationProperties(prefix = "app")
 public record AppProperties(Jwt jwt, Admin admin, Generation generation, Edit edit,
                             Preview preview, Deploy deploy, Quota quota, Queue queue,
                             Outbox outbox, RateLimit rateLimit, InputGuard inputGuard,
-                            Metrics metrics) {
+                            Metrics metrics, Ai ai, Discuss discuss, Vue vue) {
 
     public record Jwt(String secret, long ttlSeconds, String cookieName, boolean cookieSecure) {
     }
@@ -17,11 +18,20 @@ public record AppProperties(Jwt jwt, Admin admin, Generation generation, Edit ed
     public record Admin(String account, String password) {
     }
 
-    public record Generation(int maxFileRetries, int timeoutSeconds) {
+    public record Generation(int maxFileRetries) {
     }
 
-    /** 编辑工具循环的硬上限：步数与总时长，防止模型反复读文件或跑飞。 */
-    public record Edit(int maxSteps, int maxSeconds) {
+    /**
+     * 编辑工具循环的硬上限：步数、总时长与观察结果大小。
+     * 这些值都可以调，但都要有上限，否则模型可以靠反复读文件把上下文撑爆。
+     */
+    public record Edit(int maxSteps, int maxSeconds, int maxReadChars, int maxWriteChars,
+                       int maxSearchResults, int maxObservationChars, int maxTranscriptChars,
+                       int searchContextLines) {
+
+        public static Edit defaults(int maxSteps, int maxSeconds) {
+            return new Edit(maxSteps, maxSeconds, 40_000, 200_000, 20, 20_000, 24_000, 2);
+        }
     }
 
     public record Preview(int port, String address, String baseUrl) {
@@ -32,7 +42,7 @@ public record AppProperties(Jwt jwt, Admin admin, Generation generation, Edit ed
      * 生成前按任务类型预扣，成功后按实际 token 结算，失败或取消全额退还。
      */
     public record Quota(int initialPoints, int dailyLimit, int tokensPerPoint,
-                        int generateReserve, int editReserve) {
+                        int generateReserve, int editReserve, int discussReserve) {
     }
 
     /**
@@ -62,6 +72,23 @@ public record AppProperties(Jwt jwt, Admin admin, Generation generation, Edit ed
 
     /** 业务看板的成本估算：单价单位为元 / 千 token，按服务商价目表配置。 */
     public record Metrics(BigDecimal inputPricePer1k, BigDecimal outputPricePer1k) {
+    }
+
+    /**
+     * 模型配置只接受已确认的模型：第一项是主模型，其余按顺序作为固定降级链。
+     * 启动时校验名单，写错名字直接失败，避免线上才发现。
+     */
+    public record Ai(List<String> models, long maxOutputTokens, double temperature,
+                     int timeoutSeconds) {
+    }
+
+    /** 对话式需求梳理：带上最近几条消息；输入长度统一由 InputGuard 控制。 */
+    public record Discuss(int historyLimit) {
+    }
+
+    /** Vue 产物：固定模板、构建超时与首次生成的工具循环预算。 */
+    public record Vue(String templateDir, int buildTimeoutSeconds, boolean enabled,
+                      int generationSteps, int generationSeconds) {
     }
 
     /** 部署产物写到独立目录，由预览服务按 /apps/{key}/ 提供访问。 */

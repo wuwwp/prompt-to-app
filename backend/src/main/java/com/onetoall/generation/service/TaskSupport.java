@@ -37,6 +37,19 @@ public class TaskSupport {
         return files;
     }
 
+    /** 只读某个前缀下的文件；Vue 应用只取 source/，不加载 dist 大文件。 */
+    public Map<String, String> filesUnder(Long appId, String prefix) {
+        Map<String, String> files = new LinkedHashMap<>();
+        for (AppFile file : appFileMapper.selectList(Wrappers.<AppFile>lambdaQuery()
+                .select(AppFile::getPath, AppFile::getContent)
+                .eq(AppFile::getAppId, appId)
+                .likeRight(AppFile::getPath, prefix)
+                .orderByAsc(AppFile::getPath))) {
+            files.put(file.getPath(), file.getContent());
+        }
+        return files;
+    }
+
     public void addAssistant(Long appId, Long userId, String content, Long taskId) {
         String trimmed = content.length() > MAX_ASSISTANT_CHARS
                 ? content.substring(0, MAX_ASSISTANT_CHARS) : content;

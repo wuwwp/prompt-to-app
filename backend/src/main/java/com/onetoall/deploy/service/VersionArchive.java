@@ -5,6 +5,7 @@ import com.onetoall.common.exception.GenerationException;
 import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.protocol.FilePaths;
 import com.onetoall.generation.service.VersionService;
+import com.onetoall.generation.vue.VueFiles;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -36,10 +37,15 @@ public class VersionArchive {
 
     public static byte[] zip(Map<String, String> files) {
         int sizeHint = files.values().stream().mapToInt(String::length).sum() + 512;
+        // Vue 工程下载源码，不要把 dist 构建产物再打一份进去
+        boolean vue = VueFiles.isVue(files);
         try (ByteArrayOutputStream out = new ByteArrayOutputStream(Math.max(1024, sizeHint));
              ZipOutputStream zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
             for (Map.Entry<String, String> entry : files.entrySet()) {
                 if (excluded(entry.getKey())) {
+                    continue;
+                }
+                if (vue && !entry.getKey().startsWith("source/")) {
                     continue;
                 }
                 zip.putNextEntry(new ZipEntry(entry.getKey()));

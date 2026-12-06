@@ -4,7 +4,9 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.onetoall.app.entity.App;
 import com.onetoall.app.mapper.AppMapper;
 import com.onetoall.common.exception.GenerationException;
+import com.onetoall.common.exception.TaskCanceledException;
 import com.onetoall.generation.agent.EditAgent;
+import com.onetoall.generation.ai.EditPrompts;
 import com.onetoall.generation.check.StaticChecker;
 import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.entity.GenerationTask;
@@ -13,6 +15,8 @@ import com.onetoall.generation.queue.TaskRuntime;
 import com.onetoall.generation.runtime.RuntimeChecker;
 import com.onetoall.generation.runtime.RuntimeReport;
 import com.onetoall.generation.sse.GenerationSink;
+import com.onetoall.generation.vue.VueArtifactPipeline;
+import com.onetoall.generation.vue.VueFiles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -26,7 +30,7 @@ import java.util.Map;
 
 /**
  * 编辑任务：模型在工具循环里读文件、改文件；平台负责沙箱、预算、健康检查与版本。
- * 平台不判断“改得对不对”，只判断有没有把应用改坏。
+ * Vue 应用只让模型改 source/ 下的源码，改完重新构建 dist；构建失败就带着错误继续修。
  */
 @Slf4j
 @Service
@@ -41,6 +45,7 @@ public class EditService {
     private final EditAgent editAgent;
     private final StaticChecker staticChecker;
     private final RuntimeChecker runtimeChecker;
+    private final VueArtifactPipeline vuePipeline;
     private final PreviewTokenService previewTokenService;
     private final TaskRuntime taskRuntime;
     private final ObjectMapper objectMapper;
@@ -52,6 +57,9 @@ public class EditService {
         Map<String, Object> doneData = null;
         int promptTokens = 0;
         int completionTokens = 0;
+        int agentSteps = 0;
+        int repairRounds = 0;
+        String model = "";
         try {
             App app = appMapper.selectById(appId);
             if (app == null) {
@@ -66,10 +74,15 @@ public class EditService {
             if (payload.selector() == null || payload.selector().isBlank()) {
                 throw new GenerationException("EMPTY_TARGET", "请先选中要修改的元素");
             }
-            Map<String, String> files = taskSupport.files(appId);
-            if (files.isEmpty()) {
+            boolean vue = App.GEN_TYPE_VUE.equals(app.getGenType());
+            Map<String, String> allFiles = vue
+                    ? taskSupport.filesUnder(appId, VueFiles.SOURCE_PREFIX)
+                    : taskSupport.files(appId);
+            if (allFiles.isEmpty()) {
                 throw new GenerationException("NO_FILES", "这个应用还没有可修改的内容");
             }
+            Map<String, String> files = vue ? editableVueSources(allFiles) : allFiles;
+
             String instruction = chatService.requirementOf(taskId);
             if (instruction == null || instruction.isBlank()) {
                 throw new GenerationException("EMPTY_INSTRUCTION", "缺少修改要求");
@@ -80,14 +93,20 @@ public class EditService {
                     instruction, payload.selector(), payload.tag(), payload.text(),
                     payload.pagePath(), files, history,
                     () -> taskRuntime.isCancelRequested(taskId)),
+                    vue ? EditPrompts.VUE_SYSTEM : EditPrompts.SYSTEM,
                     this::staticCheck,
                     step -> taskService.updateProgress(taskId,
-                            20 + Math.min(60, step * 6)));
-            promptTokens = result.promptTokens();
-            completionTokens = result.completionTokens();
+                            20 + Math.min(50, step * 5)));
+            promptTokens += result.promptTokens();
+            completionTokens += result.completionTokens();
+            agentSteps += result.steps();
+            if (result.model() != null && !result.model().isBlank()) {
+                model = result.model();
+            }
+            files = onlySrc(result.files(), files);
 
             if ("canceled".equals(result.stopReason())) {
-                cancel(task, sink, promptTokens, completionTokens);
+                cancel(task, sink, promptTokens, completionTokens, agentSteps, repairRounds, model);
                 return;
             }
             if ("check_failed".equals(result.stopReason())) {
@@ -104,42 +123,62 @@ public class EditService {
             }
             sink.check(true, List.of());
 
-            RuntimeReport runtime = runtimeChecker.check(result.files());
-            sink.runtime(runtime);
-            if (runtime.failed()) {
-                throw new GenerationException("RUNTIME_CHECK_FAILED",
-                        "页面运行检查未通过：" + String.join("；", runtime.errors()));
+            Map<String, String> finalFiles;
+            if (vue) {
+                VueBuildOutcome outcome = buildVue(taskId, instruction, files, sink);
+                finalFiles = outcome.files();
+                agentSteps += outcome.steps();
+                repairRounds += outcome.rounds();
+                promptTokens += outcome.promptTokens();
+                completionTokens += outcome.completionTokens();
+                if (outcome.model() != null && !outcome.model().isBlank()) {
+                    model = outcome.model();
+                }
+            } else {
+                finalFiles = files;
+                RuntimeReport runtime = runtimeChecker.check(finalFiles);
+                sink.runtime(runtime);
+                if (runtime.failed()) {
+                    throw new GenerationException("RUNTIME_CHECK_FAILED",
+                            "页面运行检查未通过：" + String.join("；", runtime.errors()));
+                }
             }
             taskService.updateProgress(taskId, 90);
 
-            for (String path : result.changedFiles()) {
-                sink.file(path, result.files().get(path).getBytes(StandardCharsets.UTF_8).length);
+            for (String path : changedPaths(vue, result.changedFiles())) {
+                String content = finalFiles.get(path);
+                if (content != null) {
+                    sink.file(path, content.getBytes(StandardCharsets.UTF_8).length);
+                }
             }
-            // 运行检查期间可能收到取消请求，保存前再确认一次
             if (taskRuntime.isCancelRequested(taskId)) {
-                cancel(task, sink, promptTokens, completionTokens);
+                cancel(task, sink, promptTokens, completionTokens, agentSteps, repairRounds, model);
                 return;
             }
             AppVersion version = versionService.save(appId, task.getUserId(), taskId,
-                    result.files(), VersionService.SOURCE_EDIT);
+                    finalFiles, VersionService.SOURCE_EDIT);
             succeeded = true;
             taskSupport.addAssistant(appId, task.getUserId(),
-                    summary(result, version), taskId);
+                    summary(version), taskId);
             chatService.attachVersion(taskId, version.getVersionNo());
 
+            taskService.recordExecution(taskId, model, agentSteps, repairRounds);
             doneData = new LinkedHashMap<>();
             doneData.put("taskId", taskId);
             doneData.put("versionId", version.getId());
             doneData.put("versionNo", version.getVersionNo());
             doneData.put("previewUrl", previewTokenService.latestUrl(appId));
-            doneData.put("fileCount", result.files().size());
-            doneData.put("changedFiles", result.changedFiles());
+            doneData.put("fileCount", finalFiles.size());
+            doneData.put("changedFiles", changedPaths(vue, result.changedFiles()));
             doneData.put("promptTokens", promptTokens);
             doneData.put("completionTokens", completionTokens);
             sink.done(doneData);
             taskService.markSucceeded(taskId, promptTokens, completionTokens);
+        } catch (TaskCanceledException ex) {
+            cancel(task, sink, promptTokens, completionTokens, agentSteps, repairRounds, model);
         } catch (GenerationException ex) {
-            fail(task, sink, ex.getCode(), ex.getMessage(), ex, promptTokens, completionTokens);
+            fail(task, sink, ex.getCode(), ex.getMessage(), ex, promptTokens, completionTokens,
+                    agentSteps, repairRounds, model);
         } catch (Exception ex) {
             if (succeeded) {
                 log.error("post-save step failed, taskId={}", taskId, ex);
@@ -147,34 +186,80 @@ public class EditService {
                 return;
             }
             fail(task, sink, "INTERNAL_ERROR", "修改失败，请稍后重试", ex,
-                    promptTokens, completionTokens);
+                    promptTokens, completionTokens, agentSteps, repairRounds, model);
         }
     }
 
+    private record VueBuildOutcome(Map<String, String> files, int steps, int rounds,
+                                   int promptTokens, int completionTokens, String model) {
+    }
+
+    private VueBuildOutcome buildVue(Long taskId, String instruction, Map<String, String> sources,
+                                     GenerationSink sink) {
+        VueArtifactPipeline.Result result = vuePipeline.run(new VueArtifactPipeline.Request(
+                instruction, sources, sink,
+                () -> taskRuntime.isCancelRequested(taskId),
+                step -> taskService.updateProgress(taskId, 70 + Math.min(10, step))));
+        return new VueBuildOutcome(result.files(), result.steps(), result.rounds(),
+                result.promptTokens(), result.completionTokens(), result.model());
+    }
+
     private void cancel(GenerationTask task, GenerationSink sink, int promptTokens,
-                        int completionTokens) {
+                        int completionTokens, int agentSteps, int repairRounds, String model) {
         log.info("edit canceled, taskId={}", task.getId());
         taskSupport.restoreAppStatus(task.getAppId());
         sink.error("CANCELED", "任务已取消");
+        taskService.recordExecution(task.getId(), model, agentSteps, repairRounds);
         taskService.markCanceled(task.getId(), promptTokens, completionTokens);
     }
 
     private List<String> staticCheck(Map<String, String> files) {
-        List<String> errors = new ArrayList<>();
-        for (Map.Entry<String, String> entry : files.entrySet()) {
-            errors.addAll(staticChecker.checkFileForEdit(entry.getKey(), entry.getValue()));
-        }
-        errors.addAll(staticChecker.checkProduct(files));
-        return errors;
+        return staticChecker.checkAll(files);
     }
 
-    private String summary(EditAgent.Result result, AppVersion version) {
-        return "已修改 " + String.join("、", result.changedFiles())
-                + "，版本 v" + version.getVersionNo() + "。";
+    /** 只把 source/src 下、可编辑的源码交给模型；模板固定文件由平台维护。 */
+    private static Map<String, String> editableVueSources(Map<String, String> files) {
+        Map<String, String> sources = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : VueFiles.editableSources(files).entrySet()) {
+            if (!VueFiles.FIXED_FILES.contains(entry.getKey())) {
+                sources.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return sources;
+    }
+
+    /** 工具循环只能写 src/ 下的源码；意外写入其它路径时回到原文件树。 */
+    private static Map<String, String> onlySrc(Map<String, String> result,
+                                               Map<String, String> original) {
+        Map<String, String> sources = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : result.entrySet()) {
+            if (entry.getKey().startsWith(VueFiles.SRC_PREFIX)) {
+                sources.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return sources.isEmpty() ? original : sources;
+    }
+
+    private static List<String> changedPaths(boolean vue, List<String> changed) {
+        if (!vue) {
+            return changed;
+        }
+        List<String> paths = new ArrayList<>();
+        for (String path : changed) {
+            if (path.startsWith(VueFiles.SRC_PREFIX)) {
+                paths.add(VueFiles.SOURCE_PREFIX + path);
+            }
+        }
+        return paths;
+    }
+
+    private String summary(AppVersion version) {
+        return "已经改好了，版本 v" + version.getVersionNo() + "。可以看右侧预览确认效果。";
     }
 
     private void fail(GenerationTask task, GenerationSink sink, String code, String message,
-                      Exception cause, int promptTokens, int completionTokens) {
+                      Exception cause, int promptTokens, int completionTokens, int agentSteps,
+                      int repairRounds, String model) {
         Long taskId = task.getId();
         Long appId = task.getAppId();
         if (cause instanceof GenerationException) {
@@ -185,6 +270,7 @@ public class EditService {
         taskSupport.addAssistant(appId, task.getUserId(), message, taskId);
         taskSupport.restoreAppStatus(appId);
         sink.error(code, message);
+        taskService.recordExecution(taskId, model, agentSteps, repairRounds);
         taskService.markFailed(taskId, message, promptTokens, completionTokens);
     }
 }

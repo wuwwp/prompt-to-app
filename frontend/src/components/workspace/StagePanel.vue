@@ -212,9 +212,9 @@ function openPreview() {
       <div class="stage-empty">
         <span class="empty-dot" />
         <p class="serif empty-title">这片地还是空的。</p>
-        <p class="muted">用创建应用时写的需求，生成第一个版本。</p>
+        <p class="muted">先和它聊聊你的想法，说清楚后再生成第一版。</p>
         <a-button type="primary" :loading="starting" @click="emit('start')">
-          生成第一版
+          梳理需求
         </a-button>
       </div>
     </template>

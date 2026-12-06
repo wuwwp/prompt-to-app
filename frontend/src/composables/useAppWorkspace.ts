@@ -4,6 +4,7 @@ import { notifyError } from '../utils/error'
 import { appApi, type AppItem } from '../api/apps'
 import {
   chatApi,
+  discussionApi,
   taskApi,
   versionApi,
   type ChatMessageItem,
@@ -34,6 +35,8 @@ export function useAppWorkspace() {
   const loading = ref(true)
   const refreshing = ref(false)
   const starting = ref(false)
+  /** 还在和 AI 讨论、没有进入生成阶段；由两个已有状态推导，避免多一个会漂移的布尔值。 */
+  const discussing = computed(() => starting.value && !generating.value)
 
   const messages = ref<ChatMessageItem[]>([])
   const nextCursor = ref<string | null>(null)
@@ -161,20 +164,44 @@ export function useAppWorkspace() {
     }
   }
 
-  /** 工作台里的发送：必须有内容，改什么由这句话决定。 */
+  /**
+   * 工作台里的发送：先交给 AI 梳理需求。AI 判断足够清楚时直接开始生成，
+   * 不清楚就继续问，用户不必选择模式或文件。
+   */
   async function start(text: string) {
     const instruction = text.trim()
     if (!instruction) {
-      Message.warning('先写下要做什么')
+      Message.warning('先写下想做什么')
       return false
     }
-    return createTask({ type: 'generate', instruction }, instruction)
+    if (!app.value || generating.value || starting.value) return false
+    pendingUserText.value = instruction
+    starting.value = true
+    try {
+      const result = await discussionApi.discuss(app.value.id, instruction)
+      await reloadMessages()
+      pendingUserText.value = ''
+      if (result.action === 'generate') {
+        return await createTask({
+          type: 'generate',
+          instruction: result.instruction.trim() || instruction,
+          discussionMessageId: result.messageId,
+        }, '')
+      }
+      return true
+    } catch (error) {
+      pendingUserText.value = ''
+      notifyError(error)
+      return false
+    } finally {
+      starting.value = false
+    }
   }
 
-  /** 第一次生成：还没有任何版本时，用应用创建时写的初始需求。 */
+  /** 第一次生成：还没有任何版本时，把应用创建时写的初始需求交给 AI 梳理。 */
   async function startInitial() {
     if (!app.value || generating.value) return false
-    return createTask({ type: 'generate' }, app.value.initPrompt)
+    return start(app.value.initPrompt)
   }
 
   /** 重试：丢弃这条消息及其之后的对话，从它之前那一版用改过的要求重新生成。 */
@@ -357,6 +384,7 @@ export function useAppWorkspace() {
     loading,
     refreshing,
     starting,
+    discussing,
     messages,
     nextCursor,
     versions,

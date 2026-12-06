@@ -216,7 +216,7 @@
 **现象**：P34 只能处理“文案是完整字面量”的情况；如果脚本用变量拼接、定时器或事件初始化文字，平台猜不到该改哪里，模型也从未见过脚本。
 **原因**：点选修改的上下文只有 HTML 片段和 CSS 规则，脚本被排除在外；模型没有任何依据去改行为。
 **方案**：生成提示词要求脚本用 `[data-oid="…"]` 选择元素；编辑时 `ScriptContext` 按 oid 扫描引用该元素的 `.js`，一个都找不到就退回全部脚本（单文件 12KB / 兜底 8KB，最多 3 个）。提示词把元素、样式、脚本一起发给模型；模型返回 `scripts:[{path, oldContent, newContent}]`，平台要求旧片段在该文件中恰好出现一次才替换，随后照常跑静态检查与运行检查。D14 的字面量替换保留为模型没返回脚本改动时的兜底，只改挑出的脚本且字面量必须唯一。
-**验证**：`ScriptContextTest`、`ElementPatchApplierTest`、`CodeProtocolTest`、`EditServiceTest` 覆盖关联选择、原文唯一匹配、非 JS 文件拒绝与落盘；141 个后端测试通过。
+**验证**：`ScriptContextTest`、`ElementPatchApplierTest`、`CodeProtocolTest`、`EditServiceTest` 覆盖关联选择、原文唯一匹配、非 JS 文件拒绝与落盘；134 个后端测试通过。
 
 ### P36 删除字面量兜底：脚本改不改应由模型判断
 **现象**：用户指出，把 HTML/CSS/JS 一起交给模型，不代表每次点选都要改 JS；平台因为“文字变了、脚本没变”就去替换字面量，是在替模型做语义判断。实际统计 8 个生成应用的 JS：完整字面量只覆盖约 43.5% 的文字表达式，模板片段、HTML 字符串、拼接与数据驱动都漏。
@@ -266,6 +266,35 @@
 **原因**：业务数字（成功率、成本）需要按天回溯，不能只放内存指标；运维数字（延迟分位、队列积压）适合 Prometheus。限流要考虑多实例一致性；输入防护的真正边界是模型能力，而不是关键词。
 **方案**：Micrometer 输出低基数指标（模型、任务类型、状态、接口组），管理端口 8124 只绑本机；业务看板直接聚合 `generation_task`，与评测同源，成本按配置单价 × token 估算。限流用 Redis + Lua 滑动窗口（以 Redis `TIME` 统一时钟），键为“用户/ IP + 接口组”，超限返回 429 与 `Retry-After`；Redis 故障放行并告警日志，配额继续兜底。输入防护不维护词表：加一个字或换一种说法就能绕过，规则层只会制造虚假安全感。先确认能力边界（编辑工具在内存文件树上工作，路径只允许应用目录内的 html/css/js，无命令与网络，提示词不含密钥），再用 `<user_requirement>` / `<user_instruction>` 标签把用户文本声明为数据，只保留 4000 字长度上限控制成本。看板聚合查询放在 admin 自己的只读 mapper，避免生成模块反向依赖 admin 类型；V10 给 `generation_task.created_at` 补索引，7/30 天窗口走范围扫描而不是全表扫描；输入长度只由 `InputGuard` 读取配置，DTO 不再重复写死。
 **验证**：`8124/actuator/health` 返回 UP，`/actuator/prometheus` 输出任务、队列、outbox、限流与超长输入指标；同一用户连续第 11 次任务请求返回 429 + `Retry-After: 58`，第二个用户同时请求不受影响；沙箱测试覆盖多层 `../`、Windows 路径、隐藏文件、超大写入；管理员看板返回近 7 天 113 个任务、成功率 71.7%、成本 0.3355 元，普通用户 403、未登录 401；125 个后端测试与前端 `npm run build` 通过。
+
+### P44 生成体验重做：TypeScript 7 与 vue-tsc 3.4 不兼容
+**现象**：按计划把 Vue 模板的 TypeScript 固定到 7.0.2 后，`vue-tsc --noEmit` 直接报 `ERR_PACKAGE_PATH_NOT_EXPORTED`，提示 `./lib/tsc` 不在 `typescript` 的 exports 里。
+**原因**：vue-tsc 3.4.0 仍通过 `typescript/lib/tsc` 这个内部路径启动编译器；TypeScript 7 收紧了 `exports` 并移除了该子路径，包声明虽然是 `>=5.0.0`，实际不兼容。
+**方案**：模板固定 TypeScript 6.0.3（平台前端同代版本），保留 `vue-tsc --noEmit && vite build`。TS 6 同时把 `baseUrl` 废弃，`tsconfig.json` 去掉 `baseUrl`，`paths` 改为 `./src/*` 相对写法。构建前用真实模板跑通，避免生成阶段才发现工具链不可用。
+**验证**：模板空工程 `npm run build` 通过，产出 `dist/index.html` 与 `assets/*`；`VueBuildServiceTest` 用真实模板构建一个 App/router/Home 工程，断言 dist 与 `source/` 源码都在；150 个后端测试通过。
+
+### P45 讨论回复偶尔把 JSON 原文显示给用户
+**现象**：真实模型冒烟时，第一轮讨论的助手消息显示成整段 `{"action":"discuss","reply":"...`，而不是整理后的需求。
+**原因**：模型在 `reply` 字符串里直接写了英文双引号（如 `把"待办"改成"进行中"`）或真正的换行，JSON 不再合法；严格解析失败后按“不是 JSON”处理，把原文当回复。
+**方案**：不写字段猜测代码。提示词明确要求“整个对象一行、字符串内不要出现真正换行、引用词语用「」、不要用英文双引号”；解析失败时把上一次输出交回模型，用专门的格式纠正提示词重写一次，仍失败才把原文当普通讨论内容。编辑动作的提示词也补上“换行写 `\n`、双引号要转义”。
+**验证**：`DiscussionReplyTest` 覆盖“非法 JSON 返回 null”和“不猜字段的兜底”；`DiscussionPromptsTest` 校验格式规则与纠正提示词；切到 `qwen3.7-flash` 后真实讨论总结显示为业务文本。
+
+### P46 配置记录带第二个构造器，嵌套的编辑配置绑定成 null
+**现象**：Vue 用例构建失败进入工具修复时抛出 `NullPointerException: AppProperties$Edit.maxReadChars() because "limits" is null`，任务以“生成失败，请稍后重试”结束。
+**原因**：`AppProperties.Edit` 除了记录主构造器外还有一个 2 参数便捷构造器；Spring Boot 的构造器绑定遇到多个构造器时没有选中主构造器，`app.edit` 整段没有绑定，运行时才在工具循环里空指针。静态生成没有触发修复，所以之前没暴露。
+**方案**：删除便捷构造器，改成静态 `defaults(maxSteps,maxSeconds)` 供测试与内部默认值使用；新增启动自检 `ConfigSanity`，`app.edit`、`app.ai.models`、`app.discuss` 缺失或为 0 时直接启动失败，并打印实际生效的步数、时长与读取上限。
+**验证**：启动日志出现 `config sanity ok: edit 12 steps / 120s, read 40000 chars, history 10`；Vue 用例修复循环不再空指针；150 个后端测试通过。
+
+### P47 Vue 从逐文件生成改为工具循环写工程
+**现象**：Vue 用例按“规划文件清单 → 逐个文件生成 → 构建”反复失败：生成的 `BudgetChart.vue` 有语法错误，`Home.vue` 有 ref 类型错误；修复 12 步后仍不完成，任务失败。每加一个字段/规则就像在打补丁。
+**原因**：逐文件调用把整个工程拆成多次模型调用，后一个文件看不到前一个文件的实际实现；规划提示词同时承担“选模式”和“列文件”，模型容易把多页面应用塞进单个 HTML；修复循环拿到的文件树是只读视图，第一次 `replace_in_file` 就抛 `UnsupportedOperationException`；非流式 `call()` 没有超时，模型卡住会一直占着任务。
+**方案**：参考 `yu-ai-code-mother` 的工程生成方式，按职责拆开：
+- 新增独立的模式路由调用（只返回 static / vue），规划提示词只负责静态 1–3 个文件；
+- Vue 不再逐文件生成：模型在工具循环里 `list_files` / `read_file` / `write_file` / `replace_in_file` / `finish`，自己把 `src/App.vue`、路由和页面写进固定模板；平台随后执行 `vue-tsc --noEmit && vite build`，把结构化错误交回同一循环修复；
+- Vue 修复与首次生成分开预算（首次 24 步 / 600 秒），修复保留未 finish 的修改并继续下一轮；
+- `EditWorkspace.files()` 返回可变副本；所有“完整调用”复用流式路径以获得 180 秒硬超时；模型流重置、连接中断按可重试处理并切降级模型；
+- JSON 格式问题只改提示词并让模型重写一次，不在代码里猜字段。
+**验证**：静态记账本 1 个文件、预览 200；Vue 旅行计划（3 页 + 环形图）识别为 `vue_project`，生成 16 个文件，19 步、1 轮修复，预览 200、运行检查通过；150 个后端测试与前端构建通过。模型 `qwen3.8-flash` 免费额度耗尽后，本机切到 `qwen3.7-flash → qwen3.7-plus`，Vue 用例最终由 `qwen3.7-plus` 完成。
 
 ## 2. 业务流程（主要模块）
 

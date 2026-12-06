@@ -48,7 +48,9 @@ class GenerationServiceTest {
     private VersionService versionService;
     private ChatService chatService;
     private ModelGateway modelGateway;
+    private com.onetoall.generation.ai.CodeGenTypeRouter codeGenTypeRouter;
     private RuntimeChecker runtimeChecker;
+    private com.onetoall.generation.agent.EditAgent editAgent;
     private GenerationService generationService;
     private GenerationTask task;
 
@@ -60,7 +62,12 @@ class GenerationServiceTest {
         versionService = mock(VersionService.class);
         chatService = mock(ChatService.class);
         modelGateway = mock(ModelGateway.class);
+        codeGenTypeRouter = mock(com.onetoall.generation.ai.CodeGenTypeRouter.class);
+        when(codeGenTypeRouter.route(anyString())).thenReturn(
+                new com.onetoall.generation.ai.CodeGenTypeRouter.Route(
+                        com.onetoall.app.entity.App.GEN_TYPE_STATIC, 0, 0, "qwen3.7-flash"));
         runtimeChecker = mock(RuntimeChecker.class);
+        editAgent = mock(com.onetoall.generation.agent.EditAgent.class);
         when(runtimeChecker.check(any())).thenReturn(RuntimeReport.ok());
 
         AppProperties properties = TestAppProperties.defaults();
@@ -70,9 +77,13 @@ class GenerationServiceTest {
         TaskSupport taskSupport = new TaskSupport(appMapper, appFileMapper, versionService,
                 chatService);
         generationService = new GenerationService(appMapper, taskSupport, taskService,
-                versionService, chatService, modelGateway, new CodeProtocol(objectMapper),
+                versionService, chatService, modelGateway, codeGenTypeRouter,
+                new CodeProtocol(objectMapper),
                 new StaticChecker(), new TailwindInjector(),
                 new PreviewTokenService(properties), runtimeChecker,
+                mock(com.onetoall.generation.vue.VueBuildService.class),
+                mock(com.onetoall.generation.vue.VueArtifactPipeline.class),
+                editAgent,
                 mock(TaskRuntime.class), properties, runtimeCheck, objectMapper);
 
         App app = new App();
@@ -93,8 +104,8 @@ class GenerationServiceTest {
 
     @Test
     void savesVersionOnlyAfterTheWholePagePassesChecks() {
-        when(modelGateway.stream(anyString(), anyString(), any())).thenAnswer(invocation ->
-                reply(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
+        when(modelGateway.stream(anyString(), anyString(), any(), any())).thenAnswer(invocation ->
+                reply(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(3)));
         AppVersion version = new AppVersion();
         version.setId(99L);
         version.setVersionNo(1);
@@ -130,9 +141,9 @@ class GenerationServiceTest {
         oldIndex.setContent("<html><h1>OLD-MARKER</h1></html>");
         when(versionService.files(1L)).thenReturn(List.of(oldIndex));
         List<String> captured = new ArrayList<>();
-        when(modelGateway.stream(anyString(), anyString(), any())).thenAnswer(invocation -> {
+        when(modelGateway.stream(anyString(), anyString(), any(), any())).thenAnswer(invocation -> {
             captured.add(invocation.getArgument(1));
-            return reply(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2));
+            return reply(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(3));
         });
         AppVersion version = new AppVersion();
         version.setId(99L);
@@ -157,9 +168,9 @@ class GenerationServiceTest {
         when(versionService.snapshot(base))
                 .thenReturn(Map.of("index.html", "<html>BASE-MARKER</html>"));
         List<String> captured = new ArrayList<>();
-        when(modelGateway.stream(anyString(), anyString(), any())).thenAnswer(invocation -> {
+        when(modelGateway.stream(anyString(), anyString(), any(), any())).thenAnswer(invocation -> {
             captured.add(invocation.getArgument(1));
-            return reply(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2));
+            return reply(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(3));
         });
         AppVersion version = new AppVersion();
         version.setId(99L);
@@ -178,8 +189,12 @@ class GenerationServiceTest {
         when(runtimeChecker.check(any())).thenReturn(
                 RuntimeReport.failed(List.of("控制台：Uncaught TypeError")),
                 RuntimeReport.ok());
-        when(modelGateway.stream(anyString(), anyString(), any())).thenAnswer(invocation ->
-                reply(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
+        when(modelGateway.stream(anyString(), anyString(), any(), any())).thenAnswer(invocation ->
+                reply(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(3)));
+        when(editAgent.runRepair(anyString(), any(), any(), any(), any(), any()))
+                .thenAnswer(invocation -> new com.onetoall.generation.agent.EditAgent.Result(
+                        invocation.getArgument(1), List.of("index.html"), 1, 10, 20,
+                        "finish", List.of(), "qwen3.8-flash"));
         AppVersion version = new AppVersion();
         version.setId(99L);
         version.setVersionNo(1);
@@ -189,7 +204,8 @@ class GenerationServiceTest {
         generationService.run(task, sink);
 
         verify(runtimeChecker, times(2)).check(any());
-        verify(modelGateway, times(7)).stream(anyString(), anyString(), any());
+        verify(editAgent).runRepair(anyString(), any(), any(), any(), any(), any());
+        verify(modelGateway, times(4)).stream(anyString(), anyString(), any(), any());
         verify(versionService).save(eq(1L), eq(2L), eq(7L), any(), eq(VersionService.SOURCE_GENERATE));
         assertThat(sink.done).isNotNull();
         assertThat(sink.error).isNull();
@@ -197,8 +213,8 @@ class GenerationServiceTest {
 
     @Test
     void failedCheckLeavesNoVersion() {
-        when(modelGateway.stream(anyString(), anyString(), any())).thenAnswer(invocation ->
-                reply(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
+        when(modelGateway.stream(anyString(), anyString(), any(), any())).thenAnswer(invocation ->
+                reply(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(3),
                         true));
 
         CapturingSink sink = new CapturingSink();

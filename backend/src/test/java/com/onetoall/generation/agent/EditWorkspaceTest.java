@@ -64,10 +64,10 @@ class EditWorkspaceTest {
         EditWorkspace workspace = workspace();
 
         assertThat(workspace.write("assets/../../x.css", "x")).contains("路径不合法");
-        assertThat(workspace.write("index.html", "x".repeat(EditWorkspace.MAX_WRITE_CHARS + 1)))
+        assertThat(workspace.write("index.html", "x".repeat(200_000 + 1)))
                 .contains("文件过大");
         assertThat(workspace.replace("index.html", "旧标题", "x".repeat(
-                EditWorkspace.MAX_WRITE_CHARS + 1))).contains("替换内容过大");
+                200_000 + 1))).contains("替换内容过大");
         assertThat(workspace.changedFiles()).isEmpty();
     }
 

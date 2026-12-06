@@ -35,6 +35,9 @@ public class GenerationTask {
     private Integer quotaSettled;
     private BigDecimal cost;
     private String errorMessage;
+    /** 工具循环累计步数与运行失败后的修复轮数，用于回看生成成本。 */
+    private Integer agentSteps;
+    private Integer repairRounds;
     private String idempotencyKey;
     private LocalDateTime startedAt;
     private LocalDateTime finishedAt;

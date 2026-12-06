@@ -20,15 +20,15 @@ public final class EditActionParser {
         } catch (RuntimeException ex) {
             throw new GenerationException("ACTION_INVALID", "返回的不是合法 JSON 动作");
         }
-        String action = text(root, "action");
+        String action = ModelJson.text(root, "action");
         if (action == null || action.isBlank()) {
             throw new GenerationException("ACTION_INVALID", "动作缺少 action");
         }
         return switch (action) {
-            case EditAction.LIST_FILES -> EditAction.list(text(root, "dir"));
+            case EditAction.LIST_FILES -> EditAction.list(ModelJson.text(root, "dir"));
             case EditAction.READ_FILE -> EditAction.read(required(root, "path"));
-            case EditAction.SEARCH -> EditAction.search(text(root, "dir"), text(root, "path"),
-                    required(root, "query"));
+            case EditAction.SEARCH -> EditAction.search(ModelJson.text(root, "dir"),
+                    ModelJson.text(root, "path"), required(root, "query"));
             case EditAction.REPLACE_IN_FILE -> replace(root);
             case EditAction.WRITE_FILE -> write(root);
             case EditAction.FINISH -> EditAction.finish();
@@ -37,7 +37,7 @@ public final class EditActionParser {
     }
 
     private static EditAction replace(JsonNode root) {
-        String replacement = text(root, "replace");
+        String replacement = ModelJson.text(root, "replace");
         if (replacement == null) {
             throw new GenerationException("ACTION_INVALID", "replace_in_file 缺少 replace");
         }
@@ -45,7 +45,7 @@ public final class EditActionParser {
     }
 
     private static EditAction write(JsonNode root) {
-        String content = text(root, "content");
+        String content = ModelJson.text(root, "content");
         if (content == null) {
             throw new GenerationException("ACTION_INVALID", "write_file 缺少 content");
         }
@@ -53,16 +53,11 @@ public final class EditActionParser {
     }
 
     private static String required(JsonNode root, String key) {
-        String value = text(root, key);
+        String value = ModelJson.text(root, key);
         if (value == null || value.isBlank()) {
             throw new GenerationException("ACTION_INVALID", "动作缺少 " + key);
         }
         return value;
-    }
-
-    private static String text(JsonNode root, String key) {
-        JsonNode value = root.get(key);
-        return value == null || value.isNull() ? null : value.asString();
     }
 
 }

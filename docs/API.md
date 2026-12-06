@@ -24,6 +24,7 @@
 | DELETE | `/api/apps/{id}` | 软删除 |
 | GET | `/api/apps/{id}/files` | 当前文件树（路径、字节数） |
 | GET | `/api/apps/{id}/messages?cursor=&size=20` | 对话历史，按 `id` 游标 |
+| POST | `/api/apps/{id}/discussion` | 一轮需求梳理：`{message}`，返回 `{reply, action, instruction, messageId, replyMessageId}` |
 | GET | `/api/apps/{id}/versions` | 版本列表，按版本号倒序 |
 | GET | `/api/apps/{id}/preview` | 最新版本的预览地址；没有版本返回 404 |
 
@@ -46,7 +47,7 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/api/apps/{id}/tasks` | 创建任务，返回 202 与 `taskId` |
-| GET | `/api/tasks/{taskId}` | 任务状态、进度、token 与成本 |
+| GET | `/api/tasks/{taskId}` | 任务状态、进度、token、成本、步数与修复轮数 |
 | POST | `/api/tasks/{taskId}/cancel` | 取消排队或执行中的任务 |
 | GET | `/api/tasks/{taskId}/events` | SSE 订阅任务事件 |
 | GET | `/api/apps/{id}/tasks/active` | 该应用未结束的任务，没有时 `data=null` |
@@ -56,17 +57,20 @@
 
 ```json
 {
-  "type": "generate | edit | build | deploy",
+  "type": "generate | edit",
   "instruction": "把标题改成红色",
   "selector": "body > div.card > h2.title",
   "tag": "h2",
   "text": "林知远",
   "pagePath": "/index.html",
-  "versionId": 12
+  "versionId": 12,
+  "discussionMessageId": 88
 }
 ```
 
-- `type=generate` 使用应用的 `initPrompt` 或新的 `instruction`
+- `action=generate` 表示模型判断需求已经清楚；前端用 `instruction`（这几轮讨论后的最终要求，避免只传最后一句“确认”）和 `messageId` 创建任务（传 `discussionMessageId`），不会重复写一条用户消息。新建应用的第一版以确认后的 `requirement_brief` 为准
+- 讨论按轮预扣 3 分，按实际 token 结算/退还；`quota_log.reason=discuss`
+- `type=generate` 使用应用的 `requirement_brief`、`initPrompt` 或新的 `instruction`
 - `type=edit` 必须带 `selector`，`instruction` 为修改要求；`tag`、`text`、`pagePath` 用于选择器失效时辅助定位
 - `retryMessageId`：编辑并重新发送任意一条产出版本的用户消息。**发送时立即删除**这条消息及其之后的对话，用 `instruction` 从这条消息之前最近的有效版本重新生成；成功后把 `[这条消息的版本, 新版本)` 区间的版本标记为已作废，失败时版本保持原样、仍可回滚
 - 客户端发送 `Idempotency-Key`，相同 key 返回同一任务，不重复扣费；key 属于其它用户或应用时返回 409 `IDEMPOTENCY_CONFLICT`
@@ -199,7 +203,7 @@ data: {"taskId":42,"versionId":7,"versionNo":3,"previewUrl":"http://host:8081/pr
 
 - 400 参数错误，401 未登录，403 无权限，404 不存在，409 状态冲突，429 限流或配额不足，500 服务端错误
 - 配额不足返回 429，`code=QUOTA_EXCEEDED`
-- 频率超限返回 429，`code=RATE_LIMITED`，响应头 `Retry-After` 为建议等待的秒数，`X-RateLimit-Group` 标明接口组（`task` / `publish` / `auth`）；窗口过后自动恢复
+- 频率超限返回 429，`code=RATE_LIMITED`，响应头 `Retry-After` 为建议等待的秒数，`X-RateLimit-Group` 标明接口组（`task` / `discuss` / `publish` / `auth`）；窗口过后自动恢复
 - 输入过长返回 400 `INPUT_TOO_LONG`；平台不做注入词表匹配，用户文本一律按页面需求（数据）交给模型，注入不会获得系统提示或越权能力
 
 ## 运维指标

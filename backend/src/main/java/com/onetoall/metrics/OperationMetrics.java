@@ -2,6 +2,7 @@ package com.onetoall.metrics;
 
 import com.onetoall.generation.entity.GenerationTask;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +40,27 @@ public class OperationMetrics {
         recordDuration(type, status, task);
         recordTokens(type, "input", task.getPromptTokens());
         recordTokens(type, "output", task.getCompletionTokens());
+        recordAgentWork(type, task);
+    }
+
+    /** 工具循环步数与修复轮数：回答“这次生成靠模型改了几次才跑通”。 */
+    private void recordAgentWork(String type, GenerationTask task) {
+        if (task.getAgentSteps() != null && task.getAgentSteps() > 0) {
+            DistributionSummary.builder("onetoall.agent.steps")
+                    .description("工具循环累计步数")
+                    .tag("type", type)
+                    .publishPercentileHistogram()
+                    .register(registry)
+                    .record(task.getAgentSteps());
+        }
+        if (task.getRepairRounds() != null && task.getRepairRounds() > 0) {
+            DistributionSummary.builder("onetoall.repair.rounds")
+                    .description("运行检查失败后的修复轮数")
+                    .tag("type", type)
+                    .publishPercentileHistogram()
+                    .register(registry)
+                    .record(task.getRepairRounds());
+        }
     }
 
     public void inputBlocked(String reason) {

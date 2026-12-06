@@ -23,6 +23,7 @@ const {
   loading,
   refreshing,
   starting,
+  discussing,
   messages,
   nextCursor,
   versions,
@@ -87,10 +88,6 @@ async function handleRetry(payload: { messageId: number; instruction: string }) 
 
 onMounted(async () => {
   await loadWorkspace()
-  if (route.query.start === '1' && app.value) {
-    await router.replace({ path: `/apps/${app.value.id}` })
-    await startInitialGeneration()
-  }
 })
 </script>
 
@@ -126,6 +123,7 @@ onMounted(async () => {
           :loading="loading"
           :generating="generating"
           :starting="starting"
+          :discussing="discussing"
           :status-text="generation.statusText"
           :pending-user-text="pendingUserText"
           :live-tail="generation.tail"

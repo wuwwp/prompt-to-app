@@ -68,6 +68,51 @@ class CodeProtocolTest {
     }
 
     @Test
+    void staticPlanIsCappedAtThreeFiles() {
+        GenerationPlan plan = protocol.parsePlan("""
+                {"mode":"static","files":[
+                  {"path":"index.html"},
+                  {"path":"style.css"},
+                  {"path":"app.js"},
+                  {"path":"extra.js"}
+                ]}
+                """);
+
+        assertThat(plan.mode()).isEqualTo(GenerationPlan.MODE_STATIC);
+        assertThat(plan.files()).hasSize(3);
+    }
+
+    @Test
+    void addingAMissingIndexNeverExceedsThreeFiles() {
+        GenerationPlan plan = protocol.parsePlan("""
+                {"mode":"static","files":[
+                  {"path":"style.css"},
+                  {"path":"app.js"},
+                  {"path":"extra.js"}
+                ]}
+                """);
+
+        assertThat(plan.files()).hasSize(3);
+        assertThat(plan.files().get(0).path()).isEqualTo("index.html");
+    }
+
+    @Test
+    void vuePlanKeepsSourcePathsWithoutAddingIndex() {
+        GenerationPlan plan = protocol.parsePlan("""
+                {"mode":"vue","files":[
+                  {"path":"src/App.vue","role":"根组件"},
+                  {"path":"src/router/index.ts","role":"路由"},
+                  {"path":"src/views/Home.vue","role":"首页"},
+                  {"path":"package.json","role":"不该出现"}
+                ]}
+                """);
+
+        assertThat(plan.vue()).isTrue();
+        assertThat(plan.files()).extracting(GenerationPlan.FileSpec::path)
+                .containsExactly("src/App.vue", "src/router/index.ts", "src/views/Home.vue");
+    }
+
+    @Test
     void parsePlanRejectsNonJson() {
         assertThatThrownBy(() -> protocol.parsePlan("I cannot help with that"))
                 .isInstanceOf(GenerationException.class)

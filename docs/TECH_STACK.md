@@ -36,11 +36,12 @@
 | echarts | 6.1.0 | 图表；5.6.0 有 XSS 漏洞，禁用 |
 | vite | 8.4.1 | 构建，模板自带 |
 | @vitejs/plugin-vue | 6.1.1 | 构建，模板自带 |
-| typescript | 7.0.2 | Vue 模式类型检查 |
+| typescript | 6.0.3 | Vue 模式类型检查；7.0.2 与 vue-tsc 3.4.0 不兼容 |
 | vue-tsc | 3.4.0 | 构建时执行类型检查 |
 
-- 依赖预装在服务器固定模板目录，生成时禁止安装新包、禁止修改构建配置。
-- Vue 模式生成 TypeScript，构建时跑 `vue-tsc --noEmit`；静态模式仍用 JavaScript。提示词只给正向依赖清单，不写负向名单、不给写法示例。
+- 依赖预装在服务器固定模板目录（`backend/vue-template`，部署前跑 `setup.sh`），生成时禁止安装新包、禁止修改构建配置。
+- 模式由独立短路由调用决定；静态模式逐文件生成 JavaScript，Vue 模式由模型在工具循环里自己写 `src/`，平台随后跑 `vue-tsc --noEmit` + `vite build`，把诊断交回修复。提示词只给正向依赖清单，不写负向名单、不给写法示例。
+- 预览与发布用构建后的 `dist`（相对路径），源码保存在版本的 `source/` 下供编辑与下载。
 - 详细方案见 [PLAN-generation-rework.md](PLAN-generation-rework.md)。
 
 ## 选型理由
@@ -63,21 +64,29 @@
 
 ## 模型服务
 
-- 默认 `qwen3.8-flash`，走 DashScope 的 OpenAI 兼容接口；`ONETOALL_AI_MODEL` 可换
-- 重做方案：只允许 `qwen3.8-flash`、`qwen3.7-plus`、`qwen3.7-flash` 三个已知模型，最大输出 131,072；主模型不可用时按固定链降级，全部不可用返回错误
-- 思考强度按阶段配置：讨论 medium、计划 low、生成 none、修复 medium；不要同时传 `thinking_budget`
+- 默认 `qwen3.8-flash`，走 DashScope 的 OpenAI 兼容接口；`ONETOALL_AI_MODEL` 指定主模型
+- 只允许 `qwen3.8-flash`、`qwen3.7-plus`、`qwen3.7-flash` 三个已知模型，最大输出 131,072；主模型 429/5xx/网络异常时按固定链降级，欠费/鉴权错误不降级，全部不可用返回错误；配置里出现未知模型启动失败
+- 思考强度按阶段配置：讨论 medium、计划 low、生成 none、修复 medium；生成阶段关闭思考，其余用 `reasoning_effort`，不同时传 `thinking_budget`
+- 截断以模型返回的 `finish_reason` 判断，只用于提示“达到上限，请精简或拆分”，代码不主动截断
 - 生成主链路用文本协议流式输出；编辑主链路用自定义 JSON action 的非流式循环（D17）
 
 ## 关键配置
 
 | 配置 | 默认 | 说明 |
 |---|---|---|
-| `ONETOALL_AI_MODEL` | `qwen3.8-flash` | 模型名 |
+| `ONETOALL_AI_MODEL` | `qwen3.8-flash` | 主模型名，必须在已知模型里 |
+| `ONETOALL_AI_MODELS` | 三个已知模型 | 固定降级链；主模型排最前，列表里可以不再重复 |
+| `ONETOALL_AI_MAX_TOKENS` | 131072 | 所有模型的最大输出 |
 | `ONETOALL_AI_BASE_URL` | 百炼兼容地址 | OpenAI 兼容端点 |
-| `app.edit.max-steps` | 12 | 编辑工具循环步数上限 |
-| `app.edit.max-seconds` | 120 | 编辑循环总时长上限 |
+| `app.edit.max-steps` | 12 | 编辑/修复工具循环步数上限 |
+| `app.edit.max-seconds` | 120 | 每轮工具循环总时长上限 |
+| `app.edit.max-read-chars` / `max-write-chars` | 40000 / 200000 | 读写文件大小上限 |
+| `app.edit.max-observation-chars` / `max-transcript-chars` | 20000 / 24000 | 观察结果与对话记录上限 |
 | `ONETOALL_RUNTIME_CHECK` | `true` | 是否做浏览器运行检查 |
-| `ONETOALL_RUNTIME_RETRIES` | 1 | 运行时失败后的自动修复轮数 |
+| `ONETOALL_RUNTIME_RETRIES` | 2 | 构建/运行失败后的修复轮数 |
+| `ONETOALL_VUE_TEMPLATE_DIR` | `./vue-template` | Vue 固定模板目录 |
+| `ONETOALL_VUE_ENABLED` | `true` | Vue 产物开关 |
+| `ONETOALL_VUE_GENERATION_STEPS` / `_SECONDS` | 24 / 600 | Vue 首次生成工具循环预算 |
 | `ONETOALL_BROWSER_CHANNEL` | `msedge` | 运行检查使用的浏览器 |
 | `ONETOALL_DEPLOY_ROOT` | `backend/data/deploy` | 发布目录 |
 | `ONETOALL_RATE_TASK_LIMIT` | 10 次 / 60 秒 | 任务提交限流 |

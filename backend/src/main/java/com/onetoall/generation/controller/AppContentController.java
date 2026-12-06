@@ -6,6 +6,8 @@ import com.onetoall.common.api.PageResult;
 import com.onetoall.common.exception.BusinessException;
 import com.onetoall.common.security.SecurityUtils;
 import com.onetoall.common.security.UserPrincipal;
+import com.onetoall.generation.dto.DiscussionRequest;
+import com.onetoall.generation.dto.DiscussionVO;
 import com.onetoall.generation.dto.FileVO;
 import com.onetoall.generation.dto.MessageVO;
 import com.onetoall.generation.dto.VersionDiffVO;
@@ -14,12 +16,16 @@ import com.onetoall.generation.entity.AppVersion;
 import com.onetoall.generation.entity.ChatMessage;
 import com.onetoall.generation.preview.PreviewTokenService;
 import com.onetoall.generation.service.ChatService;
+import com.onetoall.generation.service.DiscussionService;
 import com.onetoall.generation.service.VersionDiffService;
 import com.onetoall.generation.service.VersionService;
+import com.onetoall.ratelimit.RateLimit;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -34,6 +40,7 @@ public class AppContentController {
 
     private final AppService appService;
     private final ChatService chatService;
+    private final DiscussionService discussionService;
     private final VersionService versionService;
     private final VersionDiffService versionDiffService;
     private final PreviewTokenService previewTokenService;
@@ -42,6 +49,14 @@ public class AppContentController {
     public ApiResponse<List<FileVO>> files(@PathVariable Long appId) {
         appService.requireOwned(SecurityUtils.current(), appId);
         return ApiResponse.ok(versionService.files(appId).stream().map(FileVO::from).toList());
+    }
+
+    /** 对话式需求梳理：一轮一问，AI 判断继续聊还是可以开始生成。 */
+    @RateLimit("discuss")
+    @PostMapping("/discussion")
+    public ApiResponse<DiscussionVO> discuss(@PathVariable Long appId,
+                                             @Valid @RequestBody DiscussionRequest request) {
+        return ApiResponse.ok(discussionService.discuss(SecurityUtils.current(), appId, request));
     }
 
     @GetMapping("/messages")

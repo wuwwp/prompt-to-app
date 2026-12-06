@@ -8,10 +8,15 @@ import java.util.Set;
  */
 public final class FilePaths {
 
-    public static final int MAX_LENGTH = 100;
-    public static final int MAX_DEPTH = 3;
+    public static final int MAX_LENGTH = 160;
+    public static final int MAX_DEPTH = 5;
 
-    private static final Set<String> EXTENSIONS = Set.of("html", "css", "js");
+    /** 静态产物只允许这三类；Vue 工程在此基础上增加源码类型。 */
+    public static final Set<String> STATIC_EXTENSIONS = Set.of("html", "css", "js");
+    public static final Set<String> VUE_EXTENSIONS =
+            Set.of("html", "css", "js", "vue", "ts", "json", "svg");
+
+    private static final Set<String> EXTENSIONS = VUE_EXTENSIONS;
     private static final java.util.regex.Pattern PATH =
             java.util.regex.Pattern.compile("[A-Za-z0-9][A-Za-z0-9._/-]*");
 
