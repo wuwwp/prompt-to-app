@@ -37,10 +37,11 @@
 | vite | 8.4.1 | 构建，模板自带 |
 | @vitejs/plugin-vue | 6.1.1 | 构建，模板自带 |
 | typescript | 6.0.3 | Vue 模式类型检查；7.0.2 与 vue-tsc 3.4.0 不兼容 |
-| vue-tsc | 3.4.0 | 构建时执行类型检查 |
+| vue-tsc | 3.4.0 | 执行类型检查：`npm run typecheck`（循环内 `check` 用）与 `npm run build` 都走它 |
 
 - 依赖预装在服务器固定模板目录（`backend/vue-template`，部署前跑 `setup.sh`），生成时禁止安装新包、禁止修改构建配置。
 - 模式由独立短路由调用决定；静态模式逐文件生成 JavaScript，Vue 模式由模型在工具循环里自己写 `src/`，平台随后跑 `vue-tsc --noEmit` + `vite build`，把归一化后的诊断交回修复。提示词只给正向依赖清单，不写负向名单、不给写法示例。
+- 模板暴露两个脚本：`typecheck`（`vue-tsc --noEmit`，循环内 `check` 工具用，约 11 秒）与 `build`（`vue-tsc --noEmit && vite build`）。第三方包的导出名与字段不写进提示词，模型通过 `@deps/` 查 `node_modules` 里的 `.d.ts`（D23）。
 - 预览与发布用构建后的 `dist`（相对路径），源码保存在版本的 `source/` 下供编辑与下载。
 - 详细方案见 [PLAN-generation-rework.md](PLAN-generation-rework.md)。
 
