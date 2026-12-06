@@ -25,6 +25,24 @@
 | 反向代理 | Nginx | — | 80 → 8123，TLS |
 | 对象存储 | 阿里云 OSS | — | 备份与源码包（部署用） |
 
+### 生成产物技术栈（2026-12-06 方案，待实现）
+
+| 依赖 | 版本 | 用途 |
+|---|---|---|
+| Node.js | 22 LTS | Vue 模板构建运行时 |
+| vue | 3.5.47 | Vue 产物框架 |
+| vue-router | 4.6.5 | 多页面路由 |
+| @arco-design/web-vue | 2.59.0 | Vue 产物组件库 |
+| echarts | 6.1.0 | 图表；5.6.0 有 XSS 漏洞，禁用 |
+| vite | 8.4.1 | 构建，模板自带 |
+| @vitejs/plugin-vue | 6.1.1 | 构建，模板自带 |
+| typescript | 7.0.2 | Vue 模式类型检查 |
+| vue-tsc | 3.4.0 | 构建时执行类型检查 |
+
+- 依赖预装在服务器固定模板目录，生成时禁止安装新包、禁止修改构建配置。
+- Vue 模式生成 TypeScript，构建时跑 `vue-tsc --noEmit`；静态模式仍用 JavaScript。提示词只给正向依赖清单，不写负向名单、不给写法示例。
+- 详细方案见 [PLAN-generation-rework.md](PLAN-generation-rework.md)。
+
 ## 选型理由
 
 **Spring AI，而不是直接写 HTTP 客户端。** 项目用 OpenAI 兼容接口接百炼，Spring AI 提供统一的 `ChatClient`、流式与 token 用量，切换模型只改配置。代价是封装层出问题时排查链路更长；`ModelGateway` 把调用收敛在一处，必要时可换成直接 `RestClient`。
@@ -37,7 +55,7 @@
 
 **指标分两层，不用一套工具回答所有问题。** Prometheus 负责运维视角：任务吞吐、耗时分位、队列与 outbox 积压、JVM；业务看板直接查 `generation_task`，回答成功率与成本，和评测报告同源。标签只放模型、任务类型、状态、接口组，避免用户/应用 id 造成时间序列膨胀（D20）。
 
-**静态多文件产物，而不是 Vue 工程。** 产物是 HTML / CSS / JS，可直接预览、下载、部署，不需要构建环境；Vue 工程只作为实验候选，10 条试点达到门槛但未产品化（D11–D13）。
+**静态多文件做简单应用，Vue 工程做中等和复杂应用。** 静态产物是 HTML / CSS / JS，可直接预览、下载、部署；Vue 走固定模板和构建，产物仍是静态 `dist`。模型负责判断模式，用户不可见；方案见 [PLAN-generation-rework.md](PLAN-generation-rework.md)。
 
 **预览与部署放在 8081 独立源。** 生成代码不能读平台 Cookie；同一套签名令牌、相对路径与注入规则只实现一次（详见 `modules/PUBLISHING.md`）。
 
@@ -46,7 +64,8 @@
 ## 模型服务
 
 - 默认 `qwen3.8-flash`，走 DashScope 的 OpenAI 兼容接口；`ONETOALL_AI_MODEL` 可换
-- 请求固定 `enable_thinking=false`：思考 token 同样计费，生成代码用不上
+- 重做方案：只允许 `qwen3.8-flash`、`qwen3.7-plus`、`qwen3.7-flash` 三个已知模型，最大输出 131,072；主模型不可用时按固定链降级，全部不可用返回错误
+- 思考强度按阶段配置：讨论 medium、计划 low、生成 none、修复 medium；不要同时传 `thinking_budget`
 - 生成主链路用文本协议流式输出；编辑主链路用自定义 JSON action 的非流式循环（D17）
 
 ## 关键配置
