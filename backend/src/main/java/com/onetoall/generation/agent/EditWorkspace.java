@@ -18,6 +18,8 @@ import java.util.Set;
 public final class EditWorkspace {
 
     static final int MAX_SEARCH_QUERY_CHARS = 200;
+    private static final String NO_DEPS = "当前应用没有可查的依赖声明";
+    private static final String READ_ONLY = "@deps 下是已安装依赖的类型声明，只读，不能修改";
     private static final AppProperties.Edit DEFAULTS =
             AppProperties.Edit.defaults(12, 120);
 
@@ -27,20 +29,32 @@ public final class EditWorkspace {
     private final int maxWriteChars;
     private final int maxSearchResults;
     private final int searchContextLines;
+    private final DependencyDocs deps;
 
     public EditWorkspace(Map<String, String> files) {
-        this(files, DEFAULTS);
+        this(files, DEFAULTS, null);
     }
 
     public EditWorkspace(Map<String, String> files, AppProperties.Edit limits) {
+        this(files, limits, null);
+    }
+
+    /**
+     * @param deps 已安装依赖的类型声明，允许模型只读查询；静态模式传 null
+     */
+    public EditWorkspace(Map<String, String> files, AppProperties.Edit limits, DependencyDocs deps) {
         this.files = files;
         this.maxReadChars = Math.max(1000, limits.maxReadChars());
         this.maxWriteChars = Math.max(1000, limits.maxWriteChars());
         this.maxSearchResults = Math.max(1, limits.maxSearchResults());
         this.searchContextLines = Math.max(0, limits.searchContextLines());
+        this.deps = deps;
     }
 
     public String list(String dir) {
+        if (isDeps(dir)) {
+            return deps == null ? NO_DEPS : deps.list(dir);
+        }
         String prefix;
         try {
             prefix = safeDir(dir);
@@ -57,6 +71,9 @@ public final class EditWorkspace {
     }
 
     public String read(String path) {
+        if (isDeps(path)) {
+            return deps == null ? NO_DEPS : deps.read(path);
+        }
         String normalized;
         try {
             normalized = FilePaths.normalize(path);
@@ -80,6 +97,13 @@ public final class EditWorkspace {
         }
         if (query.length() > MAX_SEARCH_QUERY_CHARS) {
             return "搜索内容过长";
+        }
+        if (isDeps(path) || isDeps(dir)) {
+            if (deps == null) {
+                return NO_DEPS;
+            }
+            String scope = isDeps(path) ? path : dir;
+            return deps.search(query, scope);
         }
         List<String> targets = new ArrayList<>();
         if (path != null && !path.isBlank()) {
@@ -145,6 +169,9 @@ public final class EditWorkspace {
     }
 
     public String replace(String path, String search, String replacement) {
+        if (isDeps(path)) {
+            return READ_ONLY;
+        }
         String normalized;
         try {
             normalized = FilePaths.normalize(path);
@@ -179,6 +206,9 @@ public final class EditWorkspace {
     }
 
     public String write(String path, String content) {
+        if (isDeps(path)) {
+            return READ_ONLY;
+        }
         String normalized;
         try {
             normalized = FilePaths.normalize(path);
@@ -229,5 +259,9 @@ public final class EditWorkspace {
 
     private static String safeDir(String dir) {
         return FilePaths.normalizeDir(dir);
+    }
+
+    private static boolean isDeps(String path) {
+        return path != null && (path.equals("@deps") || path.startsWith(DependencyDocs.PREFIX));
     }
 }

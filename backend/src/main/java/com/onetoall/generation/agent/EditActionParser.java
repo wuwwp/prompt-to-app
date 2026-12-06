@@ -38,6 +38,7 @@ public final class EditActionParser {
             case EditAction.REPLACE_IN_FILE -> replace(root);
             case EditAction.WRITE_FILE -> write(root);
             case EditAction.WRITE_FILES -> writeAll(root);
+            case EditAction.CHECK -> EditAction.check();
             case EditAction.FINISH -> EditAction.finish();
             default -> throw new GenerationException("ACTION_INVALID", "未知动作：" + action);
         };

@@ -48,6 +48,22 @@ public class EditAgent {
                          List<String> errors, String model) {
     }
 
+    /**
+     * 工具循环能用的平台能力：模型自己跑类型检查（typecheck），自己查依赖的真实 API（deps）。
+     * 这两件事都交给模型按需调用，平台不必把它们写进提示词。
+     */
+    public record AgentTools(Function<Map<String, String>, List<String>> typecheck,
+                             DependencyDocs deps) {
+
+        public static AgentTools none() {
+            return new AgentTools(null, null);
+        }
+
+        public boolean canCheck() {
+            return typecheck != null;
+        }
+    }
+
     public Result run(Request request, Function<Map<String, String>, List<String>> check,
                       IntConsumer onProgress) {
         return run(request, EditPrompts.SYSTEM, check, onProgress);
@@ -88,11 +104,12 @@ public class EditAgent {
     public Result generateVue(String requirement, Map<String, String> files,
                               BooleanSupplier canceled,
                               Function<Map<String, String>, List<String>> check,
-                              IntConsumer onProgress) {
+                              IntConsumer onProgress, AgentTools tools) {
         int maxSteps = Math.max(1, properties.vue().generationSteps());
         int maxSeconds = Math.max(30, properties.vue().generationSeconds());
         return loop(VueProjectPrompts.SYSTEM, files, canceled, check, onProgress,
-                () -> VueProjectPrompts.user(requirement, files.keySet()), maxSteps, maxSeconds);
+                () -> VueProjectPrompts.user(requirement, files.keySet()), maxSteps, maxSeconds,
+                tools);
     }
 
     /**
@@ -102,21 +119,22 @@ public class EditAgent {
     public Result runVueRepair(String requirement, Map<String, String> files, List<String> errors,
                                BooleanSupplier canceled,
                                Function<Map<String, String>, List<String>> check,
-                               IntConsumer onProgress) {
+                               IntConsumer onProgress, AgentTools tools) {
         int maxSteps = Math.max(1, properties.vue().repairSteps());
         int maxSeconds = Math.max(30, properties.vue().repairSeconds());
         return loop(VueProjectPrompts.SYSTEM, files, canceled, check, onProgress,
-                () -> VueProjectPrompts.repairUser(requirement, errors), maxSteps, maxSeconds);
+                () -> VueProjectPrompts.repairUser(requirement, errors), maxSteps, maxSeconds,
+                tools);
     }
 
     /** 已有 Vue 应用的文字修改：只改现有源码，不走重新生成。 */
     public Result modifyVue(String instruction, Map<String, String> files, List<String> history,
                             BooleanSupplier canceled,
                             Function<Map<String, String>, List<String>> check,
-                            IntConsumer onProgress) {
+                            IntConsumer onProgress, AgentTools tools) {
         return loop(EditPrompts.VUE_SYSTEM, files, canceled, check, onProgress,
                 () -> EditPrompts.user(instruction, null, null, null, null, history),
-                properties.edit().maxSteps(), properties.edit().maxSeconds());
+                properties.edit().maxSteps(), properties.edit().maxSeconds(), tools);
     }
 
     private Result loop(String system, Map<String, String> initialFiles,
@@ -124,15 +142,20 @@ public class EditAgent {
                         Function<Map<String, String>, List<String>> check,
                         IntConsumer onProgress, PromptBuilder promptBuilder) {
         return loop(system, initialFiles, canceled, check, onProgress, promptBuilder,
-                properties.edit().maxSteps(), properties.edit().maxSeconds());
+                properties.edit().maxSteps(), properties.edit().maxSeconds(),
+                AgentTools.none());
     }
 
     private Result loop(String system, Map<String, String> initialFiles,
                         BooleanSupplier canceled,
                         Function<Map<String, String>, List<String>> check,
                         IntConsumer onProgress, PromptBuilder promptBuilder,
-                        int maxSteps, int maxSeconds) {
-        EditWorkspace workspace = new EditWorkspace(initialFiles, properties.edit());
+                        int maxSteps, int maxSeconds, AgentTools tools) {
+        AgentTools agentTools = tools == null ? AgentTools.none() : tools;
+        EditWorkspace workspace = new EditWorkspace(initialFiles, properties.edit(),
+                agentTools.deps());
+        List<ModelGateway.ToolDescriptor> descriptors = EditTools.descriptors(
+                agentTools.canCheck());
         String user = promptBuilder.build();
         List<ToolExchange> history = new ArrayList<>();
         int steps = 0;
@@ -153,7 +176,7 @@ public class EditAgent {
             }
             steps++;
             ToolReply reply = modelGateway.completeWithTools(system, user, history,
-                    EditTools.DESCRIPTORS);
+                    descriptors);
             if (reply == null) {
                 stopReason = "error";
                 break;
@@ -196,7 +219,7 @@ public class EditAgent {
                             "动作不合法：" + ex.getMessage()));
                     continue;
                 }
-                String observation = execute(workspace, action);
+                String observation = execute(workspace, action, agentTools);
                 log.info("edit step {} tool={} action={}", steps, call.name(), action.action());
                 log.debug("edit step detail: action={} observation={}", action,
                         clip(observation, 160));
@@ -303,7 +326,7 @@ public class EditAgent {
         String build();
     }
 
-    private String execute(EditWorkspace workspace, EditAction action) {
+    private String execute(EditWorkspace workspace, EditAction action, AgentTools tools) {
         return switch (action.action()) {
             case EditAction.PLAN -> "计划已记录，后续步骤按此契约实现";
             case EditAction.LIST_FILES -> workspace.list(action.dir());
@@ -313,9 +336,31 @@ public class EditAgent {
                     action.replace());
             case EditAction.WRITE_FILE -> workspace.write(action.path(), action.content());
             case EditAction.WRITE_FILES -> workspace.writeAll(action.writes());
+            case EditAction.CHECK -> typecheck(workspace.files(), tools);
             case EditAction.FINISH -> workspace.finish();
             default -> "未知动作：" + action.action();
         };
+    }
+
+    /**
+     * 模型主动要一次类型检查的结果：它看到的就是平台看到的那份诊断，
+     * 不必等 finish 之后被打回，也不会因为看不见错误而反复猜。
+     */
+    private String typecheck(Map<String, String> files, AgentTools tools) {
+        if (!tools.canCheck()) {
+            return "当前任务不能跑类型检查，请直接调用 finish 交给平台检查";
+        }
+        try {
+            List<String> errors = tools.typecheck().apply(files);
+            if (errors == null || errors.isEmpty()) {
+                return "类型检查通过：没有发现错误";
+            }
+            return "类型检查未通过（" + errors.size() + " 条）：\n" + String.join("\n", errors);
+        } catch (RuntimeException ex) {
+            // 检查本身跑不起来（模板缺依赖、超时）不该让循环中断，模型可以继续改文件
+            log.warn("typecheck tool failed: {}", ex.getMessage());
+            return "类型检查没能执行：" + ex.getMessage();
+        }
     }
 
     private static String clip(String text, int max) {

@@ -28,6 +28,8 @@ class EditActionParserTest {
         assertThat(EditActionParser.parse(
                 "{\"action\":\"write_file\",\"path\":\"a.css\",\"content\":\"\"}", mapper).content())
                 .isEmpty();
+        assertThat(EditActionParser.parse("{\"action\":\"check\"}", mapper).action())
+                .isEqualTo(EditAction.CHECK);
         assertThat(EditActionParser.parse("{\"action\":\"finish\"}", mapper).action())
                 .isEqualTo(EditAction.FINISH);
     }

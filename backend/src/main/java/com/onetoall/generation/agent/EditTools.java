@@ -6,6 +6,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -17,64 +18,78 @@ public final class EditTools {
     private static final String PATH = """
             {"type":"string","description":"工作区内的相对路径，例如 src/views/Home.vue"}""";
 
-    public static final List<ModelGateway.ToolDescriptor> DESCRIPTORS = List.of(
-            new ModelGateway.ToolDescriptor("list_files",
-                    "列出工作区文件；dir 可选，例如 src/，省略表示全部",
-                    """
-                    {"type":"object","properties":{"dir":{"type":"string","description":"目录前缀，省略表示全部"}}}"""),
-            new ModelGateway.ToolDescriptor("read_file",
-                    "读取一个文件的完整内容；改文件前必须先读",
-                    """
-                    {"type":"object","properties":{"path":%s},"required":["path"]}"""
-                            .formatted(PATH)),
-            new ModelGateway.ToolDescriptor("search",
-                    "在工作区搜索文本，返回文件名、行号和上下文",
-                    """
-                    {"type":"object","properties":{"query":{"type":"string","description":"要搜索的原文"},
-                    "path":{"type":"string","description":"只搜这个文件，可选"},
-                    "dir":{"type":"string","description":"只搜这个目录前缀，可选"}},"required":["query"]}"""),
-            new ModelGateway.ToolDescriptor("replace_in_file",
-                    "把文件中唯一出现的一处原文替换成新内容；search 必须逐字复制且只出现一次",
-                    """
-                    {"type":"object","properties":{"path":%s,
-                    "search":{"type":"string","description":"文件里的原文，必须唯一"},
-                    "replace":{"type":"string","description":"替换后的内容"}},
-                    "required":["path","search","replace"]}"""
-                            .formatted(PATH)),
-            new ModelGateway.ToolDescriptor("write_file",
-                    "写入或整体重写一个文件；首次创建或大改时使用",
-                    """
-                    {"type":"object","properties":{"path":%s,
-                    "content":{"type":"string","description":"完整文件内容"}},
-                    "required":["path","content"]}"""
-                            .formatted(PATH)),
-            new ModelGateway.ToolDescriptor("write_files",
-                    "一次写入多个文件；首次生成多个页面时优先使用，最多 20 个",
-                    """
-                    {"type":"object","properties":{"files":{"type":"array","maxItems":20,
-                    "items":{"type":"object","properties":{"path":%s,
-                    "content":{"type":"string","description":"完整文件内容"}},
-                    "required":["path","content"]}}},"required":["files"]}"""
-                            .formatted(PATH)),
-            new ModelGateway.ToolDescriptor("finish",
-                    "完成修改，把当前文件交给平台检查；没有改动不要调用",
-                    """
-                    {"type":"object","properties":{}}"""),
-            new ModelGateway.ToolDescriptor("plan",
-                    "记录工程契约（仅 Vue 首次生成的第一步使用）：路由表、数据模型、页面清单",
-                    """
-                    {"type":"object","properties":{
-                    "routes":{"type":"array","items":{"type":"object","properties":{
-                    "path":{"type":"string"},"name":{"type":"string"},"title":{"type":"string"}},
-                    "required":["path","name"]}},
-                    "data":{"type":"string","description":"数据结构与存储方式"},
-                    "pages":{"type":"array","items":{"type":"object","properties":{
-                    "name":{"type":"string"},"sections":{"type":"array","items":{"type":"string"}},
-                    "actions":{"type":"array","items":{"type":"string"}}}}}},
-                    "required":["routes","pages"]}""")
-    );
+    private static final String DEPS_PATH = """
+            {"type":"string","description":"工作区内的相对路径，例如 src/views/Home.vue；以 @deps/ 开头时读已安装依赖的类型声明（只读）"}""";
 
     private EditTools() {
+    }
+
+    /**
+     * @param withCheck 是否提供 check：只有在平台能跑类型检查（Vue 产物）时才有意义
+     */
+    public static List<ModelGateway.ToolDescriptor> descriptors(boolean withCheck) {
+        List<ModelGateway.ToolDescriptor> tools = new ArrayList<>();
+        tools.add(new ModelGateway.ToolDescriptor("list_files",
+                "列出工作区文件；dir 可选，例如 src/，省略表示全部。dir 以 @deps/ 开头时列出依赖里的类型声明",
+                """
+                {"type":"object","properties":{"dir":{"type":"string","description":"目录前缀，省略表示全部"}}}"""));
+        tools.add(new ModelGateway.ToolDescriptor("read_file",
+                "读取一个文件的完整内容；改文件前必须先读。path 以 @deps/ 开头时读依赖的类型声明",
+                """
+                {"type":"object","properties":{"path":%s},"required":["path"]}"""
+                        .formatted(DEPS_PATH)));
+        tools.add(new ModelGateway.ToolDescriptor("search",
+                "搜索文本，返回文件名、行号和上下文；查依赖的导出名、属性名时用 dir=@deps/包名",
+                """
+                {"type":"object","properties":{"query":{"type":"string","description":"要搜索的原文"},
+                "path":{"type":"string","description":"只搜这个文件，可选；可以是 @deps/ 开头的依赖文件"},
+                "dir":{"type":"string","description":"只搜这个目录前缀，可选；@deps/ 开头表示依赖里的类型声明"}},"required":["query"]}"""));
+        tools.add(new ModelGateway.ToolDescriptor("replace_in_file",
+                "把文件中唯一出现的一处原文替换成新内容；search 必须逐字复制且只出现一次",
+                """
+                {"type":"object","properties":{"path":%s,
+                "search":{"type":"string","description":"文件里的原文，必须唯一"},
+                "replace":{"type":"string","description":"替换后的内容"}},
+                "required":["path","search","replace"]}"""
+                        .formatted(PATH)));
+        tools.add(new ModelGateway.ToolDescriptor("write_file",
+                "写入或整体重写一个文件；首次创建或大改时使用",
+                """
+                {"type":"object","properties":{"path":%s,
+                "content":{"type":"string","description":"完整文件内容"}},
+                "required":["path","content"]}"""
+                        .formatted(PATH)));
+        tools.add(new ModelGateway.ToolDescriptor("write_files",
+                "一次写入多个文件；首次生成多个页面时优先使用，最多 20 个",
+                """
+                {"type":"object","properties":{"files":{"type":"array","maxItems":20,
+                "items":{"type":"object","properties":{"path":%s,
+                "content":{"type":"string","description":"完整文件内容"}},
+                "required":["path","content"]}}},"required":["files"]}"""
+                        .formatted(PATH)));
+        if (withCheck) {
+            tools.add(new ModelGateway.ToolDescriptor("check",
+                    "在当前文件上跑一次类型检查，返回真实的错误列表；写完一批文件后调用，确认没有错误再 finish",
+                    """
+                    {"type":"object","properties":{}}"""));
+        }
+        tools.add(new ModelGateway.ToolDescriptor("finish",
+                "完成修改，把当前文件交给平台检查；没有改动不要调用",
+                """
+                {"type":"object","properties":{}}"""));
+        tools.add(new ModelGateway.ToolDescriptor("plan",
+                "记录工程契约（仅 Vue 首次生成的第一步使用）：路由表、数据模型、页面清单",
+                """
+                {"type":"object","properties":{
+                "routes":{"type":"array","items":{"type":"object","properties":{
+                "path":{"type":"string"},"name":{"type":"string"},"title":{"type":"string"}},
+                "required":["path","name"]}},
+                "data":{"type":"string","description":"数据结构与存储方式"},
+                "pages":{"type":"array","items":{"type":"object","properties":{
+                "name":{"type":"string"},"sections":{"type":"array","items":{"type":"string"}},
+                "actions":{"type":"array","items":{"type":"string"}}}}}},
+                "required":["routes","pages"]}"""));
+        return tools;
     }
 
     /** 把原生工具调用还原成平台的动作，参数校验与文本协议共用一套。 */

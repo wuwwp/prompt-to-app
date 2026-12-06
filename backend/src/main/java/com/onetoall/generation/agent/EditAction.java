@@ -20,6 +20,7 @@ public record EditAction(String action, String dir, String path, String query,
     public static final String REPLACE_IN_FILE = "replace_in_file";
     public static final String WRITE_FILE = "write_file";
     public static final String WRITE_FILES = "write_files";
+    public static final String CHECK = "check";
     public static final String FINISH = "finish";
 
     public EditAction(String action, String dir, String path, String query, String search,
@@ -54,6 +55,11 @@ public record EditAction(String action, String dir, String path, String query,
 
     public static EditAction writeAll(List<FileWrite> writes) {
         return new EditAction(WRITE_FILES, null, null, null, null, null, null, writes);
+    }
+
+    /** 在循环里主动跑一次类型检查，拿到平台看到的真实诊断，而不是等到 finish 才被打回。 */
+    public static EditAction check() {
+        return new EditAction(CHECK, null, null, null, null, null, null);
     }
 
     public static EditAction finish() {

@@ -154,6 +154,11 @@ public class GenerationService {
             emitError(sink, "CANCELED", "任务已取消");
             taskService.recordExecution(taskId, usage.model, agentSteps, repairRounds);
             taskService.markCanceled(taskId, usage.promptTokens, usage.completionTokens);
+        } catch (VueArtifactPipeline.Failed ex) {
+            // Vue 修复失败时长在管线内部，把步数与轮数带出来，任务记录才看得出卡在哪
+            agentSteps += ex.steps();
+            repairRounds += ex.rounds();
+            fail(task, sink, ex.getCode(), ex.getMessage(), ex, usage, agentSteps, repairRounds);
         } catch (GenerationException ex) {
             fail(task, sink, ex.getCode(), ex.getMessage(), ex, usage, agentSteps, repairRounds);
         } catch (Exception ex) {
@@ -240,13 +245,16 @@ public class GenerationService {
         Map<String, String> sources = new LinkedHashMap<>(vueBuildService.defaultSources());
         sources.putAll(VueFiles.editableSources(previous));
 
+        EditAgent.AgentTools tools = vueTools();
         EditAgent.Result agent = createNew
                 ? editAgent.generateVue(requirement, sources,
                         () -> taskRuntime.isCancelRequested(taskId), files -> List.of(),
-                        step -> taskService.updateProgress(taskId, 10 + Math.min(50, step * 3)))
+                        step -> taskService.updateProgress(taskId, 10 + Math.min(50, step * 3)),
+                        tools)
                 : editAgent.modifyVue(requirement, sources, List.of(),
                         () -> taskRuntime.isCancelRequested(taskId), files -> List.of(),
-                        step -> taskService.updateProgress(taskId, 10 + Math.min(50, step * 3)));
+                        step -> taskService.updateProgress(taskId, 10 + Math.min(50, step * 3)),
+                        tools);
         usage.add(agent.promptTokens(), agent.completionTokens(), agent.model());
         if ("canceled".equals(agent.stopReason())) {
             throw new TaskCanceledException();
@@ -267,8 +275,15 @@ public class GenerationService {
         return new Outcome(result.files(), agent.steps() + result.steps(), result.rounds());
     }
 
-    private void ensureNotCanceled(Long taskId) {
-        if (taskRuntime.isCancelRequested(taskId)) {
+    /**
+     * Vue 工具循环可用的平台能力：check 跑真实类型检查，@deps/ 查已安装依赖的类型声明。
+     * 两者都从环境取事实，模型不需要靠提示词记住第三方组件的 API。
+     */
+    private EditAgent.AgentTools vueTools() {
+        return vueBuildService.agentTools();
+    }
+
+    private void ensureNotCanceled(Long taskId) {        if (taskRuntime.isCancelRequested(taskId)) {
             throw new TaskCanceledException();
         }
     }

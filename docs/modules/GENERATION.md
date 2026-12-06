@@ -14,7 +14,7 @@
   → 转发员发到 RabbitMQ，后台消费者领取（queued → running），与 SSE 连接无关
   → 路由：独立短调用决定 static / vue（用户不可见）
   → static：规划 1–3 个文件 → 逐文件生成（流式，CodeProtocol 解析；截断看 finish_reason）
-  → vue：模型在工具循环里读模板、写 src/（不逐文件喂提示词）
+  → vue：模型在工具循环里读模板、写 src/（不逐文件喂提示词）；可随时用 check 工具跑一次类型检查
   → 静态检查（只查交付与安全）
   → Vue：在固定模板里 vue-tsc --noEmit + vite build，产物 dist 放根目录
   → 运行/构建检查（PlaywrightRuntimeChecker）
@@ -61,6 +61,7 @@
 - 运行检查不通过：工具循环修复最多 2 轮（静态每轮 12 步 / 120 秒），仍失败不写版本；磁盘保持原样
 - Vue 构建或类型检查不通过：同样走工具循环修复并重新构建，最多 2 轮，每轮 12 步 / 300 秒；不会退回静态
 - Vue 构建日志先归一化成 `{file,line,column,code,message}`，同一根因只保留一条并标出现次数，最多 20 条；`node_modules` 堆栈丢弃；解析不出结构化诊断才用原始日志尾部
+- 模型在循环里可调用 `check`：真跑一次 `npm run typecheck`（`vue-tsc --noEmit`，约 11 秒），把同一份归一化诊断回给模型；`@deps/` 只读暴露已安装依赖的 `.d.ts`，供模型查真实导出名与字段（D23）
 - 工具动作走原生工具调用，平台一次遍历全部 `tool_calls` 并按顺序执行；`write_files` 让首次生成一次提交多个文件
 - 没有可用浏览器：跳过运行检查，不阻塞生成
 - 模型输出被截断：`finish_reason` 为长度上限时明确提示“请精简或拆分”，按文件重试；代码不主动截断

@@ -28,6 +28,29 @@ class EditWorkspaceTest {
         assertThat(workspace.changedFiles()).containsExactly("style.css");
     }
 
+    /**
+     * 模型改文件时不该顺手改依赖：@deps/ 只用于查真实 API，写操作直接拒绝。
+     */
+    @Test
+    void dependencyDeclarationsAreReadOnly() {
+        EditWorkspace workspace = new EditWorkspace(new LinkedHashMap<>(),
+                com.onetoall.config.AppProperties.Edit.defaults(12, 120),
+                new DependencyDocs(java.nio.file.Path.of("target", "no-deps"), 40_000, 20, 2));
+
+        assertThat(workspace.write("@deps/@arco-design/web-vue/es/index.d.ts", "export {}"))
+                .contains("只读");
+        assertThat(workspace.replace("@deps/@arco-design/web-vue/es/index.d.ts", "a", "b"))
+                .contains("只读");
+    }
+
+    @Test
+    void dependencyLookupSaysSoWhenTheProjectHasNoDependencies() {
+        EditWorkspace workspace = new EditWorkspace(new LinkedHashMap<>());
+
+        assertThat(workspace.read("@deps/@arco-design/web-vue/es/index.d.ts"))
+                .contains("没有可查的依赖声明");
+    }
+
     @Test
     void replacesOnlyWhenTheSearchIsUnique() {
         EditWorkspace workspace = workspace();

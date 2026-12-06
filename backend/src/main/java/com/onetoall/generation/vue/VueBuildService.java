@@ -2,6 +2,8 @@ package com.onetoall.generation.vue;
 
 import com.onetoall.common.exception.GenerationException;
 import com.onetoall.config.AppProperties;
+import com.onetoall.generation.agent.DependencyDocs;
+import com.onetoall.generation.agent.EditAgent;
 import com.onetoall.generation.protocol.FilePaths;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -70,6 +72,42 @@ public class VueBuildService {
      * @param sources 以 src/ 开头的源码文件；模板固定文件会被保留，模型文件覆盖同名文件
      */
     public BuildResult build(Map<String, String> sources) {
+        Path template = requireTemplate();
+        synchronized (lock) {
+            return buildLocked(template, sources);
+        }
+    }
+
+    /**
+     * 只跑类型检查，不产出构建结果，供工具循环里的 check 使用。
+     * 与 build 共用一把锁：两者都会把模型代码写进模板的 src，不能并行。
+     *
+     * @return 归一化后的诊断；空列表表示通过
+     */
+    public List<String> typecheck(Map<String, String> sources) {
+        Path template = requireTemplate();
+        synchronized (lock) {
+            return typecheckLocked(template, sources);
+        }
+    }
+
+    /** 已安装依赖的目录：模型只能读，用来查第三方包的真实类型声明。 */
+    public Path nodeModules() {
+        return templateDir().resolve("node_modules");
+    }
+
+    /**
+     * 工具循环可用的平台能力：check 跑真实类型检查，@deps/ 查已安装依赖的类型声明。
+     * 模型因此能自己核对 API、自己发现类型错误，提示词里不需要抄写任何第三方用法。
+     */
+    public EditAgent.AgentTools agentTools() {
+        AppProperties.Edit edit = properties.edit();
+        return new EditAgent.AgentTools(this::typecheck,
+                new DependencyDocs(nodeModules(), edit.maxReadChars(),
+                        edit.maxSearchResults(), edit.searchContextLines()));
+    }
+
+    private Path requireTemplate() {
         if (!properties.vue().enabled()) {
             throw new GenerationException("VUE_DISABLED", "Vue 产物模式当前不可用");
         }
@@ -78,9 +116,7 @@ public class VueBuildService {
             throw new GenerationException("VUE_TEMPLATE_NOT_READY",
                     "Vue 构建模板还没有安装依赖，请先运行 backend/vue-template/setup.sh");
         }
-        synchronized (lock) {
-            return buildLocked(template, sources);
-        }
+        return template;
     }
 
     private BuildResult buildLocked(Path template, Map<String, String> sources) {
@@ -96,7 +132,13 @@ public class VueBuildService {
             writeSources(src, sources);
             deleteTree(dist);
 
-            runNpm(template);
+            RunResult result = runNpm(template, "build", "Vue 构建");
+            if (!result.ok()) {
+                // 只有失败时才解析日志，成功构建不必为几 MB 的输出分配字符串
+                throw new GenerationException("VUE_BUILD_FAILED",
+                        "Vue 构建或类型检查未通过：\n"
+                                + String.join("\n", BuildDiagnostics.normalize(result.log())));
+            }
             Map<String, String> distFiles = readTree(dist);
             if (!distFiles.containsKey("index.html")) {
                 throw new GenerationException("VUE_BUILD_FAILED",
@@ -140,6 +182,38 @@ public class VueBuildService {
         }
     }
 
+    private List<String> typecheckLocked(Path template, Map<String, String> sources) {
+        Path src = template.resolve("src");
+        Path temp = null;
+        try {
+            temp = Files.createTempDirectory("onetoall-vue-check-");
+            copyTree(src, temp.resolve("src"));
+            writeSources(src, sources);
+            RunResult result = runNpm(template, "typecheck", "类型检查");
+            return result.ok() ? List.of() : BuildDiagnostics.normalize(result.log());
+        } catch (GenerationException ex) {
+            throw ex;
+        } catch (IOException ex) {
+            throw new GenerationException("VUE_BUILD_FAILED", "类型检查失败：" + ex.getMessage());
+        } finally {
+            try {
+                if (temp != null) {
+                    deleteTree(src);
+                    copyTree(temp.resolve("src"), src);
+                }
+            } catch (IOException ex) {
+                log.error("failed to restore Vue template src", ex);
+            }
+            try {
+                if (temp != null) {
+                    deleteTree(temp);
+                }
+            } catch (IOException ignored) {
+                // 清理失败不影响本次结果
+            }
+        }
+    }
+
     private void writeSources(Path src, Map<String, String> sources) throws IOException {
         for (Map.Entry<String, String> entry : sources.entrySet()) {
             if (!entry.getKey().startsWith("src/")) {
@@ -154,10 +228,13 @@ public class VueBuildService {
         }
     }
 
-    private void runNpm(Path template) throws IOException {
-        Path logFile = Files.createTempFile("onetoall-vue-build-", ".log");
+    private record RunResult(boolean ok, String log) {
+    }
+
+    private RunResult runNpm(Path template, String script, String label) throws IOException {
+        Path logFile = Files.createTempFile("onetoall-vue-npm-", ".log");
         try {
-            ProcessBuilder builder = new ProcessBuilder(npmCommand(), "run", "build")
+            ProcessBuilder builder = new ProcessBuilder(npmCommand(), "run", script, "--silent")
                     .directory(template.toFile())
                     .redirectErrorStream(true)
                     .redirectOutput(logFile.toFile());
@@ -167,18 +244,15 @@ public class VueBuildService {
             if (!process.waitFor(timeout, TimeUnit.SECONDS)) {
                 process.destroyForcibly();
                 throw new GenerationException("VUE_BUILD_TIMEOUT",
-                        "Vue 构建超过 " + timeout + " 秒仍未完成");
+                        label + "超过 " + timeout + " 秒仍未完成");
             }
-            if (process.exitValue() != 0) {
-                // 只有失败时才读完整日志，成功构建不必为几 MB 的输出分配字符串
-                String log = Files.readString(logFile, StandardCharsets.UTF_8);
-                throw new GenerationException("VUE_BUILD_FAILED",
-                        "Vue 构建或类型检查未通过：\n"
-                                + String.join("\n", BuildDiagnostics.normalize(log)));
-            }
+            return new RunResult(process.exitValue() == 0,
+                    process.exitValue() == 0
+                            ? ""
+                            : Files.readString(logFile, StandardCharsets.UTF_8));
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            throw new GenerationException("VUE_BUILD_FAILED", "Vue 构建被中断");
+            throw new GenerationException("VUE_BUILD_FAILED", label + "被中断");
         } finally {
             Files.deleteIfExists(logFile);
         }

@@ -103,6 +103,59 @@ class EditAgentTest {
         assertThat(result.stopReason()).isEqualTo("finish");
     }
 
+    /**
+     * check 的意义：模型在循环中间就能拿到编译器看到的那份诊断，
+     * 而不是写完 20 个文件、finish、才被打回一次。
+     */
+    @Test
+    void checkToolFeedsTypeErrorsBackIntoTheLoop() {
+        RecordingGateway gateway = new RecordingGateway(
+                reply(call("plan", """
+                        {"routes":[{"path":"/","name":"home","title":"首页"}],
+                        "pages":[{"name":"首页","sections":["列表"]}]}""")),
+                reply(call("write_files", """
+                        {"files":[{"path":"src/views/Home.vue","content":"<template />"}]}""")),
+                reply(call("check", "{}")),
+                reply(call("check", "{}")),
+                reply(call("finish", "{}")));
+        List<List<String>> diagnostics = List.of(
+                List.of("src/views/Home.vue:3:1 [TS2614] Module has no exported member 'EditOutlined'"),
+                List.of());
+        AtomicInteger calls = new AtomicInteger();
+        EditAgent.AgentTools tools = new EditAgent.AgentTools(
+                files -> diagnostics.get(Math.min(calls.getAndIncrement(), 1)), null);
+
+        EditAgent.Result result = agent(gateway, TestAppProperties.defaults()).generateVue(
+                "旅行计划", new LinkedHashMap<>(Map.of("src/App.vue", "<template />")),
+                () -> false, files -> List.of(), step -> {
+                }, tools);
+
+        assertThat(result.stopReason()).isEqualTo("finish");
+        // histories 记的是每次模型调用前的历史快照：第 4 次调用时才能看到第 1 次 check 的结果
+        assertThat(firstCheckOutput(gateway, 3)).contains("TS2614");
+        assertThat(firstCheckOutput(gateway, 4)).contains("类型检查通过");
+    }
+
+    @Test
+    void checkSaysItIsUnavailableWhenTheTaskCannotTypecheck() {
+        RecordingGateway gateway = new RecordingGateway(
+                reply(call("check", "{}")),
+                reply(call("finish", "{}")));
+
+        run(gateway, Map.of("index.html", "<h1>标题</h1>"));
+
+        assertThat(firstCheckOutput(gateway, 1)).contains("不能跑类型检查");
+    }
+
+    /** 第 turn 轮的工具结果里，check 那一条的输出。 */
+    private static String firstCheckOutput(RecordingGateway gateway, int turn) {
+        return gateway.histories.get(turn).getLast().results().stream()
+                .filter(result -> "check".equals(result.name()))
+                .map(ModelGateway.ToolResult::output)
+                .findFirst()
+                .orElseThrow();
+    }
+
     private EditAgent.Result run(RecordingGateway gateway, Map<String, String> files) {
         return agent(gateway, TestAppProperties.defaults()).run(
                 new EditAgent.Request("改一下", "#target", "h1", "旧文字", "/index.html",

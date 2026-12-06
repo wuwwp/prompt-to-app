@@ -43,6 +43,27 @@ public class VueArtifactPipeline {
                          int promptTokens, int completionTokens, String model) {
     }
 
+    /** 带着已用步数与修复轮数失败，任务记录里才能看出这次卡在第几步。 */
+    public static final class Failed extends GenerationException {
+
+        private final int steps;
+        private final int rounds;
+
+        Failed(String code, String message, int steps, int rounds) {
+            super(code, message);
+            this.steps = steps;
+            this.rounds = rounds;
+        }
+
+        public int steps() {
+            return steps;
+        }
+
+        public int rounds() {
+            return rounds;
+        }
+    }
+
     public Result run(Request request) {
         Map<String, String> sources = request.sources();
         List<String> errors = checkSources(sources);
@@ -55,20 +76,24 @@ public class VueArtifactPipeline {
         String model = "";
         int maxRounds = Math.max(0, runtimeCheckProperties.maxRepairRounds());
         if (!errors.isEmpty() && maxRounds == 0) {
-            throw new GenerationException("CHECK_FAILED", String.join("；", errors));
+            throw new Failed("CHECK_FAILED", String.join("；", errors), steps, rounds);
         }
+        BuildCache builds = new BuildCache();
 
         while (true) {
             if (errors.isEmpty()) {
-                VueBuildService.BuildResult built = null;
-                try {
-                    built = buildService.build(sources);
-                } catch (GenerationException ex) {
-                    if (!isBuildFailure(ex)) {
-                        throw ex;
+                VueBuildService.BuildResult built = builds.get(sources);
+                if (built == null) {
+                    try {
+                        built = buildService.build(sources);
+                        builds.put(sources, built);
+                    } catch (GenerationException ex) {
+                        if (!isBuildFailure(ex)) {
+                            throw ex;
+                        }
+                        errors = List.of(ex.getMessage());
+                        log.warn("Vue build failed, sources={}, errors={}", sources.size(), errors);
                     }
-                    errors = List.of(ex.getMessage());
-                    log.warn("Vue build failed, sources={}, errors={}", sources.size(), errors);
                 }
                 if (built != null) {
                     Map<String, String> files = VueFiles.combine(built, sources);
@@ -83,16 +108,17 @@ public class VueArtifactPipeline {
                 }
             }
             if (rounds >= maxRounds) {
-                throw new GenerationException("VUE_BUILD_FAILED",
+                throw new Failed("VUE_BUILD_FAILED",
                         "Vue 产物检查未通过：" + String.join("；", errors)
-                                + "（已自动修复 " + rounds + " 轮仍未通过）");
+                                + "（已自动修复 " + rounds + " 轮仍未通过）", steps, rounds);
             }
             if (request.canceled() != null && request.canceled().getAsBoolean()) {
                 throw new TaskCanceledException();
             }
             rounds++;
             EditAgent.Result repair = editAgent.runVueRepair(request.requirement(), sources,
-                    errors, request.canceled(), this::checkSources, request.onProgress());
+                    errors, request.canceled(), files -> verify(files, builds),
+                    request.onProgress(), buildService.agentTools());
             steps += repair.steps();
             promptTokens += repair.promptTokens();
             completionTokens += repair.completionTokens();
@@ -109,14 +135,62 @@ public class VueArtifactPipeline {
                         repair.stopReason(), repair.steps(), errors);
                 if (rounds >= maxRounds) {
                     request.sink().check(false, repair.errors());
-                    throw new GenerationException("VUE_BUILD_FAILED",
+                    throw new Failed("VUE_BUILD_FAILED",
                             "Vue 构建失败，自动修复没有完成（"
-                                    + repair.stopReason() + "）："
-                                    + String.join("；", errors));
+                                    + stopReasonText(repair.stopReason()) + "）："
+                                    + String.join("；", errors), steps, rounds);
                 }
             }
             errors = checkSources(sources);
             request.sink().check(errors.isEmpty(), errors);
+        }
+    }
+
+    /**
+     * 修复循环里的检查：确定性检查通过后再真构建一次。
+     * 模型每次调用 finish 都能看到编译器的最新错误，而不是一整轮修复只换回一次反馈；
+     * 构建成功的结果缓存起来，回到外层循环时同一份源码不必再编一遍。
+     */
+    private List<String> verify(Map<String, String> sources, BuildCache builds) {
+        List<String> errors = new ArrayList<>(checkSources(sources));
+        if (!errors.isEmpty()) {
+            return errors;
+        }
+        try {
+            builds.put(sources, buildService.build(sources));
+        } catch (GenerationException ex) {
+            if (!isBuildFailure(ex)) {
+                throw ex;
+            }
+            return List.of(ex.getMessage());
+        }
+        return List.of();
+    }
+
+    private static String stopReasonText(String reason) {
+        return switch (reason) {
+            case "steps" -> "步数用尽";
+            case "timeout" -> "超时";
+            case "canceled" -> "已取消";
+            case "check_failed" -> "检查未通过";
+            case "error" -> "模型调用失败";
+            default -> reason;
+        };
+    }
+
+    /** 只保留最近一次构建结果：修复循环里刚编过的源码，外层循环直接复用。 */
+    private static final class BuildCache {
+
+        private Map<String, String> sources;
+        private VueBuildService.BuildResult result;
+
+        VueBuildService.BuildResult get(Map<String, String> current) {
+            return current.equals(sources) ? result : null;
+        }
+
+        void put(Map<String, String> current, VueBuildService.BuildResult value) {
+            sources = current;
+            result = value;
         }
     }
 
