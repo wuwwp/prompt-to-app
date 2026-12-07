@@ -28,3 +28,5 @@ logs/
 tmp/
 .DS_Store
 .playwright-mcp/
+# 代码审查插件的本地状态与报告（不入库）
+.review/
