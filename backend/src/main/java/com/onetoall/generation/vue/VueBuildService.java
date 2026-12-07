@@ -74,8 +74,16 @@ public class VueBuildService {
      */
     public BuildResult build(Map<String, String> sources) {
         Path template = requireTemplate();
+        long queued = System.nanoTime();
         synchronized (lock) {
-            return buildLocked(template, sources);
+            long waited = System.nanoTime() - queued;
+            long started = System.nanoTime();
+            try {
+                return buildLocked(template, sources);
+            } finally {
+                log.info("vue build waited={}ms took={}ms", millis(waited),
+                        millis(System.nanoTime() - started));
+            }
         }
     }
 
@@ -87,9 +95,21 @@ public class VueBuildService {
      */
     public List<String> typecheck(Map<String, String> sources) {
         Path template = requireTemplate();
+        long queued = System.nanoTime();
         synchronized (lock) {
-            return typecheckLocked(template, sources);
+            long waited = System.nanoTime() - queued;
+            long started = System.nanoTime();
+            try {
+                return typecheckLocked(template, sources);
+            } finally {
+                log.info("vue typecheck waited={}ms took={}ms", millis(waited),
+                        millis(System.nanoTime() - started));
+            }
         }
+    }
+
+    private static long millis(long nanos) {
+        return nanos / 1_000_000L;
     }
 
     /** 已安装依赖的目录：模型只能读，用来查第三方包的真实类型声明。 */

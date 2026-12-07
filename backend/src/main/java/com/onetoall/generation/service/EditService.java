@@ -116,7 +116,7 @@ public class EditService {
             }
             if (!"finish".equals(result.stopReason())) {
                 throw new GenerationException("EDIT_NOT_FINISHED",
-                        "这次修改没有完成，可以换个说法再试");
+                        "这次修改没有完成：" + EditAgent.failureText(result));
             }
             if (result.changedFiles().isEmpty()) {
                 throw new GenerationException("NO_CHANGES", "这次没有修改任何文件");

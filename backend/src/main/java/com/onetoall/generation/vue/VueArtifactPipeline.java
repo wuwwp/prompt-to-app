@@ -106,8 +106,8 @@ public class VueArtifactPipeline {
             }
             if (rounds >= maxRounds) {
                 throw new Failed("VUE_BUILD_FAILED",
-                        "Vue 产物检查未通过：" + String.join("；", errors)
-                                + "（已自动修复 " + rounds + " 轮仍未通过）", steps, rounds);
+                        "Vue 产物检查未通过（已自动修复 " + rounds + " 轮、共 " + steps
+                                + " 步仍未通过）：" + String.join("；", errors), steps, rounds);
             }
             if (request.canceled() != null && request.canceled().getAsBoolean()) {
                 throw new TaskCanceledException();
@@ -137,9 +137,8 @@ public class VueArtifactPipeline {
                 if (rounds >= maxRounds) {
                     request.sink().check(false, repair.errors());
                     throw new Failed("VUE_BUILD_FAILED",
-                            "Vue 构建失败，自动修复没有完成（"
-                                    + stopReasonText(repair.stopReason()) + "）："
-                                    + String.join("；", errors), steps, rounds);
+                            "Vue 构建失败，自动修复没有完成（" + EditAgent.failureText(repair)
+                                    + "）：" + String.join("；", errors), steps, rounds);
                 }
             }
             errors = checkSources(sources);
@@ -171,17 +170,6 @@ public class VueArtifactPipeline {
             throw ex;
         }
         return List.of(ex.getMessage());
-    }
-
-    private static String stopReasonText(String reason) {
-        return switch (reason) {
-            case "steps" -> "步数用尽";
-            case "timeout" -> "超时";
-            case "canceled" -> "已取消";
-            case "check_failed" -> "检查未通过";
-            case "error" -> "模型调用失败";
-            default -> reason;
-        };
     }
 
     /** 修复循环里刚验证过的那次构建；源码没变时外层循环直接复用。 */

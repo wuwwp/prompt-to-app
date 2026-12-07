@@ -220,7 +220,8 @@ public class GenerationService {
             if (!"finish".equals(repair.stopReason())) {
                 sink.check(false, repair.errors());
                 throw new GenerationException("RUNTIME_CHECK_FAILED",
-                        runtimeMessage(runtime, rounds));
+                        runtimeMessage(runtime, rounds)
+                                + "；自动修复没有完成：" + EditAgent.failureText(repair));
             }
             files = repair.files();
             ensureStaticCheck(files, sink);

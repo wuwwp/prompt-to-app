@@ -244,6 +244,10 @@ public class EditAgent {
                                 + "\n后续步骤必须严格按它实现，不得改路由名或路径。"));
             }
             trimHistory(history, properties.edit().maxTranscriptChars());
+            // 观测：工具参数（写文件正文）与工具结果各占多少字符，决定下一步压哪一块
+            log.info("edit step {} tokens={}/{} argsChars={} resultChars={} historyChars={}",
+                    steps, reply.promptTokens(), reply.completionTokens(),
+                    argumentsChars(calls), resultChars(results), size(history));
             onProgress.accept(steps);
 
             if (finishRequested) {
@@ -322,8 +326,59 @@ public class EditAgent {
         return size;
     }
 
+    private static int size(List<ToolExchange> history) {
+        int chars = 0;
+        for (ToolExchange exchange : history) {
+            chars += size(exchange) + argumentsChars(exchange.calls());
+        }
+        return chars;
+    }
+
+    private static int argumentsChars(List<ToolCall> calls) {
+        int chars = 0;
+        for (ToolCall call : calls) {
+            chars += length(call.name()) + length(call.arguments());
+        }
+        return chars;
+    }
+
+    private static int resultChars(List<ToolResult> results) {
+        int chars = 0;
+        for (ToolResult result : results) {
+            chars += length(result.output());
+        }
+        return chars;
+    }
+
     private static int length(String text) {
         return text == null ? 0 : text.length();
+    }
+
+    /** 停止原因的人话版本：错误消息必须带上，用户才分得清是没走完还是没通过。 */
+    public static String stopReasonText(String reason) {
+        if (reason == null) {
+            return "未知原因";
+        }
+        return switch (reason) {
+            case "steps" -> "步数用尽";
+            case "timeout" -> "超时";
+            case "canceled" -> "已取消";
+            case "check_failed" -> "检查未通过";
+            case "error" -> "模型调用失败";
+            case "invalid" -> "模型连续给出无法解析的动作";
+            case "finish" -> "正常结束";
+            default -> reason;
+        };
+    }
+
+    /** 失败一句话：为什么停、走到第几步、平台最后反馈了什么。 */
+    public static String failureText(Result result) {
+        StringBuilder text = new StringBuilder(stopReasonText(result.stopReason()))
+                .append("（第 ").append(result.steps()).append(" 步）");
+        if (result.errors() != null && !result.errors().isEmpty()) {
+            text.append("；最后反馈：").append(String.join("；", result.errors()));
+        }
+        return text.toString();
     }
 
     private interface PromptBuilder {
