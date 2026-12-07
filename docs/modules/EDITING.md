@@ -45,8 +45,10 @@
 | `replace_in_file` | `path`、`search`、`replace` | `search` 在文件中恰好出现一次才替换 |
 | `write_file` | `path`、`content` | 新建文件或整文件重写 |
 | `write_files` | `files`（最多 20 个） | 一次写多个文件；逐个校验与写盘，失败只报具体文件 |
-| `check` | 无 | 在当前文件上真跑一次类型检查（Vue 模板的 `npm run typecheck`），返回归一化诊断；没有类型检查能力时明确告知 |
+| `check` | 无 | 在整个工程上真跑一次类型检查（Vue 模板的 `npm run typecheck`），返回归一化诊断；没有类型检查能力时明确告知 |
 | `finish` | 无 | 声明完成，平台开始检查 |
+
+声明顺序即契约：`plan` 在首位、`finish` 在末位，`check` 插在 `finish` 之前；`EditToolsTest` 锁住这个顺序，因为模型按声明顺序读工具。
 
 工具通过模型 API 的原生工具调用声明（D22），参数用 JSON Schema 约束；平台遍历一次响应里的全部 `tool_calls`，并显式开启并行工具调用。不提供删除文件、执行命令、访问网络。局部修改一律用 `replace_in_file`：0 次提示重新读取，多次提示带上更多上下文或改用 `write_file`；不使用「替换所有匹配」。
 

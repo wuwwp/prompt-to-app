@@ -28,7 +28,23 @@ public final class EditTools {
             {"type":"object","properties":{}}""");
 
     /** 工具声明是常量：只在平台能力不同的两种组合之间选择，不随每次调用重建。 */
+    private static final ModelGateway.ToolDescriptor PLAN_TOOL = new ModelGateway.ToolDescriptor(
+            "plan",
+            "记录工程契约（仅 Vue 首次生成的第一步使用）：路由表、数据模型、页面清单",
+            """
+            {"type":"object","properties":{
+            "routes":{"type":"array","items":{"type":"object","properties":{
+            "path":{"type":"string"},"name":{"type":"string"},"title":{"type":"string"}},
+            "required":["path","name"]}},
+            "data":{"type":"string","description":"数据结构与存储方式"},
+            "pages":{"type":"array","items":{"type":"object","properties":{
+            "name":{"type":"string"},"sections":{"type":"array","items":{"type":"string"}},
+            "actions":{"type":"array","items":{"type":"string"}}}}}},
+            "required":["routes","pages"]}""");
+
+    /** 顺序即契约：先 plan 定契约，最后 finish 收尾，中间读写与自查。 */
     private static final List<ModelGateway.ToolDescriptor> BASE = List.of(
+            PLAN_TOOL,
             new ModelGateway.ToolDescriptor("list_files",
                     "列出工作区文件；dir 可选，例如 src/，省略表示全部。dir 以 @deps/ 开头时列出依赖里的类型声明",
                     """
@@ -70,19 +86,7 @@ public final class EditTools {
             new ModelGateway.ToolDescriptor("finish",
                     "完成修改，把当前文件交给平台检查；没有改动不要调用",
                     """
-                    {"type":"object","properties":{}}"""),
-            new ModelGateway.ToolDescriptor("plan",
-                    "记录工程契约（仅 Vue 首次生成的第一步使用）：路由表、数据模型、页面清单",
-                    """
-                    {"type":"object","properties":{
-                    "routes":{"type":"array","items":{"type":"object","properties":{
-                    "path":{"type":"string"},"name":{"type":"string"},"title":{"type":"string"}},
-                    "required":["path","name"]}},
-                    "data":{"type":"string","description":"数据结构与存储方式"},
-                    "pages":{"type":"array","items":{"type":"object","properties":{
-                    "name":{"type":"string"},"sections":{"type":"array","items":{"type":"string"}},
-                    "actions":{"type":"array","items":{"type":"string"}}}}}},
-                    "required":["routes","pages"]}""")
+                    {"type":"object","properties":{}}""")
     );
 
     private static final List<ModelGateway.ToolDescriptor> WITH_CHECK = insertCheck(BASE);
