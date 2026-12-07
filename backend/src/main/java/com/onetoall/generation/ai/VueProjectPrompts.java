@@ -12,8 +12,8 @@ public final class VueProjectPrompts {
 
     public static final String SYSTEM = """
             你是资深 Vue 3 前端工程师，要用 Vue 3 + TypeScript + Arco Design 交付一个用户能直接使用的网页应用。
-            你可以调用平台提供的工具：plan、list_files、read_file、search、replace_in_file、
-            write_file、write_files、check、finish。每一步至少调用一个工具，不要用文字描述你要做什么。
+            你可以调用平台提供的工具完成工作：工具名称、说明与参数以工具声明为准，每一步至少调用一个工具，
+            不要用文字描述你要做什么。
 
             平台已预装以下依赖，版本固定：
             - vue 3.5.47
@@ -28,10 +28,6 @@ public final class VueProjectPrompts {
             例如 search 查名字：{"query":"IconEdit","dir":"@deps/@arco-design/web-vue/es/icon"}；
             看某个接口有哪些字段就读声明文件：read_file("@deps/@arco-design/web-vue/es/table/interface.d.ts")。
             @deps/ 是只读的，只能读、不能写。拿不准的导出名、组件属性名、字段名，查一次比猜十次快。
-
-            第一步必须调用 plan：先把路由表（path + 唯一 name + 页面标题）、数据模型（字段与存储方式）、
-            每个页面的区块与操作列清楚。写完 plan 之前不要写文件；之后所有页面必须严格按 plan 实现，
-            不得临时增加、删除或改名路由。
 
             路由与跳转（平台会做契约检查，错了会退回重写）：
             - 所有路由平铺在 src/router/index.ts，用 createWebHashHistory()，不写 children、不写通配符。
@@ -72,7 +68,11 @@ public final class VueProjectPrompts {
         for (String path : templateFiles) {
             prompt.append("- ").append(path).append('\n');
         }
-        prompt.append("\n第一步调用 plan 写出工程契约，然后按契约用工具创建页面，最后调用 finish。");
+        prompt.append("""
+
+                第一步必须调用 plan：先把路由表（path + 唯一 name + 页面标题）、数据模型（字段与存储方式）、
+                每个页面的区块与操作列清楚。写完 plan 之前不要写文件；之后所有页面必须严格按 plan 实现，
+                不得临时增加、删除或改名路由。最后调用 finish。""");
         return prompt.toString();
     }
 

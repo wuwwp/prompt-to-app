@@ -109,7 +109,7 @@ public class EditAgent {
         int maxSeconds = Math.max(30, properties.vue().generationSeconds());
         return loop(VueProjectPrompts.SYSTEM, files, canceled, check, onProgress,
                 () -> VueProjectPrompts.user(requirement, files.keySet()), maxSteps, maxSeconds,
-                tools);
+                tools, true);
     }
 
     /**
@@ -124,7 +124,7 @@ public class EditAgent {
         int maxSeconds = Math.max(30, properties.vue().repairSeconds());
         return loop(VueProjectPrompts.SYSTEM, files, canceled, check, onProgress,
                 () -> VueProjectPrompts.repairUser(requirement, errors), maxSteps, maxSeconds,
-                tools);
+                tools, false);
     }
 
     /** 已有 Vue 应用的文字修改：只改现有源码，不走重新生成。 */
@@ -134,7 +134,7 @@ public class EditAgent {
                             IntConsumer onProgress, AgentTools tools) {
         return loop(EditPrompts.VUE_SYSTEM, files, canceled, check, onProgress,
                 () -> EditPrompts.user(instruction, null, null, null, null, history),
-                properties.edit().maxSteps(), properties.edit().maxSeconds(), tools);
+                properties.edit().maxSteps(), properties.edit().maxSeconds(), tools, false);
     }
 
     private Result loop(String system, Map<String, String> initialFiles,
@@ -143,16 +143,17 @@ public class EditAgent {
                         IntConsumer onProgress, PromptBuilder promptBuilder) {
         return loop(system, initialFiles, canceled, check, onProgress, promptBuilder,
                 properties.edit().maxSteps(), properties.edit().maxSeconds(),
-                AgentTools.none());
+                AgentTools.none(), false);
     }
 
     private Result loop(String system, Map<String, String> initialFiles,
                         BooleanSupplier canceled,
                         Function<Map<String, String>, List<String>> check,
                         IntConsumer onProgress, PromptBuilder promptBuilder,
-                        int maxSteps, int maxSeconds, AgentTools tools) {
+                        int maxSteps, int maxSeconds, AgentTools tools, boolean withPlan) {
         EditWorkspace workspace = new EditWorkspace(initialFiles, properties.edit(), tools.deps());
-        List<ModelGateway.ToolDescriptor> descriptors = EditTools.descriptors(tools.canCheck());
+        List<ModelGateway.ToolDescriptor> descriptors =
+                EditTools.descriptors(tools.canCheck(), withPlan);
         String user = promptBuilder.build();
         List<ToolExchange> history = new ArrayList<>();
         int steps = 0;

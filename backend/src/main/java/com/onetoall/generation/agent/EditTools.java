@@ -42,9 +42,11 @@ public final class EditTools {
             "actions":{"type":"array","items":{"type":"string"}}}}}},
             "required":["routes","pages"]}""");
 
-    /** 顺序即契约：先 plan 定契约，最后 finish 收尾，中间读写与自查。 */
+    /**
+     * 常驻工具：编辑、修复与首次生成共用，顺序固定。
+     * plan 与 check 按流程/能力插入，见 {@link #assemble(boolean, boolean)}。
+     */
     private static final List<ModelGateway.ToolDescriptor> BASE = List.of(
-            PLAN_TOOL,
             new ModelGateway.ToolDescriptor("list_files",
                     "列出工作区文件；dir 可选，例如 src/，省略表示全部。dir 以 @deps/ 开头时列出依赖里的类型声明",
                     """
@@ -84,32 +86,30 @@ public final class EditTools {
                     "required":["path","content"]}}},"required":["files"]}"""
                             .formatted(PATH)),
             new ModelGateway.ToolDescriptor("finish",
-                    "完成修改，把当前文件交给平台检查；没有改动不要调用",
+                    "完成修改，把当前工程交给平台检查；没有改动不要调用",
                     """
                     {"type":"object","properties":{}}""")
     );
-
-    private static final List<ModelGateway.ToolDescriptor> WITH_CHECK = insertCheck(BASE);
 
     private EditTools() {
     }
 
     /**
-     * @param withCheck 是否提供 check：只有在平台能跑类型检查（Vue 产物）时才有意义
+     * @param withCheck 平台能否跑类型检查（只有 Vue 产物可以）
+     * @param withPlan  是否处于 Vue 首次生成的第一步流程：只有那时才需要记录工程契约
      */
-    public static List<ModelGateway.ToolDescriptor> descriptors(boolean withCheck) {
-        return withCheck ? WITH_CHECK : BASE;
+    public static List<ModelGateway.ToolDescriptor> descriptors(boolean withCheck, boolean withPlan) {
+        return assemble(withPlan, withCheck);
     }
 
-    /** check 放在 finish 之前，模型的“自查—完成”顺序与提示词一致。 */
-    private static List<ModelGateway.ToolDescriptor> insertCheck(
-            List<ModelGateway.ToolDescriptor> base) {
-        List<ModelGateway.ToolDescriptor> tools = new ArrayList<>();
-        for (ModelGateway.ToolDescriptor tool : base) {
-            if ("finish".equals(tool.name())) {
-                tools.add(CHECK_TOOL);
-            }
-            tools.add(tool);
+    /** 声明的顺序即模型读到的契约：plan 打头、finish 收尾、check 紧挨 finish。 */
+    private static List<ModelGateway.ToolDescriptor> assemble(boolean withPlan, boolean withCheck) {
+        List<ModelGateway.ToolDescriptor> tools = new ArrayList<>(BASE);
+        if (withPlan) {
+            tools.add(0, PLAN_TOOL);
+        }
+        if (withCheck) {
+            tools.add(tools.size() - 1, CHECK_TOOL);
         }
         return List.copyOf(tools);
     }

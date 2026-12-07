@@ -48,7 +48,7 @@
 | `check` | 无 | 在整个工程上真跑一次类型检查（Vue 模板的 `npm run typecheck`），返回归一化诊断；没有类型检查能力时明确告知 |
 | `finish` | 无 | 声明完成，平台开始检查 |
 
-声明顺序即契约：`plan` 在首位、`finish` 在末位，`check` 插在 `finish` 之前；`EditToolsTest` 锁住这个顺序，因为模型按声明顺序读工具。
+声明顺序即契约：`finish` 始终在末位、`check` 紧挨在 `finish` 之前；`plan` 只在 Vue 首次生成时声明并排首位，编辑与修复循环里不出现（`EditToolsTest` 锁住这三种组合）。
 
 工具通过模型 API 的原生工具调用声明（D22），参数用 JSON Schema 约束；平台遍历一次响应里的全部 `tool_calls`，并显式开启并行工具调用。不提供删除文件、执行命令、访问网络。局部修改一律用 `replace_in_file`：0 次提示重新读取，多次提示带上更多上下文或改用 `write_file`；不使用「替换所有匹配」。
 

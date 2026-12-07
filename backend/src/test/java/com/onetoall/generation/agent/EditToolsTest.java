@@ -8,23 +8,35 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 工具声明就是模型看到的契约：顺序、可见性和适用范围都不能悄悄变。
+ * 工具声明就是模型看到的契约：哪些工具在、按什么顺序、说明里怎么描述范围，都不能悄悄变。
  */
 class EditToolsTest {
 
-    private static List<String> names(boolean withCheck) {
-        return EditTools.descriptors(withCheck).stream().map(ModelGateway.ToolDescriptor::name).toList();
+    private static List<ModelGateway.ToolDescriptor> tools(boolean withCheck, boolean withPlan) {
+        return EditTools.descriptors(withCheck, withPlan);
+    }
+
+    private static List<String> names(boolean withCheck, boolean withPlan) {
+        return tools(withCheck, withPlan).stream().map(ModelGateway.ToolDescriptor::name).toList();
+    }
+
+    private static String description(boolean withCheck, boolean withPlan, String name) {
+        return tools(withCheck, withPlan).stream()
+                .filter(tool -> tool.name().equals(name))
+                .findFirst()
+                .orElseThrow()
+                .description();
     }
 
     @Test
     void checkIsOnlyOfferedWhenThePlatformCanRunTypecheck() {
-        assertThat(names(false)).doesNotContain("check");
-        assertThat(names(true)).contains("check");
+        assertThat(names(false, false)).doesNotContain("check");
+        assertThat(names(true, false)).contains("check");
     }
 
     @Test
-    void planComesFirstAndFinishLast() {
-        List<String> names = names(true);
+    void firstGenerationPutsPlanFirstAndFinishLast() {
+        List<String> names = names(true, true);
 
         assertThat(names.get(0)).isEqualTo("plan");
         assertThat(names.get(names.size() - 1)).isEqualTo("finish");
@@ -32,21 +44,21 @@ class EditToolsTest {
     }
 
     @Test
+    void editLoopsSitWithoutPlanBecausePlanningIsFirstGenerationOnly() {
+        List<String> names = names(true, false);
+
+        assertThat(names).doesNotContain("plan");
+        assertThat(names.get(0)).isEqualTo("list_files");
+        assertThat(names.get(names.size() - 1)).isEqualTo("finish");
+    }
+
+    @Test
     void checkCoversTheWholeProjectBecauseThatIsWhatActuallyRuns() {
-        assertThat(EditTools.descriptors(true)).anySatisfy(tool -> {
-            if (tool.name().equals("check")) {
-                assertThat(tool.description()).contains("整个工程");
-            }
-        });
+        assertThat(description(true, false, "check")).contains("整个工程");
     }
 
     @Test
     void readFilePointsAtDependencyTypings() {
-        assertThat(EditTools.descriptors(false))
-                .filteredOn(tool -> tool.name().equals("read_file"))
-                .singleElement()
-                .extracting(ModelGateway.ToolDescriptor::description)
-                .asString()
-                .contains("@deps");
+        assertThat(description(false, false, "read_file")).contains("@deps");
     }
 }
