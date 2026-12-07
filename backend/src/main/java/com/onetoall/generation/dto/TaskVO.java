@@ -2,6 +2,7 @@ package com.onetoall.generation.dto;
 
 import com.onetoall.generation.entity.GenerationTask;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 public record TaskVO(
@@ -11,6 +12,9 @@ public record TaskVO(
         String status,
         Integer progress,
         String model,
+        Integer promptTokens,
+        Integer completionTokens,
+        BigDecimal cost,
         String errorMessage,
         Integer agentSteps,
         Integer repairRounds,
@@ -21,8 +25,8 @@ public record TaskVO(
 
     public static TaskVO from(GenerationTask task) {
         return new TaskVO(task.getId(), task.getAppId(), task.getType(), task.getStatus(),
-                task.getProgress(), task.getModel(), task.getErrorMessage(),
-                task.getAgentSteps(), task.getRepairRounds(),
+                task.getProgress(), task.getModel(), task.getPromptTokens(), task.getCompletionTokens(),
+                task.getCost(), task.getErrorMessage(), task.getAgentSteps(), task.getRepairRounds(),
                 task.getStartedAt(), task.getFinishedAt(), task.getCreatedAt());
     }
 }
