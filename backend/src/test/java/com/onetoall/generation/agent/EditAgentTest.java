@@ -145,9 +145,9 @@ class EditAgentTest {
 
         run(gateway, Map.of("index.html", "<h1>旧文字</h1>"));
 
-        assertThat(firstToolOutput(gateway, 1, "plan")).contains("当前流程不提供 plan");
         assertThat(gateway.histories.get(1).stream().map(ToolExchange::userMessage))
                 .noneMatch(message -> message != null && message.contains("工程契约"));
+        assertThat(firstToolOutput(gateway, 1, "plan")).contains("当前流程不提供 plan");
     }
 
     @Test

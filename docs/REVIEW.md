@@ -29,7 +29,7 @@ node scripts/review.mjs --task <任务名> [--requirement <需求文件>] [--bas
 ```
 
 - 默认收 `git diff`（含未提交与已暂存），`--base main~3` 之类可指定比较基线
-- `--tests` 会跑 `mvn -q test` 并把尾部输出写进「证据」
+- `--tests` 会跑 `mvn test`，取最后一条 `Tests run: …` 汇总连同退出码与尾部输出写进「证据」
 - 产出 `docs/reviews/<日期>-<任务名>.md`
 
 ## 审查者怎么用
