@@ -245,7 +245,7 @@ public class GenerationService {
         Map<String, String> sources = new LinkedHashMap<>(vueBuildService.defaultSources());
         sources.putAll(VueFiles.editableSources(previous));
 
-        EditAgent.AgentTools tools = vueTools();
+        EditAgent.AgentTools tools = vueBuildService.agentTools();
         EditAgent.Result agent = createNew
                 ? editAgent.generateVue(requirement, sources,
                         () -> taskRuntime.isCancelRequested(taskId), files -> List.of(),
@@ -275,15 +275,8 @@ public class GenerationService {
         return new Outcome(result.files(), agent.steps() + result.steps(), result.rounds());
     }
 
-    /**
-     * Vue 工具循环可用的平台能力：check 跑真实类型检查，@deps/ 查已安装依赖的类型声明。
-     * 两者都从环境取事实，模型不需要靠提示词记住第三方组件的 API。
-     */
-    private EditAgent.AgentTools vueTools() {
-        return vueBuildService.agentTools();
-    }
-
-    private void ensureNotCanceled(Long taskId) {        if (taskRuntime.isCancelRequested(taskId)) {
+    private void ensureNotCanceled(Long taskId) {
+        if (taskRuntime.isCancelRequested(taskId)) {
             throw new TaskCanceledException();
         }
     }

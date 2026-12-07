@@ -151,11 +151,8 @@ public class EditAgent {
                         Function<Map<String, String>, List<String>> check,
                         IntConsumer onProgress, PromptBuilder promptBuilder,
                         int maxSteps, int maxSeconds, AgentTools tools) {
-        AgentTools agentTools = tools == null ? AgentTools.none() : tools;
-        EditWorkspace workspace = new EditWorkspace(initialFiles, properties.edit(),
-                agentTools.deps());
-        List<ModelGateway.ToolDescriptor> descriptors = EditTools.descriptors(
-                agentTools.canCheck());
+        EditWorkspace workspace = new EditWorkspace(initialFiles, properties.edit(), tools.deps());
+        List<ModelGateway.ToolDescriptor> descriptors = EditTools.descriptors(tools.canCheck());
         String user = promptBuilder.build();
         List<ToolExchange> history = new ArrayList<>();
         int steps = 0;
@@ -219,7 +216,7 @@ public class EditAgent {
                             "动作不合法：" + ex.getMessage()));
                     continue;
                 }
-                String observation = execute(workspace, action, agentTools);
+                String observation = execute(workspace, action, tools);
                 log.info("edit step {} tool={} action={}", steps, call.name(), action.action());
                 log.debug("edit step detail: action={} observation={}", action,
                         clip(observation, 160));

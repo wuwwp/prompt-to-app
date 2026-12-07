@@ -78,20 +78,17 @@ public class VueArtifactPipeline {
         if (!errors.isEmpty() && maxRounds == 0) {
             throw new Failed("CHECK_FAILED", String.join("；", errors), steps, rounds);
         }
-        BuildCache builds = new BuildCache();
+        BuildSlot builds = new BuildSlot();
 
         while (true) {
             if (errors.isEmpty()) {
-                VueBuildService.BuildResult built = builds.get(sources);
+                VueBuildService.BuildResult built = builds.result;
                 if (built == null) {
                     try {
                         built = buildService.build(sources);
-                        builds.put(sources, built);
+                        builds.result = built;
                     } catch (GenerationException ex) {
-                        if (!isBuildFailure(ex)) {
-                            throw ex;
-                        }
-                        errors = List.of(ex.getMessage());
+                        errors = buildErrors(ex);
                         log.warn("Vue build failed, sources={}, errors={}", sources.size(), errors);
                     }
                 }
@@ -127,6 +124,10 @@ public class VueArtifactPipeline {
             }
             // 没来得及 finish 也保留已做的修改，下一轮继续构建；轮数与步数仍有硬上限
             sources = repair.files();
+            if (!"finish".equals(repair.stopReason())) {
+                // 只有 finish 才保证这份源码刚被 verify 编译过；提前停下或检查失败都要重编
+                builds.result = null;
+            }
             if ("canceled".equals(repair.stopReason())) {
                 throw new TaskCanceledException();
             }
@@ -149,22 +150,27 @@ public class VueArtifactPipeline {
     /**
      * 修复循环里的检查：确定性检查通过后再真构建一次。
      * 模型每次调用 finish 都能看到编译器的最新错误，而不是一整轮修复只换回一次反馈；
-     * 构建成功的结果缓存起来，回到外层循环时同一份源码不必再编一遍。
+     * 构建成功的结果留在 BuildSlot 里，回到外层循环时同一份源码不必再编一遍。
      */
-    private List<String> verify(Map<String, String> sources, BuildCache builds) {
-        List<String> errors = new ArrayList<>(checkSources(sources));
+    private List<String> verify(Map<String, String> sources, BuildSlot builds) {
+        List<String> errors = checkSources(sources);
         if (!errors.isEmpty()) {
             return errors;
         }
         try {
-            builds.put(sources, buildService.build(sources));
+            builds.result = buildService.build(sources);
         } catch (GenerationException ex) {
-            if (!isBuildFailure(ex)) {
-                throw ex;
-            }
-            return List.of(ex.getMessage());
+            return buildErrors(ex);
         }
         return List.of();
+    }
+
+    /** 只有构建失败可以回给模型；配置缺失、模板不可用这类错误必须直接中断。 */
+    private List<String> buildErrors(GenerationException ex) {
+        if (!isBuildFailure(ex)) {
+            throw ex;
+        }
+        return List.of(ex.getMessage());
     }
 
     private static String stopReasonText(String reason) {
@@ -178,20 +184,9 @@ public class VueArtifactPipeline {
         };
     }
 
-    /** 只保留最近一次构建结果：修复循环里刚编过的源码，外层循环直接复用。 */
-    private static final class BuildCache {
-
-        private Map<String, String> sources;
+    /** 修复循环里刚验证过的那次构建；源码没变时外层循环直接复用。 */
+    private static final class BuildSlot {
         private VueBuildService.BuildResult result;
-
-        VueBuildService.BuildResult get(Map<String, String> current) {
-            return current.equals(sources) ? result : null;
-        }
-
-        void put(Map<String, String> current, VueBuildService.BuildResult value) {
-            sources = current;
-            result = value;
-        }
     }
 
     private static boolean isBuildFailure(GenerationException ex) {

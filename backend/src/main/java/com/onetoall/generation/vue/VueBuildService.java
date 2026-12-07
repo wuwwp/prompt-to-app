@@ -40,6 +40,7 @@ public class VueBuildService {
     private final AppProperties properties;
     private final Object lock = new Object();
     private volatile Map<String, String> cachedDefaults;
+    private EditAgent.AgentTools cachedTools;
 
     /** dist 是可直接预览的静态产物；sources 是带 source/ 前缀的源码，供后续编辑。 */
     public record BuildResult(Map<String, String> dist, Map<String, String> sources) {
@@ -99,12 +100,16 @@ public class VueBuildService {
     /**
      * 工具循环可用的平台能力：check 跑真实类型检查，@deps/ 查已安装依赖的类型声明。
      * 模型因此能自己核对 API、自己发现类型错误，提示词里不需要抄写任何第三方用法。
+     * 配置固定，生成与修复共用一个实例，避免每个任务重复构造依赖索引。
      */
-    public EditAgent.AgentTools agentTools() {
-        AppProperties.Edit edit = properties.edit();
-        return new EditAgent.AgentTools(this::typecheck,
-                new DependencyDocs(nodeModules(), edit.maxReadChars(),
-                        edit.maxSearchResults(), edit.searchContextLines()));
+    public synchronized EditAgent.AgentTools agentTools() {
+        if (cachedTools == null) {
+            AppProperties.Edit edit = properties.edit();
+            cachedTools = new EditAgent.AgentTools(this::typecheck,
+                    new DependencyDocs(nodeModules(), edit.maxReadChars(),
+                            edit.maxSearchResults(), edit.searchContextLines()));
+        }
+        return cachedTools;
     }
 
     private Path requireTemplate() {
@@ -120,26 +125,17 @@ public class VueBuildService {
     }
 
     private BuildResult buildLocked(Path template, Map<String, String> sources) {
-        Path src = template.resolve("src");
-        Path dist = template.resolve("dist");
-        Path temp = null;
-        try {
-            // 必须在写入模型代码之前取模板默认源码，否则缓存下来的是这次生成的代码
-            Map<String, String> defaults = defaultSources();
-            temp = Files.createTempDirectory("onetoall-vue-");
-            Path backup = temp.resolve("src");
-            copyTree(src, backup);
-            writeSources(src, sources);
-            deleteTree(dist);
-
-            RunResult result = runNpm(template, "build", "Vue 构建");
+        // 必须在写入模型代码之前取模板默认源码，否则缓存下来的是这次生成的代码
+        Map<String, String> defaults = defaultSources();
+        return withSources(template, sources, "Vue 构建", true, dir -> {
+            RunResult result = runNpm(dir, "build", "Vue 构建");
             if (!result.ok()) {
                 // 只有失败时才解析日志，成功构建不必为几 MB 的输出分配字符串
                 throw new GenerationException("VUE_BUILD_FAILED",
                         "Vue 构建或类型检查未通过：\n"
                                 + String.join("\n", BuildDiagnostics.normalize(result.log())));
             }
-            Map<String, String> distFiles = readTree(dist);
+            Map<String, String> distFiles = readTree(dir.resolve("dist"));
             if (!distFiles.containsKey("index.html")) {
                 throw new GenerationException("VUE_BUILD_FAILED",
                         "构建完成但没有生成 index.html");
@@ -151,17 +147,44 @@ public class VueBuildService {
                     storedSources.put("source/" + path, content));
             // 构建配置也随源码保存，下载后可以独立还原工程
             for (String name : TEMPLATE_CONFIG_FILES) {
-                Path file = template.resolve(name);
+                Path file = dir.resolve(name);
                 if (Files.isRegularFile(file)) {
                     storedSources.put("source/" + name,
                             Files.readString(file, StandardCharsets.UTF_8));
                 }
             }
             return new BuildResult(distFiles, storedSources);
+        });
+    }
+
+    private List<String> typecheckLocked(Path template, Map<String, String> sources) {
+        return withSources(template, sources, "类型检查", false, dir -> {
+            RunResult result = runNpm(dir, "typecheck", "类型检查");
+            return result.ok() ? List.of() : BuildDiagnostics.normalize(result.log());
+        });
+    }
+
+    /**
+     * 在模板 src 上临时写入模型源码，结束后无论成败都恢复模板并清理临时目录。
+     * build 与 typecheck 共用一份恢复逻辑：模板被写坏会污染后续所有生成，这里不能有两份。
+     */
+    private <T> T withSources(Path template, Map<String, String> sources, String label,
+                              boolean clearDist, TemplateWork<T> work) {
+        Path src = template.resolve("src");
+        Path dist = template.resolve("dist");
+        Path temp = null;
+        try {
+            temp = Files.createTempDirectory("onetoall-vue-");
+            copyTree(src, temp.resolve("src"));
+            writeSources(src, sources);
+            if (clearDist) {
+                deleteTree(dist);
+            }
+            return work.run(template);
         } catch (GenerationException ex) {
             throw ex;
         } catch (IOException ex) {
-            throw new GenerationException("VUE_BUILD_FAILED", "Vue 构建失败：" + ex.getMessage());
+            throw new GenerationException("VUE_BUILD_FAILED", label + "失败：" + ex.getMessage());
         } finally {
             try {
                 if (temp != null) {
@@ -171,8 +194,14 @@ public class VueBuildService {
             } catch (IOException ex) {
                 log.error("failed to restore Vue template src", ex);
             }
+            if (clearDist) {
+                try {
+                    deleteTree(dist);
+                } catch (IOException ignored) {
+                    // 清理失败不影响本次结果
+                }
+            }
             try {
-                deleteTree(dist);
                 if (temp != null) {
                     deleteTree(temp);
                 }
@@ -182,36 +211,9 @@ public class VueBuildService {
         }
     }
 
-    private List<String> typecheckLocked(Path template, Map<String, String> sources) {
-        Path src = template.resolve("src");
-        Path temp = null;
-        try {
-            temp = Files.createTempDirectory("onetoall-vue-check-");
-            copyTree(src, temp.resolve("src"));
-            writeSources(src, sources);
-            RunResult result = runNpm(template, "typecheck", "类型检查");
-            return result.ok() ? List.of() : BuildDiagnostics.normalize(result.log());
-        } catch (GenerationException ex) {
-            throw ex;
-        } catch (IOException ex) {
-            throw new GenerationException("VUE_BUILD_FAILED", "类型检查失败：" + ex.getMessage());
-        } finally {
-            try {
-                if (temp != null) {
-                    deleteTree(src);
-                    copyTree(temp.resolve("src"), src);
-                }
-            } catch (IOException ex) {
-                log.error("failed to restore Vue template src", ex);
-            }
-            try {
-                if (temp != null) {
-                    deleteTree(temp);
-                }
-            } catch (IOException ignored) {
-                // 清理失败不影响本次结果
-            }
-        }
+    @FunctionalInterface
+    private interface TemplateWork<T> {
+        T run(Path template) throws IOException;
     }
 
     private void writeSources(Path src, Map<String, String> sources) throws IOException {
@@ -246,10 +248,8 @@ public class VueBuildService {
                 throw new GenerationException("VUE_BUILD_TIMEOUT",
                         label + "超过 " + timeout + " 秒仍未完成");
             }
-            return new RunResult(process.exitValue() == 0,
-                    process.exitValue() == 0
-                            ? ""
-                            : Files.readString(logFile, StandardCharsets.UTF_8));
+            boolean ok = process.exitValue() == 0;
+            return new RunResult(ok, ok ? "" : Files.readString(logFile, StandardCharsets.UTF_8));
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new GenerationException("VUE_BUILD_FAILED", label + "被中断");

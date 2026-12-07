@@ -1,13 +1,15 @@
 package com.onetoall.generation.agent;
 
+import com.onetoall.generation.protocol.FilePaths;
+
 import java.io.IOException;
+import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -21,6 +23,18 @@ import java.util.stream.Stream;
 public final class DependencyDocs {
 
     public static final String PREFIX = "@deps/";
+    public static final String UNAVAILABLE = "当前应用没有可查的依赖声明";
+
+    private static final DependencyDocs NONE = new DependencyDocs(null, 1000, 1, 0);
+
+    /** 没有依赖可查时的空实现：调用方不必到处判空。 */
+    public static DependencyDocs none() {
+        return NONE;
+    }
+
+    public static boolean isDeps(String path) {
+        return path != null && (path.equals("@deps") || path.startsWith(PREFIX));
+    }
 
     /** 只索引类型声明与包描述，源码与映射文件对查 API 没有用，还占扫描预算。 */
     private static final Set<String> SCANNED_EXTENSIONS = Set.of("ts", "mts", "json");
@@ -46,6 +60,9 @@ public final class DependencyDocs {
     }
 
     public String read(String path) {
+        if (!available()) {
+            return UNAVAILABLE;
+        }
         Path target;
         try {
             target = resolve(path);
@@ -56,17 +73,36 @@ public final class DependencyDocs {
             return "依赖里没有这个文件：" + PREFIX + relative(path);
         }
         try {
-            String content = Files.readString(target, StandardCharsets.UTF_8);
-            return content.length() > maxReadChars
-                    ? "文件过大，只返回前 " + maxReadChars + " 字符：\n"
-                    + content.substring(0, maxReadChars)
-                    : content;
+            return readCapped(target);
         } catch (IOException ex) {
             return "读取失败：" + ex.getMessage();
         }
     }
 
+    /** 依赖声明可能有几 MB，只读到上限附近，不把整份文件解码进内存。 */
+    private String readCapped(Path target) throws IOException {
+        try (Reader reader = Files.newBufferedReader(target, StandardCharsets.UTF_8)) {
+            char[] buffer = new char[maxReadChars + 1];
+            int total = 0;
+            while (total < buffer.length) {
+                int read = reader.read(buffer, total, buffer.length - total);
+                if (read < 0) {
+                    break;
+                }
+                total += read;
+            }
+            if (total <= maxReadChars) {
+                return new String(buffer, 0, total);
+            }
+            return "文件过大，只返回前 " + maxReadChars + " 字符：\n"
+                    + new String(buffer, 0, maxReadChars);
+        }
+    }
+
     public String list(String dir) {
+        if (!available()) {
+            return UNAVAILABLE;
+        }
         Path target;
         try {
             target = baseDir(dir);
@@ -90,7 +126,7 @@ public final class DependencyDocs {
 
     public String search(String query, String dir) {
         if (!available()) {
-            return "当前应用没有可查的依赖声明";
+            return UNAVAILABLE;
         }
         Path base;
         try {
@@ -104,7 +140,8 @@ public final class DependencyDocs {
         List<Path> candidates = new ArrayList<>();
         try (Stream<Path> paths = Files.walk(base)) {
             paths.filter(Files::isRegularFile)
-                    .filter(path -> SCANNED_EXTENSIONS.contains(extension(path)))
+                    .filter(path -> SCANNED_EXTENSIONS.contains(
+                            FilePaths.extension(path.toString())))
                     .sorted()
                     .limit(MAX_SCANNED_FILES)
                     .forEach(candidates::add);
@@ -130,21 +167,14 @@ public final class DependencyDocs {
                 continue;
             }
             String label = PREFIX + relative(root.relativize(file).toString());
-            String[] lines = content.split("\n", -1);
-            for (int i = 0; i < lines.length; i++) {
-                if (!lines[i].contains(query)) {
-                    continue;
-                }
-                if (matched >= maxSearchResults) {
-                    return appendLimit(hits).toString();
-                }
-                matched++;
-                int from = Math.max(0, i - searchContextLines);
-                int to = Math.min(lines.length - 1, i + searchContextLines);
-                for (int j = from; j <= to; j++) {
-                    hits.append(label).append(':').append(j + 1).append(": ")
-                            .append(lines[j].stripTrailing()).append('\n');
-                }
+            TextSearch.Result result = TextSearch.scan(label, content, query,
+                    searchContextLines, maxSearchResults - matched);
+            matched += result.matched();
+            hits.append(result.text());
+            if (result.truncated()) {
+                return hits.append("……命中超过 ").append(maxSearchResults)
+                        .append(" 处，只显示前 ").append(maxSearchResults)
+                        .append(" 处；请把 dir 缩小到具体包或子目录\n").toString();
             }
         }
         if (matched == 0) {
@@ -153,11 +183,6 @@ public final class DependencyDocs {
         return hits.toString().stripTrailing();
     }
 
-    private StringBuilder appendLimit(StringBuilder hits) {
-        return hits.append("……命中超过 ").append(maxSearchResults)
-                .append(" 处，只显示前 ").append(maxSearchResults)
-                .append(" 处；请把 dir 缩小到具体包或子目录\n");
-    }
 
     private Path baseDir(String dir) {
         if (dir == null || dir.isBlank() || dir.trim().equals("@deps")) {
@@ -168,7 +193,7 @@ public final class DependencyDocs {
 
     private Path resolve(String raw) {
         if (!available()) {
-            throw new IllegalArgumentException("当前应用没有可查的依赖声明");
+            throw new IllegalArgumentException(UNAVAILABLE);
         }
         String path = raw == null ? "" : raw.trim().replace('\\', '/');
         if (path.startsWith(PREFIX)) {
@@ -192,11 +217,5 @@ public final class DependencyDocs {
 
     private static String relative(String raw) {
         return raw.replace('\\', '/');
-    }
-
-    private static String extension(Path path) {
-        String name = path.getFileName().toString();
-        int dot = name.lastIndexOf('.');
-        return dot < 0 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT);
     }
 }
