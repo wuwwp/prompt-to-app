@@ -49,18 +49,27 @@ const requirement = requirementFile
 
 let evidence = `工作区状态：\n${status || '（干净）'}`;
 if (withTests) {
+  let output;
+  let exitCode;
   try {
-    const output = execFileSync('mvn', ['-q', 'test'], {
-      cwd: join(root, 'backend'),
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-      shell: true,
-    });
-    evidence += `\n\nmvn test 尾部：\n${output.slice(-4000)}`;
+    output = String(
+      execFileSync('mvn', ['test'], {
+        cwd: join(root, 'backend'),
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
+        shell: true,
+      }),
+    );
+    exitCode = 0;
   } catch (error) {
-    const output = `${error.stdout ?? ''}${error.stderr ?? ''}`;
-    evidence += `\n\nmvn test 失败，尾部输出：\n${output.slice(-6000)}`;
+    output = `${error.stdout ?? ''}${error.stderr ?? ''}`;
+    exitCode = error.status ?? 1;
   }
+  // surefire 的汇总行在最后，单独摘出来，审查单本身就能证明绿没绿
+  const summaries = [...output.matchAll(/Tests run: \d+, Failures: \d+, Errors: \d+, Skipped: \d+/g)];
+  const summary = summaries.length > 0 ? summaries[summaries.length - 1][0] : '（没有找到 Tests run 汇总行）';
+  evidence += `\n\nmvn test：${summary}；退出码 ${exitCode}`;
+  evidence += `\n\nmvn test 尾部：\n${exitCode === 0 ? output.slice(-4000) : output.slice(-6000)}`;
 }
 
 const date = new Date().toISOString().slice(0, 10);

@@ -217,13 +217,19 @@ public class EditAgent {
                             "动作不合法：" + ex.getMessage()));
                     continue;
                 }
-                String observation = execute(workspace, action, tools);
+                String observation;
+                if (EditAction.PLAN.equals(action.action()) && !withPlan) {
+                    // 声明层已经藏掉 plan，这里挡住手滑硬调：编辑/修复循环不接受工程契约
+                    observation = "当前流程不提供 plan；直接读文件开始实现";
+                } else {
+                    observation = execute(workspace, action, tools);
+                }
                 log.info("edit step {} tool={} action={}", steps, call.name(), action.action());
                 log.debug("edit step detail: action={} observation={}", action,
                         clip(observation, 160));
                 results.add(new ToolResult(call.id(), call.name(),
                         clip(observation, maxObservation)));
-                if (EditAction.PLAN.equals(action.action())) {
+                if (withPlan && EditAction.PLAN.equals(action.action())) {
                     contract = action.content();
                 }
                 if (EditAction.FINISH.equals(action.action())) {

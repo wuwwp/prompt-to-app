@@ -137,6 +137,20 @@ class EditAgentTest {
     }
 
     @Test
+    void planIsRejectedWhenTheLoopHasNoPlanTool() {
+        RecordingGateway gateway = new RecordingGateway(
+                reply(call("plan", "{\"routes\":[{\"path\":\"/\",\"name\":\"home\"}],"
+                        + "\"pages\":[{\"name\":\"首页\"}]}")),
+                reply(call("finish", "{}")));
+
+        run(gateway, Map.of("index.html", "<h1>旧文字</h1>"));
+
+        assertThat(firstToolOutput(gateway, 1, "plan")).contains("当前流程不提供 plan");
+        assertThat(gateway.histories.get(1).stream().map(ToolExchange::userMessage))
+                .noneMatch(message -> message != null && message.contains("工程契约"));
+    }
+
+    @Test
     void checkSaysItIsUnavailableWhenTheTaskCannotTypecheck() {
         RecordingGateway gateway = new RecordingGateway(
                 reply(call("check", "{}")),
@@ -149,8 +163,12 @@ class EditAgentTest {
 
     /** 第 turn 轮的工具结果里，check 那一条的输出。 */
     private static String firstCheckOutput(RecordingGateway gateway, int turn) {
+        return firstToolOutput(gateway, turn, "check");
+    }
+
+    private static String firstToolOutput(RecordingGateway gateway, int turn, String name) {
         return gateway.histories.get(turn).getLast().results().stream()
-                .filter(result -> "check".equals(result.name()))
+                .filter(result -> name.equals(result.name()))
                 .map(ModelGateway.ToolResult::output)
                 .findFirst()
                 .orElseThrow();

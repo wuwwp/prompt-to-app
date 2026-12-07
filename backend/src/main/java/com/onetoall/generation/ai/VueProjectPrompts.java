@@ -95,7 +95,7 @@ public final class VueProjectPrompts {
                 查 @deps/ 下这个版本的真实类型声明，按声明改。
                 不要新增、删除或改名路由；页面跳转保持与路由表一致，优先用具名跳转。
                 不要修改 package.json、vite.config.ts、tsconfig.json、index.html、src/main.ts。
-                改完先调用 check 自查，没有类型错误再调用 finish。
+                改完先调用 check 自查，没有类型错误再调用 finish；工具列表里没有 check 就直接 finish。
                 """);
         return prompt.toString();
     }

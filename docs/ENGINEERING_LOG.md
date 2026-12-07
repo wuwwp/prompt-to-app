@@ -321,7 +321,7 @@
 
 **现象**：`/simplify` 那轮重构（去重、抽公共方法）自测 179 个测试全绿、行为"等价"，但交给全新上下文的审查单后被打回：`EditTools` 的 `check` 描述改成「整个工程」，`VueProjectPrompts` 第 53 行仍写「当前文件」；同时 `TextSearch` 的 `shown` 去重让 `@deps/` 搜索不再重复输出重叠上下文行——两处都是模型可见行为的变更，且都没有测试断言。
 **原因**：工具描述与工具输出属于模型契约，和代码行为是两条线；"测试全绿"只证明代码没坏，不证明契约没变。这两处变更发生在重构顺手之间，作者视角看不到，独立审查才对比得出来。
-**方案**：提示词与工具描述统一为「整个工程」；`@deps/` 去重保留（信息相同，只去掉重复行）并补 `TextSearchTest`；`EditToolsTest` 断言 `plan` 在首位、`finish` 在末位、`check` 在 `finish` 之前、`read_file` 提到 `@deps`。工具声明顺序确定为契约顺序（原先 `plan` 排在 `finish` 之后）。
+**方案**：提示词与工具描述统一为「整个工程」；`@deps/` 去重保留（信息相同，只去掉重复行）并补 `TextSearchTest`；`EditToolsTest` 断言 `finish` 在末位、`check` 在 `finish` 之前、`read_file` 提到 `@deps`。随后第二轮审查又发现 `plan` 在编辑/修复循环里也会被声明并首位置顶，于是改成只在 Vue 首次生成时声明（`EditAgentRequest.plan`），编辑与修复循环不出现 `plan`，声明层与调度层各挡一次。
 **验证**：追加 6 个用例，185 个后端测试通过；`cd backend && mvn test` 跑出 `BUILD SUCCESS`。
 
 ## 2. 业务流程（主要模块）
