@@ -31,6 +31,7 @@ OneToAll（一生万物）：用自然语言生成可运行网页应用，支持
 | `docs/API.md` / `docs/DATABASE.md` | 改接口或表 | 对应节 |
 | `docs/DESIGN.md` | 改前端界面 | 全部 |
 | `docs/REVIEW.md` | 把改动交给独立审查前 | 输出格式、五条硬规则 |
+| `docs/EVALS.md` | 跑评测、看生成质量与成本数据 | 全部 |
 | `docs/internal/env.md` | 环境、端口与凭据 | 全部（不入库） |
 
 ## 架构不变量
@@ -102,6 +103,7 @@ OneToAll（一生万物）：用自然语言生成可运行网页应用，支持
 - 审查标准与输出格式以 `docs/REVIEW.md` 为准（插件把它当 guidance 读）；审查者只读、不跑测试，测试由我在对话里跑完再交付
 - 方案讨论完后说「审一下方案」时执行 `/review-plan`（不带文件时直接读当前对话，插件源码在 `D:\dsh-plugins\dsh-plan-review`）：报告写 `.review/`，结论自动回传；不要让主代理自审方案
 - 确定性逻辑用单元测试驱动；模型交互用固定样例做契约测试；生成质量由评测集衡量，代码中不对模型输出写断言
+- 评测与性能对比的数据必须写进 `docs/EVALS.md`：用例、结果、步数、耗时、token、这次改了什么；原始 jsonl 留在 `scripts/eval/.eval/` 不入库
 - 模型调用返回额度不足或欠费错误时，立即告知用户
 - 默认模型 `qwen3.8-flash`（`ONETOALL_AI_MODEL` 可换），请求固定带 `enable_thinking=false`，思考 token 也计费且生成代码用不上
 
@@ -118,3 +120,17 @@ cd backend && bash run-local.sh # 启动后端，完整运行说明见 README.md
 - 功能、接口、表结构、部署变化后同步对应文档：模块文档只写现状，历史与踩坑进 `ENGINEERING_LOG.md`
 - 阶段结束：勾选 `REQUIREMENTS.md` §4、更新 `ROADMAP.md`、在 `STATUS.md` 写交接、追加 `ENGINEERING_LOG.md`；完成后提示用户执行 `/compact`
 - 非显而易见的问题按「现象 → 原因 → 方案 → 验证」进 `ENGINEERING_LOG.md`；性能优化写 `PERFORMANCE.md`；被纠正后把可复用的规则补进本文件，失效的规则删掉
+
+## Agent skills
+
+### Issue tracker
+
+本仓库使用 GitHub Issues 跟踪工作。见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+本仓库使用默认的五个分诊标签。见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+本仓库采用单一领域上下文。见 `docs/agents/domain.md`。

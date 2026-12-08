@@ -72,15 +72,15 @@ public class PlaywrightRuntimeChecker implements RuntimeChecker {
             page.onConsoleMessage(message -> collectConsole(message, errors, scope[0]));
             page.onPageError(error -> addError(errors, scoped(scope[0], "JS 异常：" + error)));
             navigate(page, url);
-            if (!hasVisibleText(page)) {
-                addError(errors, "页面没有可见内容");
+            if (!waitForVisibleText(page)) {
+                addError(errors, "页面没有可见内容" + contentHint(page));
             }
             // 逐个打开产物声明的路由：只开首页时，详情页/表单页里的白屏与异常根本不会被发现
             for (String path : runtimeRoutes(routes)) {
                 scope[0] = "路由 " + path + "：";
                 navigate(page, url + "#" + path);
-                if (!hasVisibleText(page)) {
-                    addError(errors, scope[0] + "没有可见内容（页面白屏或组件渲染失败）");
+                if (!waitForVisibleText(page)) {
+                    addError(errors, scope[0] + "没有可见内容（页面白屏或组件渲染失败）" + contentHint(page));
                 }
             }
             scope[0] = null;

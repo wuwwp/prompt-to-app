@@ -30,3 +30,6 @@ tmp/
 .playwright-mcp/
 # 代码审查插件的本地状态与报告（不入库）
 .review/
+
+# 评测的原始结果（结论与数据进 docs/EVALS.md）
+scripts/eval/.eval/

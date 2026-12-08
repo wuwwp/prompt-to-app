@@ -29,7 +29,7 @@ async function api(path, init = {}) {
   let body = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = text; }
   if (!res.ok) throw new Error(`${init.method ?? 'GET'} ${path} -> ${res.status} ${JSON.stringify(body)}`);
-  return body;
+  return body && typeof body === 'object' && 'data' in body ? body.data : body;
 }
 
 async function ensureAccount() {
@@ -100,7 +100,8 @@ async function runCase(spec) {
     instruction: discussion.instruction ?? spec.prompt,
     discussionMessageId: discussion.messageId
   });
-  const final = await waitTask(task.taskId);
+  if (!task?.id) throw new Error(`建任务失败：${JSON.stringify(task)}`);
+  const final = await waitTask(task.id);
   return {
     case: spec.id,
     appId: app.id,
