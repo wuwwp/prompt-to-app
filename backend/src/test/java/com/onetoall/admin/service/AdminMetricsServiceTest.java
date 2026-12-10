@@ -50,6 +50,22 @@ class AdminMetricsServiceTest {
     }
 
     @Test
+    void includesClarificationCostsOnDaysWithoutTasks() {
+        LocalDate day = LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"));
+        TaskStatsRow call = new TaskStatsRow();
+        call.setDay(day);
+        call.setPromptTokens(500);
+        call.setCompletionTokens(100);
+        call.setCost(new BigDecimal("0.00018"));
+        when(mapper.modelUsage(day, day)).thenReturn(List.of(call));
+
+        var summary = service.overview(1).summary();
+        assertThat(summary.total()).isZero();
+        assertThat(summary.tokens()).isEqualTo(600);
+        assertThat(summary.cost()).isEqualByComparingTo("0.00018");
+    }
+
+    @Test
     void clampsTheWindowToThirtyDays() {
         when(mapper.dailyStats(any(), any(), any(), any(), any())).thenReturn(List.of());
 

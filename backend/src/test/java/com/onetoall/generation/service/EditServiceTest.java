@@ -87,7 +87,7 @@ class EditServiceTest {
                 chatService, editAgent, new StaticChecker(), runtimeChecker,
                 mock(com.onetoall.generation.vue.VueArtifactPipeline.class),
                 new PreviewTokenService(properties), mock(TaskRuntime.class),
-                objectMapper);
+                objectMapper, GenerationServiceTest.acceptanceStub());
 
         task = new GenerationTask();
         task.setId(7L);
@@ -177,7 +177,7 @@ class EditServiceTest {
                 new StaticChecker(), runtimeChecker,
                 mock(com.onetoall.generation.vue.VueArtifactPipeline.class),
                 new PreviewTokenService(tight), mock(TaskRuntime.class),
-                objectMapper);
+                objectMapper, GenerationServiceTest.acceptanceStub());
         when(modelGateway.completeWithTools(anyString(), anyString(), any(), any())).thenReturn(
                 tools(call("read_file", "{\"path\":\"index.html\"}")));
 

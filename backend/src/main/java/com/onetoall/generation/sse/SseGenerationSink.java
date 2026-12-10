@@ -70,6 +70,12 @@ public class SseGenerationSink implements GenerationSink {
     }
 
     @Override
+    public void acceptance(boolean repairing) {
+        flushDelta();
+        emit("acceptance", Map.of("repairing", repairing));
+    }
+
+    @Override
     public void done(Map<String, Object> data) {
         flushDelta();
         emit("done", data);

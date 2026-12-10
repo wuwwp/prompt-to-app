@@ -84,7 +84,7 @@ class GenerationServiceTest {
                 mock(com.onetoall.generation.vue.VueBuildService.class),
                 mock(com.onetoall.generation.vue.VueArtifactPipeline.class),
                 editAgent,
-                mock(TaskRuntime.class), properties, runtimeCheck, objectMapper);
+                mock(TaskRuntime.class), properties, runtimeCheck, objectMapper, acceptanceStub());
 
         App app = new App();
         app.setId(1L);
@@ -100,6 +100,14 @@ class GenerationServiceTest {
         task.setAppId(1L);
         task.setUserId(2L);
         task.setStatus(GenerationTask.STATUS_RUNNING);
+    }
+
+    static AcceptanceService acceptanceStub() {
+        var acceptance = mock(AcceptanceService.class);
+        when(acceptance.verify(any(), anyString(), any(), anyInt(), any())).thenAnswer(invocation ->
+                new AcceptanceService.Result(invocation.getArgument(2),
+                        com.onetoall.generation.runtime.AcceptanceReport.unavailable("测试"), 0, 0, 0, 0, ""));
+        return acceptance;
     }
 
     @Test

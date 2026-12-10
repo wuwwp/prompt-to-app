@@ -24,10 +24,10 @@ class DiscussionPromptsTest {
     }
 
     @Test
-    void newAppsWaitForUserConfirmationButEditsCanGoDirectly() {
+    void clearRequestsGoDirectlyToGeneration() {
         assertThat(DiscussionPrompts.SYSTEM)
                 .contains("新建应用")
-                .contains("只有用户确认")
+                .contains("要求清楚就直接 generate")
                 .contains("已有应用的修改")
                 .contains("直接 generate");
     }

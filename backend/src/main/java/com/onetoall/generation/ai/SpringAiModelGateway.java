@@ -23,6 +23,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -54,12 +55,15 @@ public class SpringAiModelGateway implements ModelGateway {
     private final Duration timeout;
     private final double temperature;
     private final int maxOutputTokens;
+    private final ModelBudget budget;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     public SpringAiModelGateway(ObjectProvider<ChatClient.Builder> builderProvider,
                                 ObjectProvider<ChatModel> chatModelProvider,
                                 AppProperties properties,
                                 @Value("${spring.ai.openai.chat.options.model:qwen3.8-flash}")
-                                String primaryModel) {
+                                String primaryModel, ModelBudget budget) {
+        this.budget = budget;
         ChatClient.Builder builder = builderProvider.getIfAvailable();
         this.chatClient = builder == null ? null : builder.build();
         // 原生工具调用直接走 ChatModel：ChatClient 默认会挂工具执行顾问，把执行权交给框架
@@ -146,12 +150,14 @@ public class SpringAiModelGateway implements ModelGateway {
                     "模型服务未配置，请检查 ONETOALL_AI_API_KEY");
         }
         StringBuilder content = new StringBuilder();
-        AtomicInteger promptTokens = new AtomicInteger();
-        AtomicInteger completionTokens = new AtomicInteger();
+        AtomicInteger promptTokens = new AtomicInteger(-1);
+        AtomicInteger completionTokens = new AtomicInteger(-1);
         boolean[] truncated = {false};
+        int outputLimit = stage == ReasoningStage.VERIFY ? Math.min(maxOutputTokens, 4_096) : maxOutputTokens;
+        var hold = budget.reserve(model, stage.name(), inputBound(system, user, List.of(), List.of()), outputLimit);
         try {
             chatClient.prompt()
-                    .options(options(model, stage))
+                    .options(options(model, stage, hold.outputLimit()))
                     .system(system)
                     .user(user)
                     .stream()
@@ -172,7 +178,8 @@ public class SpringAiModelGateway implements ModelGateway {
         } catch (RuntimeException ex) {
             throw translate(ex);
         }
-        return new ModelReply(content.toString(), promptTokens.get(), completionTokens.get(),
+        budget.settle(hold, promptTokens.get(), completionTokens.get());
+        return new ModelReply(content.toString(), Math.max(0, promptTokens.get()), Math.max(0, completionTokens.get()),
                 model, truncated[0]);
     }
 
@@ -220,14 +227,16 @@ public class SpringAiModelGateway implements ModelGateway {
             }
         }
         ChatResponse response;
+        var hold = budget.reserve(model, "TOOLS", inputBound(system, user, history, tools), maxOutputTokens);
         try {
-            response = chatModel.call(new Prompt(messages, toolOptions(model, tools)));
+            response = chatModel.call(new Prompt(messages, toolOptions(model, tools, hold.outputLimit())));
         } catch (RuntimeException ex) {
             throw translate(ex);
         }
-        AtomicInteger promptTokens = new AtomicInteger();
-        AtomicInteger completionTokens = new AtomicInteger();
+        AtomicInteger promptTokens = new AtomicInteger(-1);
+        AtomicInteger completionTokens = new AtomicInteger(-1);
         collectUsage(response, promptTokens, completionTokens);
+        budget.settle(hold, promptTokens.get(), completionTokens.get());
         List<ToolCall> calls = new ArrayList<>();
         if (response != null && response.getResult() != null
                 && response.getResult().getOutput() != null
@@ -237,15 +246,22 @@ public class SpringAiModelGateway implements ModelGateway {
                 calls.add(new ToolCall(call.id(), call.name(), call.arguments()));
             }
         }
-        return new ToolReply(textOf(response), calls, promptTokens.get(),
-                completionTokens.get(), model, isTruncated(response));
+        return new ToolReply(textOf(response), calls, Math.max(0, promptTokens.get()),
+                Math.max(0, completionTokens.get()), model, isTruncated(response));
     }
 
-    private OpenAiChatOptions toolOptions(String model, List<ToolDescriptor> tools) {
+    // UTF-8 字节数保守覆盖文本分词，并为消息包装和工具协议留量。
+    static int inputBound(String system, String user, List<ToolExchange> history, List<ToolDescriptor> tools) {
+        int bytes = JSON.writeValueAsBytes(java.util.Arrays.asList(system, user, history, tools)).length;
+        return Math.addExact(1024, Math.multiplyExact(bytes, 2));
+    }
+
+    private OpenAiChatOptions toolOptions(String model, List<ToolDescriptor> tools, int outputLimit) {
         return OpenAiChatOptions.builder()
                 .model(model)
                 .temperature(temperature)
-                .maxCompletionTokens(maxOutputTokens)
+                .maxRetries(0)
+                .maxCompletionTokens(outputLimit)
                 .timeout(timeout)
                 .extraBody(extraBody(ReasoningStage.REPAIR))
                 // 思考模式不支持 tool_choice=required，保持默认的 auto
@@ -313,11 +329,12 @@ public class SpringAiModelGateway implements ModelGateway {
         throw new GenerationException("MODEL_UNAVAILABLE", "模型服务暂不可用，请稍后重试");
     }
 
-    private OpenAiChatOptions.Builder options(String model, ReasoningStage stage) {
+    private OpenAiChatOptions.Builder options(String model, ReasoningStage stage, int outputLimit) {
         return OpenAiChatOptions.builder()
                 .model(model)
                 .temperature(temperature)
-                .maxCompletionTokens(maxOutputTokens)
+                .maxRetries(0)
+                .maxCompletionTokens(outputLimit)
                 .streamUsage(true)
                 .extraBody(extraBody(stage));
     }

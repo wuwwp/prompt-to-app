@@ -11,6 +11,7 @@ import com.onetoall.config.AppProperties;
 import com.onetoall.generation.ai.DiscussionPrompts;
 import com.onetoall.generation.ai.DiscussionReply;
 import com.onetoall.generation.ai.ModelGateway;
+import com.onetoall.generation.ai.ModelBudget;
 import com.onetoall.generation.ai.ReasoningStage;
 import com.onetoall.generation.dto.DiscussionRequest;
 import com.onetoall.generation.dto.DiscussionVO;
@@ -41,6 +42,7 @@ public class DiscussionService {
     private final ChatService chatService;
     private final TaskService taskService;
     private final ModelGateway modelGateway;
+    private final ModelBudget budget;
     private final QuotaService quotaService;
     private final InputGuard inputGuard;
     private final AppProperties properties;
@@ -64,7 +66,7 @@ public class DiscussionService {
         List<String> context = recentContext(appId);
         // 先预扣再落消息：余额不足时用户看到的是一条明确的配额提示，不会留下半轮对话
         int reserved = quotaService.reserveDiscussion(principal.id());
-        try {
+        try (var scope = budget.open(appId, null)) {
             ChatMessage userMessage = chatService.addAndReturn(appId, principal.id(),
                     ChatMessage.ROLE_USER, message, null, null);
             ModelGateway.ModelReply reply = modelGateway.complete(
@@ -75,6 +77,7 @@ public class DiscussionService {
             int promptTokens = reply.promptTokens();
             int completionTokens = reply.completionTokens();
             String model = reply.model();
+            BigDecimal cost = ModelBudget.costOf(reply);
             DiscussionReply outcome = DiscussionReply.parseOrNull(reply.content(), objectMapper);
             if (outcome == null) {
                 // 格式不对时让模型按约定重写一次，不在代码里猜字段
@@ -84,6 +87,7 @@ public class DiscussionService {
                         ReasoningStage.DISCUSSION);
                 promptTokens += repaired.promptTokens();
                 completionTokens += repaired.completionTokens();
+                cost = cost.add(ModelBudget.costOf(repaired));
                 if (repaired.model() != null && !repaired.model().isBlank()) {
                     model = repaired.model();
                 }
@@ -101,7 +105,7 @@ public class DiscussionService {
             }
             ChatMessage assistant = chatService.addAssistant(appId, principal.id(),
                     outcome.reply(), promptTokens, completionTokens,
-                    cost(promptTokens, completionTokens), model, outcome.action());
+                    cost, model, outcome.action());
             quotaService.settleDiscussion(principal.id(), reserved,
                     promptTokens, completionTokens);
             return new DiscussionVO(outcome.reply(), outcome.action(), outcome.instruction(),
@@ -133,11 +137,4 @@ public class DiscussionService {
         return rows;
     }
 
-    private BigDecimal cost(int promptTokens, int completionTokens) {
-        AppProperties.Metrics prices = properties.metrics();
-        return com.onetoall.metrics.TokenCost.estimate(
-                prices == null ? null : prices.inputPricePer1k(),
-                prices == null ? null : prices.outputPricePer1k(),
-                promptTokens, completionTokens);
-    }
 }

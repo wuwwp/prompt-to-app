@@ -230,6 +230,13 @@ public class TaskService {
                 .set(GenerationTask::getProgress, Math.clamp(progress, 0, 100)));
     }
 
+    public void recordAcceptance(Long taskId, com.onetoall.generation.runtime.AcceptanceReport report) {
+        taskMapper.update(null, Wrappers.<GenerationTask>lambdaUpdate()
+                .eq(GenerationTask::getId, taskId)
+                .eq(GenerationTask::getStatus, GenerationTask.STATUS_RUNNING)
+                .set(GenerationTask::getAcceptanceReport, objectMapper.writeValueAsString(report)));
+    }
+
     public void markSucceeded(Long taskId, int promptTokens, int completionTokens) {
         finish(taskId, GenerationTask.STATUS_SUCCEEDED, promptTokens, completionTokens, "", 100);
     }

@@ -49,6 +49,7 @@ public class EditService {
     private final PreviewTokenService previewTokenService;
     private final TaskRuntime taskRuntime;
     private final ObjectMapper objectMapper;
+    private final AcceptanceService acceptance;
 
     public void run(GenerationTask task, GenerationSink sink) {
         Long taskId = task.getId();
@@ -143,6 +144,15 @@ public class EditService {
                             "页面运行检查未通过：" + String.join("；", runtime.errors()));
                 }
             }
+            var verified = acceptance.verify(task, instruction, finalFiles, repairRounds, sink);
+            finalFiles = verified.files();
+            agentSteps += verified.steps();
+            repairRounds += verified.rounds();
+            promptTokens += verified.promptTokens();
+            completionTokens += verified.completionTokens();
+            if (verified.model() != null && !verified.model().isBlank()) {
+                model = verified.model();
+            }
             taskService.updateProgress(taskId, 90);
 
             for (String path : changedPaths(vue, result.changedFiles())) {
@@ -159,7 +169,7 @@ public class EditService {
                     finalFiles, VersionService.SOURCE_EDIT);
             succeeded = true;
             taskSupport.addAssistant(appId, task.getUserId(),
-                    summary(version), taskId);
+                    "预览 v" + version.getVersionNo() + " 已就绪。" + verified.report().summary() + "。", taskId);
             chatService.attachVersion(taskId, version.getVersionNo());
 
             taskService.recordExecution(taskId, model, agentSteps, repairRounds);
@@ -251,10 +261,6 @@ public class EditService {
             }
         }
         return paths;
-    }
-
-    private String summary(AppVersion version) {
-        return "已经改好了，版本 v" + version.getVersionNo() + "。可以看右侧预览确认效果。";
     }
 
     private void fail(GenerationTask task, GenerationSink sink, String code, String message,

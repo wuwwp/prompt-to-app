@@ -65,8 +65,13 @@ public class VueArtifactPipeline {
     }
 
     public Result run(Request request) {
+        return run(request, List.of(), Math.max(0, runtimeCheckProperties.maxRepairRounds()));
+    }
+
+    public Result run(Request request, List<String> reportedFailures, int maxRounds) {
         Map<String, String> sources = request.sources();
         List<String> errors = checkSources(sources);
+        if (errors.isEmpty()) errors = reportedFailures;
         request.sink().check(errors.isEmpty(), errors);
 
         int steps = 0;
@@ -74,7 +79,6 @@ public class VueArtifactPipeline {
         int promptTokens = 0;
         int completionTokens = 0;
         String model = "";
-        int maxRounds = Math.max(0, runtimeCheckProperties.maxRepairRounds());
         if (!errors.isEmpty() && maxRounds == 0) {
             throw new Failed("CHECK_FAILED", String.join("；", errors), steps, rounds);
         }

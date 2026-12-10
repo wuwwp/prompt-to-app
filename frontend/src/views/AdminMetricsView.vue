@@ -54,7 +54,7 @@ onMounted(load)
       <p class="eyebrow">ADMIN · METRICS</p>
       <h1 class="serif">近 {{ DAYS }} 天运行概览</h1>
       <p class="lede muted">
-        数字来自任务表，和评测使用同一份数据；成本按配置单价估算。
+        任务统计来自执行记录，模型用量与费用来自调用记录。
       </p>
     </section>
 
@@ -136,8 +136,8 @@ onMounted(load)
       </section>
 
       <p class="pricing muted">
-        单价：输入 {{ data.pricing.inputPricePer1k }} 元 / 千 token，输出
-        {{ data.pricing.outputPricePer1k }} 元 / 千 token。
+        模型费用按调用日、实际用量和模型阶梯原价估算，包含需求澄清。旧任务按输入
+        {{ data.pricing.inputPricePer1k }} 元 / 千 token、输出 {{ data.pricing.outputPricePer1k }} 元 / 千 token 估算。
       </p>
     </template>
   </div>

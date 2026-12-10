@@ -7,6 +7,7 @@ import ChatPanel from '../components/workspace/ChatPanel.vue'
 import StagePanel from '../components/workspace/StagePanel.vue'
 import VersionPanel from '../components/workspace/VersionPanel.vue'
 import DeployPanel from '../components/workspace/DeployPanel.vue'
+import AcceptancePanel from '../components/workspace/AcceptancePanel.vue'
 import StatusDot from '../components/StatusDot.vue'
 import type { ElementSelection } from '../api/generation'
 import { useAppWorkspace } from '../composables/useAppWorkspace'
@@ -17,6 +18,7 @@ const router = useRouter()
 const instruction = ref('')
 const versionsOpen = ref(false)
 const deployOpen = ref(false)
+const acceptanceOpen = ref(false)
 
 const {
   app,
@@ -27,6 +29,7 @@ const {
   messages,
   nextCursor,
   versions,
+  latestTask,
   previewUrl,
   previewVersion,
   pendingUserText,
@@ -110,6 +113,9 @@ onMounted(async () => {
           {{ versions.length }} 个版本 · {{ fileCount }} 个文件 · {{ formatDateTime(app.updatedAt) }}
         </span>
         <a-button size="small" type="text" @click="versionsOpen = true">版本</a-button>
+        <a-button size="small" type="text" :disabled="!latestTask" @click="acceptanceOpen = true">
+          功能验收
+        </a-button>
         <a-button size="small" type="text" :disabled="versions.length === 0" @click="deployOpen = true">
           发布
         </a-button>
@@ -153,6 +159,7 @@ onMounted(async () => {
         @rolled-back="onRolledBack"
       />
       <DeployPanel v-model:visible="deployOpen" :app-id="app.id" :versions="versions" />
+      <AcceptancePanel v-model:visible="acceptanceOpen" :task="latestTask" :running="generating" />
     </template>
   </div>
 </template>

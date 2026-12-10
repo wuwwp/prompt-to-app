@@ -7,7 +7,7 @@
 ## 功能
 
 - 描述需求，生成多文件网页应用（HTML / CSS / JavaScript + Tailwind）
-- 生成过程流式可见；静态检查 + 浏览器运行检查，失败自动修复一轮
+- 生成过程流式可见，工作台展示浏览器功能验收步骤、结果和任务执行费用
 - 在预览中点选元素，用自然语言精确修改
 - 版本历史与一键回滚
 - 一键发布到应用固定地址，重新发布更新内容；支持下线
@@ -19,17 +19,17 @@ JDK 21 · Spring Boot 4.2 · Spring AI 2.1 · MyBatis-Plus · MySQL · Redis · 
 
 ## 项目状态
 
-阶段 3（部署发布）已完成：描述需求生成多文件网页应用，产物经过静态与浏览器运行检查；预览里点选元素即可局部修改，每次修改都是一个新版本，可对比上一版、随时回滚；发布到应用固定地址，支持下线与源码下载。编辑链路已改为模型工具循环（`docs/modules/EDITING.md`）。下一步是阶段 4（任务化与配额）。进度见 [docs/STATUS.md](docs/STATUS.md)，路线见 [docs/ROADMAP.md](docs/ROADMAP.md)。
+首版重构正在验证生成质量、模型成本和上线条件。当前进度见 [项目状态](docs/STATUS.md)，实施顺序见 [首版重构计划](docs/PLAN-platform-refactor.md)，复跑命令和结果见 [评测记录](docs/EVALS.md)。
 
 ## 文档
 
 - [总体架构](docs/ARCHITECTURE.md)
 - [技术栈](docs/TECH_STACK.md)
 - [模块设计：生成](docs/modules/GENERATION.md)、[编辑](docs/modules/EDITING.md)、[预览与发布](docs/modules/PUBLISHING.md)
-- [需求与验收](docs/REQUIREMENTS.md)
+- [首版需求与验收](docs/PLAN-platform-refactor.md)
 - [接口约定](docs/API.md)
 - [数据库设计](docs/DATABASE.md)
-- [路线图](docs/ROADMAP.md)
+- [历史路线图](docs/ROADMAP.md)
 - [工程记录](docs/ENGINEERING_LOG.md)
 - [性能记录](docs/PERFORMANCE.md)
 - [项目状态](docs/STATUS.md)

@@ -8,7 +8,9 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.PlaywrightException;
 import com.microsoft.playwright.Route;
+import com.microsoft.playwright.TimeoutError;
 import com.microsoft.playwright.options.WaitUntilState;
+import com.microsoft.playwright.options.ServiceWorkerPolicy;
 import com.onetoall.config.AppProperties;
 import com.onetoall.config.RuntimeCheckProperties;
 import com.onetoall.generation.preview.DraftPreviewStore;
@@ -25,6 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 
 /**
  * 用本机浏览器打开临时预览：收集控制台错误、未捕获异常和空页面。
@@ -47,7 +50,7 @@ public class PlaywrightRuntimeChecker implements RuntimeChecker {
     private boolean unavailable;
 
     @Override
-    public RuntimeReport check(Map<String, String> files, List<String> routes) {
+    public synchronized RuntimeReport check(Map<String, String> files, List<String> routes) {
         if (!runtimeCheck.enabled()) {
             return RuntimeReport.skipped("运行检查已关闭");
         }
@@ -99,6 +102,39 @@ public class PlaywrightRuntimeChecker implements RuntimeChecker {
         }
     }
 
+    /** 功能验收只访问这次检查的草稿。浏览器存储随上下文关闭而清除。 */
+    synchronized <T> T inIsolatedDraft(Map<String, String> files, Function<Page, T> run) {
+        if (!runtimeCheck.enabled() || !ensureBrowser()) {
+            throw new IllegalStateException("浏览器运行检查不可用");
+        }
+        String token = draftStore.put(files);
+        String url = draftStore.url(properties.preview().baseUrl(), token);
+        URI draft = URI.create(url);
+        try (BrowserContext context = browser.newContext(new Browser.NewContextOptions()
+                .setServiceWorkers(ServiceWorkerPolicy.BLOCK).setAcceptDownloads(false))) {
+            context.route("**/*", route -> {
+                URI target = URI.create(route.request().url()).normalize();
+                if ("GET".equals(route.request().method())
+                        && Objects.equals(draft.getScheme(), target.getScheme())
+                        && Objects.equals(draft.getAuthority(), target.getAuthority())
+                        && target.getRawPath().startsWith(draft.getRawPath())
+                        && !target.getRawPath().contains("%")) {
+                    route.resume();
+                } else {
+                    route.abort();
+                }
+            });
+            context.routeWebSocket("**/*", socket -> socket.close());
+            Page page = context.newPage();
+            page.setDefaultTimeout(1_500);
+            page.setDefaultNavigationTimeout(5_000);
+            page.navigate(url, new Page.NavigateOptions().setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
+            return run.apply(page);
+        } finally {
+            draftStore.remove(token);
+        }
+    }
+
     private void navigate(Page page, String url) {
         page.navigate(url, new Page.NavigateOptions()
                 .setWaitUntil(WaitUntilState.DOMCONTENTLOADED)
@@ -106,9 +142,18 @@ public class PlaywrightRuntimeChecker implements RuntimeChecker {
         page.waitForTimeout(800);
     }
 
-    private static boolean hasVisibleText(Page page) {
-        return (boolean) page.evaluate(
-                "() => !!(document.body && document.body.innerText.trim())");
+    private boolean waitForVisibleText(Page page) {
+        try {
+            page.waitForFunction("() => !!document.body?.innerText.trim()", null,
+                    new Page.WaitForFunctionOptions().setTimeout(runtimeCheck.timeoutSeconds() * 1000.0));
+            return true;
+        } catch (TimeoutError ex) {
+            return false;
+        }
+    }
+
+    private static String contentHint(Page page) {
+        return "（body 子元素数：" + page.locator("body > *").count() + "）";
     }
 
     private static List<String> runtimeRoutes(List<String> routes) {
@@ -202,7 +247,7 @@ public class PlaywrightRuntimeChecker implements RuntimeChecker {
     }
 
     @PreDestroy
-    public void close() {
+    public synchronized void close() {
         try {
             if (browser != null) {
                 browser.close();

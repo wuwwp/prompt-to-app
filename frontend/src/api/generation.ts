@@ -42,6 +42,15 @@ export interface TaskItem {
   status: 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled'
   progress: number
   errorMessage: string
+  cost: number
+  acceptanceReport: { checks: AcceptanceCheck[] } | null
+}
+
+export interface AcceptanceCheck {
+  requirement: string
+  status: 'PASSED' | 'FAILED' | 'UNVERIFIED'
+  steps: string[]
+  detail: string
 }
 
 export interface VersionItem {
@@ -120,6 +129,9 @@ export const discussionApi = {
 }
 
 export const taskApi = {
+  latest: (appId: number): Promise<TaskItem | null> =>
+    request<PageResult<TaskItem>>({ url: `/apps/${appId}/tasks`, method: 'get', params: { size: 1 } })
+      .then(page => page.items[0] ?? null),
   create: (
     appId: number,
     payload: TaskCreatePayload,

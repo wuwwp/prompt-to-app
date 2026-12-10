@@ -1,6 +1,7 @@
 package com.onetoall.generation.queue;
 
 import com.onetoall.config.AppProperties;
+import com.onetoall.generation.ai.ModelBudget;
 import com.onetoall.generation.entity.GenerationTask;
 import com.onetoall.generation.service.EditService;
 import com.onetoall.generation.service.GenerationService;
@@ -41,6 +42,7 @@ public class TaskConsumer {
     private static final Duration ALIVE_REFRESH = Duration.ofSeconds(20);
 
     private final TaskService taskService;
+    private final ModelBudget budget;
     private final QuotaService quotaService;
     private final GenerationService generationService;
     private final EditService editService;
@@ -118,7 +120,7 @@ public class TaskConsumer {
         ScheduledFuture<?> heartbeat = taskScheduler.scheduleWithFixedDelay(
                 () -> taskRuntime.markAlive(taskId),
                 Instant.now().plus(ALIVE_REFRESH), ALIVE_REFRESH);
-        try {
+        try (var scope = budget.open(task.getAppId(), taskId)) {
             GenerationSink sink = new SseGenerationSink(taskId, eventStore);
             if ("edit".equals(task.getType())) {
                 editService.run(task, sink);

@@ -26,6 +26,14 @@ public class GlobalExceptionHandler {
         return build(ex.getStatus(), ex.getCode(), ex.getMessage());
     }
 
+    @ExceptionHandler(GenerationException.class)
+    public ResponseEntity<ErrorResponse> handleGeneration(GenerationException ex) {
+        if ("MODEL_BUDGET".equals(ex.getCode())) {
+            return build(HttpStatus.TOO_MANY_REQUESTS, ex.getCode(), ex.getMessage());
+        }
+        return build(HttpStatus.BAD_GATEWAY, ex.getCode(), "模型服务暂不可用，请稍后重试");
+    }
+
     @ExceptionHandler(RateLimitExceededException.class)
     public ResponseEntity<ErrorResponse> handleRateLimit(RateLimitExceededException ex) {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)

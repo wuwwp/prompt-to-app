@@ -68,6 +68,7 @@ public class GenerationService {
     private final AppProperties appProperties;
     private final RuntimeCheckProperties runtimeCheckProperties;
     private final ObjectMapper objectMapper;
+    private final AcceptanceService acceptance;
 
     public void run(GenerationTask task, GenerationSink sink) {
         Long taskId = task.getId();
@@ -125,6 +126,17 @@ public class GenerationService {
             agentSteps += outcome.agentSteps();
             repairRounds += outcome.repairRounds();
 
+            String userRequest = chatService.requirementOf(taskId);
+            if (previous.isEmpty() && app.getInitPrompt() != null) {
+                userRequest = app.getInitPrompt() + "\n" + (userRequest == null ? "" : userRequest);
+            }
+            var verified = acceptance.verify(task, userRequest == null ? requirement : userRequest,
+                    files, repairRounds, sink);
+            files = verified.files();
+            agentSteps += verified.steps();
+            repairRounds += verified.rounds();
+            usage.add(verified.promptTokens(), verified.completionTokens(), verified.model());
+
             taskService.updateProgress(taskId, 90);
             // 检查可能跑了几十秒，保存前再看一眼用户是否已经取消
             ensureNotCanceled(taskId);
@@ -132,7 +144,8 @@ public class GenerationService {
             AppVersion version = versionService.save(appId, task.getUserId(), taskId, files,
                     VersionService.SOURCE_GENERATE);
             succeeded = true;
-            taskSupport.addAssistant(appId, task.getUserId(), summary(version), taskId);
+            taskSupport.addAssistant(appId, task.getUserId(),
+                    "预览 v" + version.getVersionNo() + " 已就绪。" + verified.report().summary() + "。", taskId);
             chatService.attachVersion(taskId, version.getVersionNo());
             abandonRetried(task, appId, version.getVersionNo());
 
@@ -449,11 +462,6 @@ public class GenerationService {
             merged.putIfAbsent(entry.getKey(), entry.getValue());
         }
         return merged;
-    }
-
-    private String summary(AppVersion version) {
-        return "已经生成好了，可以在右侧预览。版本 v" + version.getVersionNo()
-                + "；如果还要调整，直接告诉我要改什么。";
     }
 
     private void fail(GenerationTask task, GenerationSink sink, String code, String message,

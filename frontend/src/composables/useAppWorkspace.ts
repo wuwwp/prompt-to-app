@@ -41,6 +41,7 @@ export function useAppWorkspace() {
   const messages = ref<ChatMessageItem[]>([])
   const nextCursor = ref<string | null>(null)
   const versions = ref<VersionItem[]>([])
+  const latestTask = ref<Awaited<ReturnType<typeof taskApi.latest>>>(null)
   const previewUrl = ref('')
   const previewVersion = ref<number | null>(null)
   const pendingUserText = ref('')
@@ -73,13 +74,14 @@ export function useAppWorkspace() {
   const activeTaskId = ref<number | null>(null)
 
   async function fetchWorkspace(appId: number, keepPreview = false) {
-    const [detail, page, versionList, preview] = await Promise.all([
+    const [detail, page, versionList, preview, task] = await Promise.all([
       appApi.get(appId),
       chatApi.page(appId),
       versionApi.list(appId),
       keepPreview ? Promise.resolve(null) : versionApi.preview(appId).catch(() => null),
+      taskApi.latest(appId).catch(() => null),
     ])
-    return { detail, page, versionList, preview }
+    return { detail, page, versionList, preview, task }
   }
 
   function applyWorkspace(
@@ -91,6 +93,7 @@ export function useAppWorkspace() {
     pendingUserText.value = ''
     nextCursor.value = data.page.nextCursor
     versions.value = data.versionList
+    latestTask.value = data.task
     if (!keepPreview) {
       previewUrl.value = data.preview?.previewUrl ?? ''
       previewVersion.value = data.preview?.versionNo ?? null
@@ -151,6 +154,7 @@ export function useAppWorkspace() {
     starting.value = true
     try {
       const task = await taskApi.create(app.value.id, payload)
+      latestTask.value = task
       taskType.value = payload.type === 'edit' ? 'edit' : 'generate'
       resetGeneration()
       connect(task.id)
@@ -322,6 +326,11 @@ export function useAppWorkspace() {
       finishSuccess(data)
     })
 
+    es.addEventListener('acceptance', (event) => {
+      const data = JSON.parse((event as MessageEvent).data)
+      generation.statusText = data.repairing ? '正在修复未通过的功能…' : '正在用浏览器验证功能…'
+    })
+
     es.addEventListener('error', (event) => {
       const payload = (event as MessageEvent).data
       if (payload) {
@@ -339,7 +348,7 @@ export function useAppWorkspace() {
     stopGeneration()
     previewUrl.value = data.previewUrl
     previewVersion.value = data.versionNo
-    Message.success(`版本 v${data.versionNo} 已生成`)
+    Message.info(`预览 v${data.versionNo} 已就绪`)
     refreshAll(true)
   }
 
@@ -388,6 +397,7 @@ export function useAppWorkspace() {
     messages,
     nextCursor,
     versions,
+    latestTask,
     previewUrl,
     previewVersion,
     pendingUserText,

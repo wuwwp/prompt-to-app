@@ -41,8 +41,8 @@ spring:
       simple:
         acknowledge-mode: manual
         prefetch: 1
-        concurrency: ${ONETOALL_QUEUE_CONSUMERS:2}
-        max-concurrency: ${ONETOALL_QUEUE_CONSUMERS:2}
+        concurrency: ${ONETOALL_QUEUE_CONSUMERS:1}
+        max-concurrency: ${ONETOALL_QUEUE_CONSUMERS:1}
         default-requeue-rejected: false
     template:
       mandatory: true
@@ -58,6 +58,7 @@ spring:
     time-zone: Asia/Shanghai
   ai:
     openai:
+      max-retries: 0
       base-url: ${ONETOALL_AI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
       api-key: ${ONETOALL_AI_API_KEY:${DASHSCOPE_API_KEY:not-configured}}
       chat:

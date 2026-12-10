@@ -1,5 +1,6 @@
 package com.onetoall.generation.dto;
 
+import com.fasterxml.jackson.annotation.JsonRawValue;
 import com.onetoall.generation.entity.GenerationTask;
 
 import java.math.BigDecimal;
@@ -15,6 +16,7 @@ public record TaskVO(
         Integer promptTokens,
         Integer completionTokens,
         BigDecimal cost,
+        @JsonRawValue String acceptanceReport,
         String errorMessage,
         Integer agentSteps,
         Integer repairRounds,
@@ -26,7 +28,7 @@ public record TaskVO(
     public static TaskVO from(GenerationTask task) {
         return new TaskVO(task.getId(), task.getAppId(), task.getType(), task.getStatus(),
                 task.getProgress(), task.getModel(), task.getPromptTokens(), task.getCompletionTokens(),
-                task.getCost(), task.getErrorMessage(), task.getAgentSteps(), task.getRepairRounds(),
+                task.getCost(), task.getAcceptanceReport(), task.getErrorMessage(), task.getAgentSteps(), task.getRepairRounds(),
                 task.getStartedAt(), task.getFinishedAt(), task.getCreatedAt());
     }
 }

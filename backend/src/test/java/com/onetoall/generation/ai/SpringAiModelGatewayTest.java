@@ -18,7 +18,7 @@ class SpringAiModelGatewayTest {
     void rejectsUnknownModelsAtStartup() {
         assertThatThrownBy(() -> new SpringAiModelGateway(provider(), chatModelProvider(),
                 TestAppProperties.withAiModels(List.of("qwen3.8-flash", "mystery-model")),
-                "qwen3.8-flash"))
+                "qwen3.8-flash", mock(ModelBudget.class)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("未知模型");
     }
@@ -27,7 +27,7 @@ class SpringAiModelGatewayTest {
     void acceptsTheConfirmedChainAndKeepsPrimaryFirst() {
         SpringAiModelGateway gateway = new SpringAiModelGateway(provider(), chatModelProvider(),
                 TestAppProperties.withAiModels(List.of("qwen3.7-plus", "qwen3.8-flash")),
-                "qwen3.8-flash");
+                "qwen3.8-flash", mock(ModelBudget.class));
 
         assertThat(gateway.modelName()).isEqualTo("qwen3.8-flash");
     }
@@ -36,7 +36,7 @@ class SpringAiModelGatewayTest {
     void primaryModelDoesNotNeedToBeRepeatedInTheFallbackList() {
         SpringAiModelGateway gateway = new SpringAiModelGateway(provider(), chatModelProvider(),
                 TestAppProperties.withAiModels(List.of("qwen3.7-plus", "qwen3.7-flash")),
-                "qwen3.8-flash");
+                "qwen3.8-flash", mock(ModelBudget.class));
 
         assertThat(gateway.modelName()).isEqualTo("qwen3.8-flash");
     }

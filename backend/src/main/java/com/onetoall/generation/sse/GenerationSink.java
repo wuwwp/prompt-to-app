@@ -20,6 +20,8 @@ public interface GenerationSink {
 
     void runtime(com.onetoall.generation.runtime.RuntimeReport report);
 
+    default void acceptance(boolean repairing) {}
+
     void done(Map<String, Object> data);
 
     void error(String code, String message);

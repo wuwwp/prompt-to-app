@@ -9,6 +9,7 @@ public enum ReasoningStage {
     DISCUSSION("medium"),
     PLAN("low"),
     GENERATE("none"),
+    VERIFY("none"),
     REPAIR("medium");
 
     private final String effort;

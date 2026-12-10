@@ -31,7 +31,7 @@ public class AdminMetricsService {
 
     public MetricsVO overview(int days) {
         int window = Math.clamp(days, 1, MAX_DAYS);
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"));
         LocalDate from = today.minusDays(window - 1L);
         List<TaskStatsRow> rows = metricsMapper.dailyStats(
                 from.atStartOfDay(), today.plusDays(1).atStartOfDay(),
@@ -42,22 +42,28 @@ public class AdminMetricsService {
             byDay.put(row.getDay(), row);
         }
         MetricsVO.Pricing pricing = pricing();
+        Map<LocalDate, TaskStatsRow> usage = new HashMap<>();
+        for (TaskStatsRow row : metricsMapper.modelUsage(from, today)) {
+            usage.put(row.getDay(), row);
+        }
         List<MetricsVO.Day> result = new ArrayList<>(window);
         for (int i = 0; i < window; i++) {
             LocalDate date = from.plusDays(i);
-            result.add(day(date, byDay.getOrDefault(date, new TaskStatsRow()), pricing));
+            result.add(day(date, byDay.getOrDefault(date, new TaskStatsRow()),
+                    usage.getOrDefault(date, new TaskStatsRow()), pricing));
         }
         return new MetricsVO(result, summarize(result), pricing);
     }
 
-    private MetricsVO.Day day(LocalDate date, TaskStatsRow row, MetricsVO.Pricing pricing) {
+    private MetricsVO.Day day(LocalDate date, TaskStatsRow row, TaskStatsRow usage, MetricsVO.Pricing pricing) {
         long finished = row.getSucceeded() + row.getFailed() + row.getCanceled();
-        long tokens = row.getPromptTokens() + row.getCompletionTokens();
+        long promptTokens = row.getPromptTokens() + usage.getPromptTokens();
+        long completionTokens = row.getCompletionTokens() + usage.getCompletionTokens();
         return new MetricsVO.Day(date, row.getTotal(), finished, row.getSucceeded(),
                 row.getFailed(), row.getCanceled(), row.getRefunds(),
                 rate(row.getSucceeded(), finished), round(row.getAvgDurationMs(), 1),
-                row.getPromptTokens(), row.getCompletionTokens(), tokens,
-                cost(row.getPromptTokens(), row.getCompletionTokens(), pricing));
+                promptTokens, completionTokens, promptTokens + completionTokens,
+                usage.getCost().add(cost(row.getPromptTokens(), row.getCompletionTokens(), pricing)));
     }
 
     private MetricsVO.Summary summarize(List<MetricsVO.Day> days) {

@@ -34,6 +34,7 @@ public class GenerationTask {
     /** 配额只结算一次，扫描器与执行方同时收尾也不会重复退。 */
     private Integer quotaSettled;
     private BigDecimal cost;
+    private String acceptanceReport;
     private String errorMessage;
     /** 工具循环累计步数与运行失败后的修复轮数，用于回看生成成本。 */
     private Integer agentSteps;
