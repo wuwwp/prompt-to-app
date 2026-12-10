@@ -3,6 +3,11 @@ services:
     image: mysql:8.4
     container_name: onetoall-mysql
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 1024M
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: ${MYSQL_DATABASE}
@@ -28,6 +33,11 @@ services:
     image: redis:7.4-alpine
     container_name: onetoall-redis
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256M
     command:
       - redis-server
       - --requirepass
@@ -50,6 +60,11 @@ services:
     image: rabbitmq:4-management
     container_name: onetoall-rabbitmq
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
@@ -71,6 +86,11 @@ services:
     container_name: onetoall-prometheus
     profiles: ["monitoring"]
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -84,6 +104,11 @@ services:
     container_name: onetoall-grafana
     profiles: ["monitoring"]
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256M
     depends_on:
       - prometheus
     environment:
