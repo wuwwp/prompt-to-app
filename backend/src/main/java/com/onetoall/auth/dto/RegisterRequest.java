@@ -5,9 +5,14 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record RegisterRequest(
-        @NotBlank(message = "账号不能为空")
-        @Pattern(regexp = "[a-zA-Z0-9_]{4,32}", message = "账号需为 4-32 位字母、数字或下划线")
-        String account,
+        @NotBlank(message = "邮箱不能为空")
+        @jakarta.validation.constraints.Email(message = "邮箱格式不正确")
+        @Size(max = 64, message = "邮箱最多 64 个字符")
+        String email,
+
+        @NotBlank(message = "验证码不能为空")
+        @Pattern(regexp = "[0-9]{6}", message = "验证码需为 6 位数字")
+        String verificationCode,
 
         @NotBlank(message = "密码不能为空")
         @Size(min = 8, max = 64, message = "密码长度需为 8-64 位")

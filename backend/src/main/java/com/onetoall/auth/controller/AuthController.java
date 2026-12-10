@@ -7,6 +7,7 @@ import com.onetoall.auth.security.AuthCookie;
 import com.onetoall.auth.security.JwtService;
 import com.onetoall.auth.security.TokenResolver;
 import com.onetoall.auth.service.AuthService;
+import com.onetoall.auth.service.EmailVerificationService;
 import com.onetoall.common.api.ApiResponse;
 import com.onetoall.common.security.SecurityUtils;
 import com.onetoall.ratelimit.RateLimit;
@@ -30,6 +31,14 @@ public class AuthController {
     private final JwtService jwtService;
     private final AuthCookie authCookie;
     private final TokenResolver tokenResolver;
+    private final EmailVerificationService emailVerification;
+
+    @RateLimit("auth")
+    @PostMapping("/verification-code")
+    public ApiResponse<Void> verificationCode(@jakarta.validation.Valid @RequestBody com.onetoall.auth.dto.VerificationCodeRequest request) {
+        emailVerification.send(request.email());
+        return ApiResponse.ok();
+    }
 
     @RateLimit("auth")
     @PostMapping("/register")

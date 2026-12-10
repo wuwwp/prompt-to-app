@@ -21,13 +21,14 @@ class AuthServiceTest {
 
     private final UserMapper userMapper = mock(UserMapper.class);
     private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
-    private final AuthService authService = new AuthService(userMapper, encoder);
+    private final EmailVerificationService verification = mock(EmailVerificationService.class);
+    private final AuthService authService = new AuthService(userMapper, encoder, verification);
 
     @Test
     void duplicateAccountIsRejected() {
         when(userMapper.selectCount(any())).thenReturn(1L);
 
-        assertThatThrownBy(() -> authService.register(new RegisterRequest("alice", "12345678", null)))
+        assertThatThrownBy(() -> authService.register(new RegisterRequest("alice@example.com", "123456", "12345678", null)))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("账号已存在");
     }
@@ -37,11 +38,11 @@ class AuthServiceTest {
         when(userMapper.selectCount(any())).thenReturn(0L);
         when(userMapper.insert(any(User.class))).thenReturn(1);
 
-        User user = authService.register(new RegisterRequest("alice", "12345678", null));
+        User user = authService.register(new RegisterRequest("alice@example.com", "123456", "12345678", null));
 
         assertThat(user.getRole()).isEqualTo("user");
         assertThat(user.getStatus()).isZero();
-        assertThat(user.getNickname()).isEqualTo("alice");
+        assertThat(user.getNickname()).isEqualTo("alice@example.com");
         assertThat(encoder.matches("12345678", user.getPasswordHash())).isTrue();
         verify(userMapper).insert(any(User.class));
     }
@@ -51,7 +52,7 @@ class AuthServiceTest {
         when(userMapper.selectCount(any())).thenReturn(0L);
         when(userMapper.insert(any(User.class))).thenThrow(new DuplicateKeyException("uk_account"));
 
-        assertThatThrownBy(() -> authService.register(new RegisterRequest("alice", "12345678", null)))
+        assertThatThrownBy(() -> authService.register(new RegisterRequest("alice@example.com", "123456", "12345678", null)))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("账号已存在");
     }

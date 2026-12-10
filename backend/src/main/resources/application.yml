@@ -46,6 +46,17 @@ spring:
         default-requeue-rejected: false
     template:
       mandatory: true
+  mail:
+    host: ${ONETOALL_MAIL_HOST:}
+    port: ${ONETOALL_MAIL_PORT:587}
+    username: ${ONETOALL_MAIL_USERNAME:}
+    password: ${ONETOALL_MAIL_PASSWORD:}
+    properties:
+      "[mail.smtp.auth]": ${ONETOALL_MAIL_AUTH:true}
+      "[mail.smtp.starttls.enable]": ${ONETOALL_MAIL_STARTTLS:true}
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
   task:
     scheduling:
       pool:

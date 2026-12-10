@@ -15,19 +15,23 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.Locale;
+
 @Service
 @RequiredArgsConstructor
 public class AuthService {
 
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
+    private final EmailVerificationService emailVerification;
 
     @Transactional
     public User register(RegisterRequest request) {
+        emailVerification.consume(request.email(), request.verificationCode());
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
         String nickname = StringUtils.hasText(request.nickname())
-                ? request.nickname()
-                : request.account();
-        return createAccount(request.account(), request.password(), nickname, "user");
+                ? request.nickname() : email;
+        return createAccount(email, request.password(), nickname, "user");
     }
 
     @Transactional

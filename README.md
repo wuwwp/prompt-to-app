@@ -65,6 +65,7 @@ cd frontend && npm install && npm run dev
 - `ONETOALL_MYSQL_*`、`ONETOALL_REDIS_*`：数据库与 Redis
 - `ONETOALL_RABBITMQ_*`：RabbitMQ 连接（默认 `127.0.0.1:5672`，用户 `onetoall`）
 - `ONETOALL_AI_API_KEY`（或 `DASHSCOPE_API_KEY`）：OpenAI 兼容模型服务
+- `ONETOALL_MAIL_HOST`、`ONETOALL_MAIL_PORT`、`ONETOALL_MAIL_USERNAME`、`ONETOALL_MAIL_PASSWORD`：邮箱验证码 SMTP 服务
 - 可选：`ONETOALL_AI_BASE_URL`、`ONETOALL_AI_MODEL`（默认 `qwen3.8-flash`）、`ONETOALL_PREVIEW_BASE_URL`
 - 可选：`ONETOALL_DEPLOY_ROOT`（发布目录，默认 `./data/deploy`）、`ONETOALL_DEPLOY_BASE_URL`（默认同预览地址）
 
