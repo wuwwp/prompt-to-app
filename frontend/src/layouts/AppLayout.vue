@@ -43,7 +43,7 @@ watch(() => route.fullPath, loadQuota)
         数据
       </router-link>
       <span v-if="quota" class="quota mono" title="积分余额与今日生成次数">
-        {{ quota.balance }} 积分 · 今日 {{ quota.dailyUsed }}/{{ quota.dailyLimit }} 次
+          {{ quota.balance }} 积分 · 剩余体验 {{ quota.experienceBalance }} 次
       </span>
       <span class="user muted">{{ auth.user?.nickname }}</span>
       <button class="icon-btn" title="退出" @click="logout">

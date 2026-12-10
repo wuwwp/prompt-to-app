@@ -7,6 +7,7 @@ export interface QuotaInfo {
   tokensPerPoint: number
   generateReserve: number
   editReserve: number
+  experienceBalance: number
 }
 
 export const quotaApi = {

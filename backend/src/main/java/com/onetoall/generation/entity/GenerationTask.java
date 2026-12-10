@@ -33,6 +33,8 @@ public class GenerationTask {
     private Integer reservedPoints;
     /** 配额只结算一次，扫描器与执行方同时收尾也不会重复退。 */
     private Integer quotaSettled;
+    /** 任务切到运行中时扣除一次体验额度，平台失败收尾时退回。 */
+    private Integer experienceCharged;
     private BigDecimal cost;
     private String acceptanceReport;
     private String errorMessage;

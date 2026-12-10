@@ -116,6 +116,12 @@ public class TaskConsumer {
             // 另一个消费者已经接手，或任务刚刚结束
             return;
         }
+        try {
+            quotaService.chargeExperience(task);
+        } catch (com.onetoall.common.exception.BusinessException ex) {
+            taskService.failRunning(taskId, ex.getCode(), ex.getMessage());
+            return;
+        }
         taskRuntime.markAlive(taskId);
         ScheduledFuture<?> heartbeat = taskScheduler.scheduleWithFixedDelay(
                 () -> taskRuntime.markAlive(taskId),

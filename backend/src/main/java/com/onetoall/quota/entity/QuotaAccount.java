@@ -16,6 +16,7 @@ public class QuotaAccount {
     private Long id;
     private Long userId;
     private Long balance;
+    private Integer experienceBalance;
     private Integer dailyLimit;
     private Integer dailyUsed;
     private LocalDate dailyResetOn;

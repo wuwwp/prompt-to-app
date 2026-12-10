@@ -9,6 +9,21 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface QuotaAccountMapper extends BaseMapper<QuotaAccount> {
 
+    @Update("""
+            update quota_account
+            set experience_balance = experience_balance - 1
+            where user_id = #{userId}
+              and experience_balance > 0
+            """)
+    int reserveExperience(@Param("userId") Long userId);
+
+    @Update("""
+            update quota_account
+            set experience_balance = experience_balance + 1
+            where user_id = #{userId}
+            """)
+    int refundExperience(@Param("userId") Long userId);
+
     /**
      * 条件扣减：余额不足或当日次数用完时一行都不更新，由数据库保证并发下不会扣成负数。
      * 日期变了先把当日用量重置为本次，再计入一次。

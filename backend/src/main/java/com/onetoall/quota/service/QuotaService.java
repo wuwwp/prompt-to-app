@@ -15,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 
@@ -41,7 +42,28 @@ public class QuotaService {
                 stale ? 0 : account.getDailyUsed(),
                 config.tokensPerPoint(),
                 config.generateReserve(),
-                config.editReserve());
+                config.editReserve(),
+                account.getExperienceBalance() == null ? 0 : account.getExperienceBalance());
+    }
+
+    /** 任务真正开始运行时扣一次体验额度，排队阶段不动该额度。 */
+    @Transactional
+    public void chargeExperience(GenerationTask task) {
+        if (task == null || task.getId() == null || task.getExperienceCharged() != null
+                && task.getExperienceCharged() != 0) {
+            return;
+        }
+        if (accountMapper.reserveExperience(task.getUserId()) == 0) {
+            throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS, "EXPERIENCE_EXHAUSTED",
+                    "体验次数已用完");
+        }
+        int rows = taskMapper.update(null, Wrappers.<GenerationTask>lambdaUpdate()
+                .eq(GenerationTask::getId, task.getId())
+                .eq(GenerationTask::getExperienceCharged, 0)
+                .set(GenerationTask::getExperienceCharged, 1));
+        if (rows == 0) {
+            accountMapper.refundExperience(task.getUserId());
+        }
     }
 
     /**
@@ -100,6 +122,9 @@ public class QuotaService {
             return;
         }
         accountMapper.refund(task.getUserId(), reserved);
+        if (Integer.valueOf(1).equals(task.getExperienceCharged())) {
+            accountMapper.refundExperience(task.getUserId());
+        }
         writeLog(task.getUserId(), task.getId(), reserved, QuotaLog.REASON_REFUND);
     }
 
@@ -164,6 +189,7 @@ public class QuotaService {
         QuotaAccount created = new QuotaAccount();
         created.setUserId(userId);
         created.setBalance((long) properties.quota().initialPoints());
+        created.setExperienceBalance(5);
         created.setDailyLimit(properties.quota().dailyLimit());
         created.setDailyUsed(0);
         created.setDailyResetOn(LocalDate.now());
