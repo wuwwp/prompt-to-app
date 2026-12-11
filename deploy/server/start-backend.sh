@@ -1,5 +1,5 @@
-# 后端启动包装：环境变量来自 /opt/one-to-all/backend.env（不入库）
 #!/usr/bin/env bash
+# 后端启动包装：环境变量来自 /opt/one-to-all/backend.env（不入库）
 set -euo pipefail
 set -a
 . /opt/one-to-all/backend.env
