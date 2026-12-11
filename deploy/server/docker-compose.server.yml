@@ -1,0 +1,16 @@
+# 1.6 GiB 机器上的实际覆盖配置：压缩 MySQL 内存；与 2c2g 覆盖层叠加使用
+# docker compose -f docker-compose.yml -f docker-compose.2c2g.yml -f server/docker-compose.server.yml up -d
+services:
+  mysql:
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+      - --max-connections=60
+      - --innodb-buffer-pool-size=128M
+      - --performance-schema=OFF
+    deploy:
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 384M

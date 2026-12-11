@@ -27,8 +27,9 @@
 
 ### 当前部署执行记录
 
-- 预验收服务器使用 SSH 别名 `onetoall-cloud`，主机为 2 核、约 1.6 GiB 内存和 2 GiB swap。Docker 29.6.0 与 Compose v5.2.0 已存在。
-- 服务器原先没有业务容器，Java 21 和 Nginx 已安装。2 核 2G 资源覆盖配置在 `deploy/docker-compose.2c2g.yml`。
-- 当前恢复顺序是解包 `/tmp/one-to-all-deploy-lite.tar.gz`，安装 Maven，在服务器本地构建后端，准备 SMTP 和依赖服务配置，再启动 MySQL、Redis、RabbitMQ、后端和 Nginx。
-- 大型 Jar 直接上传会达到约 397 MB。已改为上传约 40 MB 的精简源码包。远程解包和 Maven 安装曾因自动审批超时中断，恢复时按单条短命令执行并逐步检查。
-- 2 核 2G 只记录启动与低并发冒烟结果。当前短 SSH 检查再次受到自动审批超时影响，远端归档是否仍可读需要下次恢复时先确认。5 个访客和 95 分位请求目标仍需在 2 核 4G 环境单独验收。
+- 预验收服务器 `8.163.69.229`，Ubuntu 24.04、2 核、约 1.6 GiB 内存和 2 GiB swap。Docker 29.6.0 与 Compose v5.2.0 已存在。
+- 2026-12-11 完成单机部署：源码包解包到 `/opt/one-to-all/src`，补装 OpenJDK 21、Maven 3.8.7（阿里云镜像）、Node 22.24.0 和 Chrome 159，后端在服务器本地构建后由 systemd 托管，MySQL／Redis／RabbitMQ 三容器 healthy，Nginx 80 同时承接平台与产物。
+- 已实测：管理员登录、生成、修改、预览、两次发布地址不变、并发 2 的 20 次请求 0 失败（p50 42 ms、p95 74 ms）。数字见 [评测记录](EVALS.md#云服务器-2-核-2g-预验收2026-12-11)。
+- 云端三个约束已成定论，后续换机或换域名时沿用：无 NAT 回环需把公网 IP `/32` 绑到 `lo`；安全组只放行 80 和 22，产物必须同源走 80 的 `/apps/`、`/preview/`、`/draft/`；root 下 Chrome 必须 `setChromiumSandbox(false)`。
+- 2 核 2G 的结论是**只够预验收**：浏览器验收需要额外 250–350 MB，实测后端运行时 Chrome 直接挂起。云上以 `ONETOALL_RUNTIME_CHECK=false` 运行，验收报告为 `UNVERIFIED`，不计为通过。
+- 尚未执行：SMTP 真实验证码注册、正式域名与 HTTPS、2 核 4G 的 3 次串行带验收任务、5 访客并发、跨设备共享与最后名额争抢。这些必须在 2 核 4 GB 环境单独验收，不得用本页的 2 核 2G 结果替代。

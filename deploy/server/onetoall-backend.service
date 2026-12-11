@@ -1,0 +1,22 @@
+[Unit]
+Description=OneToAll backend
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/one-to-all/src/backend
+ExecStart=/opt/one-to-all/start-backend.sh
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:/opt/one-to-all/logs/backend.log
+StandardError=append:/opt/one-to-all/logs/backend.log
+LimitNOFILE=65535
+# 后端连同它拉起的 node / chrome 子进程一起限额，超了只杀自己，不牵连 sshd
+MemoryHigh=1000M
+MemoryMax=1200M
+MemorySwapMax=768M
+TasksMax=512
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,13 @@
+[Unit]
+Description=Bind public IP to loopback so the host can reach its own public address
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=-/sbin/ip addr add 8.163.69.229/32 dev lo
+ExecStop=-/sbin/ip addr del 8.163.69.229/32 dev lo
+
+[Install]
+WantedBy=multi-user.target
