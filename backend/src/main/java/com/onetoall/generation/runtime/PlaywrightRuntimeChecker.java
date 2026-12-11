@@ -180,6 +180,8 @@ public class PlaywrightRuntimeChecker implements RuntimeChecker {
                     .setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
             browser = playwright.chromium().launch(new BrowserType.LaunchOptions()
                     .setChannel(runtimeCheck.channel())
+                    // 服务器以 root 运行时 Chrome 拒绝启用沙箱，直接退出；验收环境本身只访问白名单地址
+                    .setChromiumSandbox(false)
                     .setHeadless(true));
             return true;
         } catch (RuntimeException ex) {
