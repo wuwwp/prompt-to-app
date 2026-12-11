@@ -182,7 +182,7 @@ node scripts/eval/run.mjs --suite followup
 
 ## 云服务器 2 核 4 GB 验收（2026-12-11）
 
-目标主机 `175.178.245.44`（腾讯云轻量、Ubuntu 24.04、2 vCPU、3659 MB、60 G 盘），部署配方与四个坑见 [deploy/server](../../deploy/server/README.md)。数字全部来自真实接口调用。
+目标主机 `175.178.245.44`（腾讯云轻量、Ubuntu 24.04、2 vCPU、3659 MB、60 G 盘），部署配方与四个坑见 [deploy/server](../deploy/server/README.md)。数字全部来自真实接口调用。
 
 | 阶段 | 结果 | 证据 |
 | --- | --- | --- |
