@@ -4,9 +4,9 @@
 
 - `backend/` contains the Spring Boot 4 service, Flyway migrations, and Java tests under `backend/src/test`.
 - `frontend/` contains the Vue 3 + TypeScript workbench and Vite configuration.
-- `deploy/` contains Docker Compose and reverse-proxy examples for MySQL, Redis, and RabbitMQ.
+- `deploy/` contains Docker Compose and reverse-proxy examples for MySQL, Redis, and RabbitMQ; `deploy/server/` holds the single-host deployment recipe (2 vCPU / 4 GB Ubuntu, systemd unit, Nginx site) and the pitfalls that cost real debugging time.
 - `scripts/eval/` contains holdout evaluation runners and browser-based checks.
-- `docs/` contains current status, the platform refactor plan, evaluation records, and module notes. Start with `docs/STATUS.md`, `docs/PLAN-platform-refactor.md`, and `docs/EVALS.md`.
+- `docs/` contains current status, the platform refactor plan, evaluation records, and module notes. Start with `docs/STATUS.md`, `docs/PLAN-platform-refactor.md`, and `docs/EVALS.md`. `docs/STATUS.md` is authoritative for which host is live and what has actually been measured.
 
 ## Build, Test, and Development Commands
 

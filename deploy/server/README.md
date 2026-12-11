@@ -21,6 +21,22 @@
 - **root 下 Chrome 拒绝启动**：`PlaywrightRuntimeChecker` 已显式 `setChromiumSandbox(false)`；服务仍建议用普通用户跑，别用 root。
 - **没有 SMTP 时 readiness 恒 503**：设 `MANAGEMENT_HEALTH_MAIL_ENABLED=false`。
 
+## 脚本
+
+都在服务器上以 `ubuntu` 身份运行，路径固定为 `/opt/one-to-all`。
+
+| 脚本 | 用途 |
+| --- | --- |
+| `setup.sh <公网IP>` | 把 `/tmp/secrets.env` 装成 `/opt/one-to-all/backend.env`（600），补齐端口与公开地址，再生成 compose 用的 `deploy/.env`，最后销毁临时文件；全程不打印密钥 |
+| `smoke/login.sh [base]` | 管理员登录，token 打码输出 |
+| `smoke/generate.sh [base]` | 新建“冒烟-待办清单”应用并跑一次生成任务，日志 `logs/gen-smoke.log` |
+| `smoke/edit.sh [base] [appId]` | 固定指令的修改任务，日志 `logs/edit-smoke.log` |
+| `smoke/edit-arg.sh [base] [appId] "<指令>"` | 自定义指令的修改任务，日志 `logs/edit-arg.log` |
+| `smoke/verify.sh <base> <appId>` | 预览 + 发布 + 公网探活 |
+| `smoke/reset-quota.sh [reset]` | 查看或把体验次数重置为 50，演示前用 |
+
+长任务不要用 `&` 挂后台（SSH 会挂住），用 `sudo systemd-run --unit=gen1 --collect bash ...`。
+
 ## 容量基线
 
 4 GB 上容器 + 后端常驻约 1.1 GB，生成期间浏览器验收会把后端整棵进程树推到约 1.9 GB 峰值，距 `MemoryMax=2400M` 仍有约 500 MB 余量。已发布的静态产物走 Nginx，不经过 JVM，20 次并发 2 与 60 次并发 5 都是 0 失败、p95 60 ms 级。

@@ -79,6 +79,12 @@ cd frontend && npm install && npm run dev
 ssh -N -L 3307:127.0.0.1:3307 -L 6381:127.0.0.1:6381 <user>@<dev-host>
 ```
 
+## 云上部署
+
+单机部署配方（2 核 4 GB、Ubuntu 24.04）见 [deploy/server](deploy/server/README.md)，当前线上地址与实测数字见 [项目状态](docs/STATUS.md#当前) 和 [评测记录](docs/EVALS.md#云服务器-2-核-4-gb-验收2026-12-11)。
+
+两条硬约束：`backend/vue-template/node_modules` 必须在目标平台 `npm ci`，不能从 Windows 拷；打包后要补 `node_modules/.bin` 的可执行位。
+
 ## 目录结构
 
 ```
