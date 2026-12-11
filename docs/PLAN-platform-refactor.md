@@ -27,9 +27,9 @@
 
 ### 当前部署执行记录
 
-- 预验收服务器 `8.163.69.229`，Ubuntu 24.04、2 核、约 1.6 GiB 内存和 2 GiB swap。Docker 29.6.0 与 Compose v5.2.0 已存在。
-- 2026-12-11 完成单机部署：源码包解包到 `/opt/one-to-all/src`，补装 OpenJDK 21、Maven 3.8.7（阿里云镜像）、Node 22.24.0 和 Chrome 159，后端在服务器本地构建后由 systemd 托管，MySQL／Redis／RabbitMQ 三容器 healthy，Nginx 80 同时承接平台与产物。
-- 已实测：管理员登录、生成、修改、预览、两次发布地址不变、并发 2 的 20 次请求 0 失败（p50 42 ms、p95 74 ms）。数字见 [评测记录](EVALS.md#云服务器-2-核-2g-预验收2026-12-11)。
-- 云端三个约束已成定论，后续换机或换域名时沿用：无 NAT 回环需把公网 IP `/32` 绑到 `lo`；安全组只放行 80 和 22，产物必须同源走 80 的 `/apps/`、`/preview/`、`/draft/`；root 下 Chrome 必须 `setChromiumSandbox(false)`。
-- 2 核 2G 的结论是**只够预验收**：浏览器验收需要额外 250–350 MB，实测后端运行时 Chrome 直接挂起。云上以 `ONETOALL_RUNTIME_CHECK=false` 运行，验收报告为 `UNVERIFIED`，不计为通过。
-- 尚未执行：SMTP 真实验证码注册、正式域名与 HTTPS、2 核 4G 的 3 次串行带验收任务、5 访客并发、跨设备共享与最后名额争抢。这些必须在 2 核 4 GB 环境单独验收，不得用本页的 2 核 2G 结果替代。
+- 主用机 `175.178.245.44`（腾讯云轻量、Ubuntu 24.04、2 核、3659 MB、60 G 盘），2026-12-11 完成单机部署：OpenJDK 21、Maven、Node 22.24.0、Chrome 159、Docker + Compose（配腾讯云镜像加速），MySQL／Redis／RabbitMQ 三容器 healthy，后端 systemd 托管，Nginx 80 同时承接平台与产物。
+- 2 核 4 GB 已实测：Vue 生成一次 6 分 05 秒／¥0.0249；连续三次修改 26／69／44 秒，每次都有构建和浏览器验收；并发 2 跑 20 次、并发 5 跑 60 次均 0 失败，p95 60 ms 级；后端整棵进程树峰值 1.31 GB，未触碰 2.4 GB 上限。数字见 [评测记录](EVALS.md#云服务器-2-核-4-gb-验收2026-12-11)。
+- 配方固定在 `deploy/server/`：`docker-compose.4g.yml`、`onetoall-backend-4g.service`、`start-backend-4g.sh`、`README.md`（含四个坑）。两条硬约束：`vue-template/node_modules` 必须在目标平台 `npm ci`，不能从 Windows 拷；打包后要补 `node_modules/.bin` 的可执行位。
+- 两处代码修正也已成定论：Vue 修改只检查 `src/` 范围（模型顺手写的 `index.html` 会被绝对路径规则误杀）；Chrome 在受限用户下必须 `setChromiumSandbox(false)`。
+- 对照机 `8.163.69.229`（2 核 2G）保留但验收关闭：浏览器验收需要额外 250–350 MB，实测后端运行时 Chrome 直接挂起，报告只能是 `UNVERIFIED`。那台机器的三个坑——无 NAT 回环要绑 `lo`、安全组只放行 80/22 所以产物必须同源、未配 SMTP 要关 readiness 邮件——在新机上后两条不再出现（轻量有回环、防火墙面板放行端口），仍未配 SMTP。
+- 尚未执行：SMTP 真实验证码注册、正式域名与 HTTPS、跨设备共享与最后名额争抢。验收断言本身仍有控件定位误判，属于产品缺陷，不随机器升级消失。

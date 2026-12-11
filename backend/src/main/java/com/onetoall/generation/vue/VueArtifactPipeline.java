@@ -187,7 +187,7 @@ public class VueArtifactPipeline {
     }
 
     /** 交给模型的检查：交付与安全项 + 路由与跳转契约，都是确定性判断，不含风格偏好。 */
-    List<String> checkSources(Map<String, String> sources) {
+    public List<String> checkSources(Map<String, String> sources) {
         List<String> errors = new ArrayList<>();
         for (Map.Entry<String, String> entry : sources.entrySet()) {
             errors.addAll(staticChecker.checkFile(entry.getKey(), entry.getValue()));

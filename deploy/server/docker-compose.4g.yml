@@ -1,0 +1,20 @@
+# 2 核 4 GB 实机的数据库参数覆盖
+# 为什么这样设：4 GB 机器上 JVM（896 MB 堆 + 元空间）和 Chrome（约 200–350 MB）
+# 才是内存大户，数据库只需要稳住自身不涨。给 MySQL 768 MB 硬上限、384 MB buffer pool，
+# 既让查询走内存、又保证 OOM 时死的是容器而不是整机。
+# 用法（在 deploy 目录）：docker compose -f docker-compose.yml -f server/docker-compose.4g.yml up -d
+services:
+  mysql:
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+      - --max-connections=80
+      - --innodb-buffer-pool-size=384M
+      - --performance-schema=OFF
+      - --binlog-expire-logs-seconds=259200
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 768M

@@ -49,6 +49,8 @@ class EditServiceTest {
             """;
 
     private AppMapper appMapper;
+    private AppFileMapper appFileMapper;
+    private com.onetoall.generation.vue.VueArtifactPipeline vuePipeline;
     private TaskService taskService;
     private VersionService versionService;
     private ChatService chatService;
@@ -60,7 +62,8 @@ class EditServiceTest {
     @BeforeEach
     void setUp() {
         appMapper = mock(AppMapper.class);
-        AppFileMapper appFileMapper = mock(AppFileMapper.class);
+        appFileMapper = mock(AppFileMapper.class);
+        vuePipeline = mock(com.onetoall.generation.vue.VueArtifactPipeline.class);
         taskService = mock(TaskService.class);
         versionService = mock(VersionService.class);
         chatService = mock(ChatService.class);
@@ -85,7 +88,7 @@ class EditServiceTest {
         EditAgent editAgent = new EditAgent(modelGateway, objectMapper, properties);
         editService = new EditService(appMapper, taskSupport, taskService, versionService,
                 chatService, editAgent, new StaticChecker(), runtimeChecker,
-                mock(com.onetoall.generation.vue.VueArtifactPipeline.class),
+                vuePipeline,
                 new PreviewTokenService(properties), mock(TaskRuntime.class),
                 objectMapper, GenerationServiceTest.acceptanceStub());
 
@@ -123,6 +126,24 @@ class EditServiceTest {
         assertThat(sink.done).containsEntry("versionNo", 3);
         assertThat(sink.done.get("changedFiles").toString()).contains("index.html");
         assertThat(sink.error).isNull();
+    }
+
+    @Test
+    void vueCheckDropsWritesOutsideSrcBeforeChecking() {
+        Map<String, String> base = Map.of("src/App.vue", "<template><h1>旧标题</h1></template>");
+        Map<String, String> candidate = new java.util.LinkedHashMap<>(base);
+        candidate.put("index.html", "<script type=\"module\" src=\"/src/main.ts\"></script>");
+        com.onetoall.generation.vue.VueArtifactPipeline pipeline =
+                mock(com.onetoall.generation.vue.VueArtifactPipeline.class);
+        when(pipeline.checkSources(any())).thenReturn(List.of());
+
+        EditService.checkVueCandidate(candidate, base, pipeline);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, String>> checked = ArgumentCaptor.forClass(Map.class);
+        verify(pipeline).checkSources(checked.capture());
+        // index.html 不在可编辑范围，不能送进检查，否则会被绝对路径规则误判
+        assertThat(checked.getValue()).containsOnlyKeys("src/App.vue");
     }
 
     @Test

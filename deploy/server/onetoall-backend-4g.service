@@ -1,0 +1,25 @@
+[Unit]
+Description=OneToAll backend (2 vCPU / 4 GB)
+After=docker.service network-online.target
+Wants=docker.service
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/one-to-all/src/backend
+ExecStart=/opt/one-to-all/start-backend.sh
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:/opt/one-to-all/logs/backend.log
+StandardError=append:/opt/one-to-all/logs/backend.log
+LimitNOFILE=65535
+# 为什么用 cgroup 而不是靠 JVM 自觉：浏览器验收会另起 node 和 chrome 子进程，
+# 它们的峰值内存不在堆里算不出来。把整棵进程树圈进 2.4 GB，超限只杀自己，不连累 sshd。
+MemoryHigh=2000M
+MemoryMax=2400M
+MemorySwapMax=1024M
+TasksMax=512
+
+[Install]
+WantedBy=multi-user.target

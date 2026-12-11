@@ -178,4 +178,42 @@ node scripts/eval/run.mjs --suite followup
 
 另有一次运维事故：首轮生成把整机压到 `sshd` 无法完成握手（`Connection timed out during banner exchange`），强制重启恢复。随后给后端加了 cgroup 上限，使超限只影响自身进程。
 
-**结论**：2 核 2G 通过启动、登录、生成、修改、预览、发布和并发 2 的预验收；浏览器验收与 Vue 实时构建无法在同一台 2 核 2G 上并存，云上以 `ONETOALL_RUNTIME_CHECK=false` 运行，验收报告为 `UNVERIFIED`，不得计为通过。2 核 4 GB 的串行 3 次带验收任务、5 访客并发、跨设备共享和名额争抢仍未执行。
+**结论**：2 核 2G 通过启动、登录、生成、修改、预览、发布和并发 2 的预验收；浏览器验收与 Vue 实时构建无法在同一台 2 核 2G 上并存，云上以 `ONETOALL_RUNTIME_CHECK=false` 运行，验收报告为 `UNVERIFIED`，不得计为通过。2 核 4 GB 的结果见下一节。
+
+## 云服务器 2 核 4 GB 验收（2026-12-11）
+
+目标主机 `175.178.245.44`（腾讯云轻量、Ubuntu 24.04、2 vCPU、3659 MB、60 G 盘），部署配方与四个坑见 [deploy/server](../../deploy/server/README.md)。数字全部来自真实接口调用。
+
+| 阶段 | 结果 | 证据 |
+| --- | --- | --- |
+| 依赖容器 | 通过 | `onetoall-mysql` 226.8 MB／768 MB、`onetoall-rabbitmq` 114.5 MB／512 MB、`onetoall-redis` 4.8 MB／256 MB，三项 healthy |
+| 后端启动与健康 | 通过 | systemd 启动 14.3 秒，`/actuator/health` 为 `UP`；cgroup 峰值 1.31 GB（含 3 次 Vue 构建与浏览器验收），上限 2.4 GB |
+| 公网入口 | 通过 | `http://175.178.245.44/` 200；Vue 产物 `http://175.178.245.44/apps/alsgxupsu623/` 200，`assets/index-*.js` 875 KB 与 `index-*.css` 398 KB 均 200 |
+| Vue 生成（任务 6） | 通过 | 6 分 05 秒，¥0.024941，多文件构建后进入浏览器验收 |
+| 连续三次修改（任务 12／13／14） | 通过 | 26 秒／69 秒／44 秒，¥0.0035／0.0063／0.0098，每次都跑完构建与浏览器验收 |
+| 并发 20 次、并发 2 | 通过 | 0 失败，p50 48 ms、p95 66 ms，`capacity.mjs` 判定 passed |
+| 并发 60 次、并发 5 | 通过 | 0 失败，p50 37 ms、p95 63 ms |
+| 跨设备数据共享、最后名额争抢 | 未执行 | 需要两个账号与两台设备，留待正式上线前补 |
+
+任务成功不等于断言全过。三次连续成功里，断言级结果仍不稳定：
+
+| 任务 | 断言结果 | 说明 |
+| --- | --- | --- |
+| 12 | 2/2 PASSED | 标题与副标题都被浏览器确认 |
+| 13 | 1 PASSED／1 FAILED | 标题通过；「输入框提示改成…」未观察到 |
+| 14 | 1 PASSED／1 UNVERIFIED | 标题通过；底部新增说明被判为动态结果，未验证 |
+
+这与 2 核 2G 上记录的控件定位误判是同一类问题，与机器规格无关。
+
+失败样本（同样记录）：
+
+| 任务 | 现象 | 原文 | 归因与处理 |
+| --- | --- | --- | --- |
+| 5 | Vue 构建失败 | `Cannot find native binding`（rolldown） | `node_modules` 在 Windows 装，只有 win32 原生模块。改为服务器上 `npm ci`（npmmirror 6 秒装完），模板构建 672 ms 通过 |
+| 8 | Vue 修改失败 | `index.html 使用了绝对路径：/src/main.ts` | 模型顺手写的 `index.html` 被送进整包静态检查。改为只检查 `src/` 并复用 `VueArtifactPipeline.checkSources`，补测试 `EditServiceTest.vueCheckDropsWritesOutsideSrcBeforeChecking`，任务 9 起恢复 3/3 PASSED |
+| 4 | 生成中断 | `模型调用失败：stream was reset: CANCEL`，242 completion token | 模型流瞬时中断，同配置重跑成功 |
+| 11 | 修改无改动 | `这次没有修改任何文件` | 指令与现状一致（标题已是「冒烟待办清单」），模型正确地没有动文件；换指令后成功 |
+
+内存账本（4 GB 实测）：容器常驻约 393 MB（MySQL 262.5、RabbitMQ 114.6、Redis 4.8，另 dockerd 与 containerd 约 100 MB），后端 JVM 峰值 1.31 GB，生成期间 Chrome 另占约 200–350 MB，整机可用余量 470–1840 MB。对比 2 核 2G 只剩 290 MB，浏览器验收不再是瓶颈。
+
+**结论**：2 核 4 GB 达到「串行 3 次含构建与浏览器验证 + 5 访客并发」的目标，全程无内存耗尽终止，已发布产物走 Nginx，p95 稳定在 60 ms 级。断言级通过率仍受控件定位缺陷限制，不能当作质量达标的证据。

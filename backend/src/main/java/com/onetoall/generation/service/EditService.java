@@ -89,13 +89,17 @@ public class EditService {
                 throw new GenerationException("EMPTY_INSTRUCTION", "缺少修改要求");
             }
             List<String> history = chatService.recentInstructions(appId, taskId, 3);
+            // Vue 只接受 src/ 下的改动，检查也得按同一范围：否则模型顺手写的 index.html
+            // （Vite 模板里本来就引用 /src/main.ts）会被静态检查判成"绝对路径"，白白失败一次。
+            Map<String, String> editBase = files;
 
             EditAgent.Result result = editAgent.run(new EditAgent.Request(
                     instruction, payload.selector(), payload.tag(), payload.text(),
                     payload.pagePath(), files, history,
                     () -> taskRuntime.isCancelRequested(taskId)),
                     vue ? EditPrompts.VUE_SYSTEM : EditPrompts.SYSTEM,
-                    this::staticCheck,
+                    vue ? candidate -> checkVueCandidate(candidate, editBase, vuePipeline)
+                            : this::staticCheck,
                     step -> taskService.updateProgress(taskId,
                             20 + Math.min(50, step * 5)));
             promptTokens += result.promptTokens();
@@ -248,6 +252,18 @@ public class EditService {
             }
         }
         return sources.isEmpty() ? original : sources;
+    }
+
+    /**
+     * Vue 修改的静态检查只按 src/ 范围判定，并复用 Vue 产物管线那套规则
+     * （安全项 + 路由契约，不含"必须有 index.html"这类整包约束）。
+     * 模型偶尔会顺手重写 index.html（Vite 模板里本来就引用 /src/main.ts），
+     * 那个文件既不会被保存、又会被"禁止绝对路径"规则判错，先滤掉才不会误杀。
+     */
+    static List<String> checkVueCandidate(Map<String, String> candidate,
+                                          Map<String, String> base,
+                                          VueArtifactPipeline pipeline) {
+        return pipeline.checkSources(onlySrc(candidate, base));
     }
 
     private static List<String> changedPaths(boolean vue, List<String> changed) {

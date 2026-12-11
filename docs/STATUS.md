@@ -5,7 +5,7 @@
 ## 当前
 
 - **工作区**：`main` 已包含平台重构、邮箱验证码、体验配额、低资源部署和云部署交接提交，并已推送到 `origin/main`（`b8d6c9b..8e3cf90`），本地无未推送提交。继续前先检查 `git status --short --branch` 和 diff，将改动作为同一条工作线接续。
-- **云上现状**：`http://8.163.69.229/` 已可公网访问，登录、生成、预览、修改、发布和并发 2 容量检查均已实测通过。2 核 2G 无法同时承载后端与浏览器验收，验收在云上暂时关闭；SMTP 与 HTTPS 域名仍未配置。
+- **云上现状**：`http://175.178.245.44/` 已可公网访问（腾讯云轻量、2 核 4 GB、Ubuntu 24.04），登录、生成、修改、预览、发布、3 次串行带浏览器验收和 5 并发均已实测通过。阿里云 `8.163.69.229` 保留为 2 核 2G 对照机，验收仍关闭。SMTP 与 HTTPS 域名仍未配置。
 - **首版目标**：用自然语言生成各种题材的可访问 Web 应用，能连续修改、预览和手动发布。博客只是一个用例。需求清楚时直接做，关键输入缺失时才追问。要求真实数据时呈现获取失败状态，明确要原型时可用标注的示例。质量达标后比较成本。
 - **已实测闭环**：本地读书清单生成、修改、两次发布，地址保持固定。原浏览器的已读与未读记录保留，另一浏览器初次打开为空属于本地存储行为。另有温度换算、井字棋和面积计算器等实测。公网容量与跨设备共享仍待验收。
 
@@ -17,24 +17,26 @@
 | 体验配额 | V15 增加每账号 5 次体验额度。任务从排队切到运行时扣 1 次，排队取消不扣，平台失败在统一收尾中退回，成功任务保留扣减，自动修复复用同一任务额度。工作台顶部显示剩余体验次数。 |
 | 容量验收工具 | `deploy/CAPACITY.md` 和 `scripts/eval/capacity.mjs` 已加入公开成品并发检查，Compose 为基础依赖和可选监控设置资源上限，并提供 2 核 2 GB 覆盖配置。本机没有 Docker，真实容量验收待在目标服务器执行。 |
 | 云服务器 2 核 2G 预验收 | 2026-12-11 完成单机部署与冒烟。主机 Ubuntu 24.04、2 vCPU、1.6 GiB、2 GiB swap、40 G 盘；公网 `8.163.69.229`。补齐 OpenJDK 21.0.13、Maven 3.8.7（阿里云镜像）、Node 22.24.0（`/opt/node`）和 Chrome 159。后端在服务器本地 `mvn -DskipTests package` 构建（379 MB，冷构建 2 分 34 秒，增量 26 秒），systemd 托管，JVM `-Xmx320m`，cgroup `MemoryHigh=1000M`/`MemoryMax=1200M`，恢复后重启次数 0。MySQL 8.4（384 MB 上限、buffer pool 128M、`performance_schema=OFF`）、Redis 7.4、RabbitMQ 4 三容器 healthy。Nginx 80 承接平台与产物（`/apps/`、`/preview/`、`/draft/` 反代 8082）。实测：生成 11 分钟／13306+9446 token／¥0.0102，修改 20 秒／¥0.0068，两次发布地址保持 `http://8.163.69.229/apps/nkknee9f9xcp/`，并发 2 跑 20 次 0 失败 p50 42 ms／p95 74 ms。**结论：2 核 2G 仅够预验收，撑不住「后端 + 浏览器验收」并存。** 详见 [评测记录](EVALS.md#云服务器-2-核-2g-预验收2026-12-11)。 |
-| 云上部署的三个坑 | 一是云端无 NAT 回环，服务器访问自身公网地址超时，验收一律失败；用 `/32` 把公网 IP 绑到 `lo`（`public-ip-loopback.service`）解决。二是云安全组只放行 80 和 22，8081 被前置代理拦成 502，因此产物改走 80 同源路径。三是 root 下 Chrome 拒绝启用 sandbox，`PlaywrightRuntimeChecker` 已显式 `setChromiumSandbox(false)`。另把 `MANAGEMENT_HEALTH_MAIL_ENABLED=false`，避免未配 SMTP 时 readiness 恒为 503。 |
+| 云上部署的三个坑 | 一是云端无 NAT 回环，服务器访问自身公网地址超时，验收一律失败；用 `/32` 把公网 IP 绑到 `lo`（`public-ip-loopback.service`）解决。二是云安全组只放行 80 和 22，8081 被前置代理拦成 502，因此产物改走 80 同源路径。三是 root 下 Chrome 拒绝启用 sandbox，`PlaywrightRuntimeChecker` 已显式 `setChromiumSandbox(false)`。另把 `MANAGEMENT_HEALTH_MAIL_ENABLED=false`，避免未配 SMTP 时 readiness 恒为 503。腾讯云轻量在防火墙面板放行端口，且有公网回环，所以新机没有用到 `lo` 绑定。 |
+| 云服务器 2 核 4G 验收 | 2026-12-11 在 `175.178.245.44`（腾讯云轻量、Ubuntu 24.04、2 vCPU、3659 MB）完成单机部署：OpenJDK 21 + Maven、Node 22、Chrome 159、Docker（腾讯云镜像加速），三容器 healthy，后端 systemd 托管（`-Xmx896m`、`MemoryHigh=2000M`/`MemoryMax=2400M`，启动 14.3 秒），Nginx 80 同源承接平台与产物。实测：Vue 生成 6 分 05 秒／¥0.0249，连续三次修改 26／69／44 秒，三次都跑完构建与浏览器验收；cgroup 峰值 1.31 GB；20 次并发 2 与 60 次并发 5 均 0 失败、p95 60 ms 级。**结论：这台机器可以撑住「后端 + 浏览器验收」并存，适合面试演示。** 配方与四个坑见 [`deploy/server`](../deploy/server/README.md)，数字见 [评测记录](EVALS.md#云服务器-2-核-4-gb-验收2026-12-11)。 |
+| 部署时踩的跨平台坑 | `node_modules` 不能跨平台复用：Windows 装好的依赖里 `vite 8` 依赖的 `rolldown` 只有 win32 原生模块，Linux 上构建直接 `Cannot find native binding`；必须在目标机 `npm ci`（国内设 npmmirror，6 秒装完）。Windows 打 tar 包还会丢 `node_modules/.bin` 的可执行位，首次构建报 `vue-tsc: Permission denied`，解包后 `chmod -R +x`。另两处：`Vue 修改` 曾把模型顺手写的 `index.html` 送进整包静态检查而被判绝对路径，改为只检查 `src/` 并复用 `VueArtifactPipeline.checkSources`。 |
 | 功能验收 | 静态与 Vue 生成、文字和点选修改都接入 `AcceptanceService` / `BrowserAcceptance`。浏览器按固定操作执行，每项使用隔离会话。报告持久化在任务上（V14），工作台能显示步骤、通过／未通过／未验证及任务执行估算费用。任务成功状态表示预览已生成，质量看逐项报告。无效计划允许在同一次预算内修正一次，仍无法执行时保留未验证。计划现在要求表单优先使用可访问标签或稳定 ID，并要求动态结果先经过产生数据的操作。 |
 | 留出题 | 首轮独立浏览器验收 3 个作品、4 个阶段均通过。平台有 1 次漏报和 1 个阶段验证不完整。确认估算费用 ¥0.0469778，平均 ¥0.0156593 每个合格作品，另有 1 次未知用量预留。器材复跑的标签项通过，其他控件定位仍误判；新字符计数题两套验收均通过。参见 [首轮与复跑记录](EVALS.md#留出题评测)。 |
-| 检查 | 全量后端 202 项测试、工作台生产构建、2 项评测统计测试和 Java 评测器编译通过。邮箱验证码改动后的全量后端 202 项测试和前端生产构建也已通过。后端 Surefire 已配置显式 Byte Buddy Agent，避免 Windows 下 Mockito 动态代理自附加卡住。 |
+| 检查 | 全量后端 203 项测试、工作台生产构建、2 项评测统计测试和 Java 评测器编译通过。邮箱验证码改动后的全量后端测试和前端生产构建也已通过。后端 Surefire 已配置显式 Byte Buddy Agent，避免 Windows 下 Mockito 动态代理自附加卡住。 |
 
 ## 接下来做什么
 
 1. **复现控件定位误判。** 直接使用器材应用 132 的已有 v1/v2（任务 185/186）或本地固定页面，独立验收已证实登记、归还、刷新、同链接和数据保留都正确。检查任务 185 的报告，平台找错了输入框和操作后出现的归还按钮。先验证本地开发服务和该开发库能否访问，再按需恢复。
 2. **纠正定位和判定。** 优先用页面实际存在的可访问名称、稳定 ID，保留标签与占位提示的区别。动态按钮在前置动作后找。区分计划本身无法定位与实际操作后结果不符。前者先修验收计划，仍无法验证就明确标记，避免误触发作品修复。
 3. **拿同一产物验收，再跑新题。** 对器材原版本重放登记、归还和刷新，检查操作、重新发布地址和旧数据。再用一道不同题材检验泛化，分别记录漏报、误报、未验证和模型修复调用。固定产物复测能把验收器变化和重新生成带来的差异分开。
-4. **上线准备。** 云上单机部署已完成并冒烟通过，剩下三件事：配置 SMTP 让邮箱验证码注册可真实走通；给正式域名并上 HTTPS（当前只有 IP + HTTP，不能宣称正式上线）；升到 2 核 4 GB 后按计划做串行 3 次带构建与浏览器检查的任务、5 个访客并发、跨设备数据共享和最后名额争抢。2 核 2G 的浏览器验收已确认不可行（实测：后端运行时可用内存约 290 MB，Chrome 挂起 45 秒超时；停掉后端可用 760 MB 即渲染成功），在 4 GB 环境恢复 `ONETOALL_RUNTIME_CHECK=true` 前不得把验收计为通过。
+4. **上线准备。** 4 GB 单机已部署并完成串行 3 次带构建与浏览器验收、5 访客并发（数字见 [评测记录](EVALS.md#云服务器-2-核-4-gb-验收2026-12-11)），剩下三件事：配置 SMTP 让邮箱验证码注册可真实走通；给正式域名并上 HTTPS（当前只有 IP + HTTP，不能宣称正式上线）；补跨设备数据共享与最后名额争抢两项验收。2 核 4 GB 上验收已恢复为 `ONETOALL_RUNTIME_CHECK=true`。2 核 2G 的浏览器验收仍是不可行（实测：后端运行时可用内存约 290 MB，Chrome 挂起 45 秒超时），那台机器保持关闭验收，只当对照。
 
 ## 证据和入口
 
 - 功能验收从 [生成模块](modules/GENERATION.md#自动功能验收) 找到入口。独立题和断言在 `scripts/eval/holdout.json`、`holdout-followup.json` 与 `HoldoutBrowser.java`，评测用 `node scripts/eval/run.mjs --suite holdout`。
 - 原始 JSONL、纠正记录和截图在本地忽略目录 `scripts/eval/.eval/`。对照结果以 `holdout-2026-12-09.corrected.jsonl`、`holdout-equipment-retest-2026-12-09.corrected.jsonl` 和 `holdout-label-followup-2026-12-09.jsonl` 为准。修正后的独立结论来自同一批产物重放，期间没有额外模型调用。
 - 开发连接信息查本地忽略文件 `docs/internal/env.md` 和 `.env.local`。本地常用入口为前端 5173、后端 8123、管理 8124、预览与本地发布 8081。启动前查实际端口与健康状态。公开文档和产物文字聚焦产品、设计与验收。
-- 云服务器恢复命令从 `ssh -o BatchMode=yes onetoall-cloud 'hostname'` 开始。远程独立目录为 `/opt/one-to-all`，源码包恢复后执行 `mkdir -p /opt/one-to-all/src && tar -xzf /tmp/one-to-all-deploy-lite.tar.gz -C /opt/one-to-all/src`，再进入 `/opt/one-to-all/src/backend` 构建。敏感配置传输曾触发审批超时，恢复时不要重复上传 `.env.local`，先确认远程文件和审批状态。
+- 云服务器恢复命令：4 GB 主用机 `ssh -o BatchMode=yes onetoall-tx 'hostname'`（`175.178.245.44`，用户 `ubuntu`，私钥 `~/.ssh/tencent_onetoall.pem`）；2 核 2G 对照机 `ssh -o BatchMode=yes onetoall-cloud 'hostname'`。远程目录都是 `/opt/one-to-all`，源码解包到 `/opt/one-to-all/src`，再进 `/opt/one-to-all/src/backend` 构建。4 GB 机的部署配方与四个坑见 [`deploy/server`](../deploy/server/README.md)。敏感配置传输曾触发审批超时，恢复时不要重复上传 `.env.local`，先确认远程文件和审批状态。
 - 初始化 `AGENTS.md` 时，保留已给出的 Context7 约定。查库、框架、SDK、API、命令行工具或云服务的当前用法时，先解析库 ID，再按具体概念查询文档。将本页和首版计划作为入口，模块文档按任务查阅。`docs/agents/` 存放 GitHub Issues、分诊标签和领域文档规则。
 
 ## 旧文档如何使用

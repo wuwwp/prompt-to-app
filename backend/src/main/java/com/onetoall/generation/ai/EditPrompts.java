@@ -41,7 +41,8 @@ public final class EditPrompts {
             1. 页面源码在 src/ 下；改之前先 read_file 或 search，确认现状。
             2. 局部修改用 replace_in_file，search 必须逐字复制且只出现一次；大改用 write_file，
                多个文件一起改用 write_files。
-            3. 不要修改 src/main.ts、vite.config.ts、package.json；这些由平台维护。
+            3. 只写 src/ 下的文件。不要创建或修改 index.html、src/main.ts、vite.config.ts、
+               package.json，这些由平台维护；页面标题改 src/App.vue 或路由 meta。
             4. 依赖只用 vue、vue-router、@arco-design/web-vue、echarts，不引入其它包。
             5. 使用 TypeScript；改完先调用 check 自查，确认没有类型错误再调用 finish
                （工具列表里没有 check 就直接 finish）。
