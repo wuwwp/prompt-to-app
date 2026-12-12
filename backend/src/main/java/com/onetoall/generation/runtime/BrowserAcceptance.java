@@ -3,6 +3,7 @@ package com.onetoall.generation.runtime;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.PlaywrightException;
+import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.WaitUntilState;
 import com.onetoall.common.exception.TaskCanceledException;
 import com.onetoall.generation.runtime.AcceptanceReport.Check;
@@ -68,8 +69,14 @@ public class BrowserAcceptance {
             Object controls = page.evaluate("""
                     () => Array.from(document.querySelectorAll('input, select, textarea, button, output, [role], [id]'))
                       .filter(el => el.getClientRects().length > 0).slice(0, 60).map(el => ({
-                        tag: el.tagName, id: el.id.slice(0, 100), label: (el.getAttribute('aria-label')
-                          || el.getAttribute('placeholder') || el.textContent || '').trim().slice(0, 90)
+                        tag: el.tagName,
+                        id: (el.id || '').slice(0, 100),
+                        ariaLabel: (el.getAttribute('aria-label') || '').trim().slice(0, 90),
+                        placeholder: (el.getAttribute('placeholder') || '').trim().slice(0, 90),
+                        associatedLabel: (Array.from(document.querySelectorAll('label')).find(label =>
+                          (el.id && label.htmlFor === el.id) || label.contains(el))?.textContent || '')
+                          .trim().slice(0, 90),
+                        text: (el.textContent || '').trim().slice(0, 90)
                       }))
                     """);
             return clip(structure, 3500) + "\n" + clip(json.writeValueAsString(controls), 3500);
@@ -134,13 +141,7 @@ public class BrowserAcceptance {
             page.reload(new Page.ReloadOptions().setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
             return;
         }
-        Locator target = switch (step.by()) {
-            case "id" -> page.locator("[id='" + step.target() + "']");
-            case "label" -> page.getByLabel(step.target(), new Page.GetByLabelOptions().setExact(true));
-            case "placeholder" -> page.getByPlaceholder(step.target(), new Page.GetByPlaceholderOptions().setExact(true));
-            case "text" -> page.getByText(step.target(), new Page.GetByTextOptions().setExact(true));
-            default -> throw new IllegalArgumentException("未知元素查找方式");
-        };
+        Locator target = locator(page, step);
         switch (step.action()) {
             case "click" -> target.click();
             case "fill" -> target.fill(step.value());
@@ -158,6 +159,33 @@ public class BrowserAcceptance {
             }
             default -> throw new IllegalArgumentException("未知验收操作");
         }
+    }
+
+    Locator locator(Page page, Step step) {
+        Locator primary = switch (step.by()) {
+            case "id" -> page.locator("[id='" + step.target() + "']");
+            case "label" -> page.getByLabel(step.target(), new Page.GetByLabelOptions().setExact(true));
+            case "placeholder" -> page.getByPlaceholder(step.target(), new Page.GetByPlaceholderOptions().setExact(true));
+            case "text" -> page.getByText(step.target(), new Page.GetByTextOptions().setExact(true));
+            default -> throw new IllegalArgumentException("未知元素查找方式");
+        };
+        if (!"placeholder".equals(step.by()) || primary.count() == 1) {
+            if ("text".equals(step.by()) && "click".equals(step.action()) && primary.count() != 1) {
+                Locator button = page.getByRole(AriaRole.BUTTON,
+                        new Page.GetByRoleOptions().setName(step.target()).setExact(true));
+                if (button.count() == 1) {
+                    return button;
+                }
+            }
+            return primary;
+        }
+        Locator labelled = page.getByLabel(step.target(), new Page.GetByLabelOptions().setExact(true));
+        if (labelled.count() == 1) {
+            return labelled;
+        }
+        // 模型有时会把页面上可见的提示文字误认为真实 placeholder。只有一个可见表单控件时才允许回退，避免误填别的字段。
+        Locator uniqueControl = page.locator("input:visible, textarea:visible, select:visible");
+        return uniqueControl.count() == 1 ? uniqueControl : primary;
     }
 
     public List<Scenario> parse(String content, String request) {

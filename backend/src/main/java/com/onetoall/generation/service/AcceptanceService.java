@@ -36,7 +36,7 @@ public class AcceptanceService {
             刷新保留需要先写入新数据、明确刷新、再查该值。需要真实外部数据或跨设备状态时，不得用演示数据冒充，通过本地浏览器无法验证的项填 unverified。
             可用操作是 click、fill、select（按选项可见文字）、press（Enter、Space、Tab、Escape 或方向键）、reload、
             expect_visible、expect_hidden、expect_text（精确文字）、expect_value（精确输入框值）。需要定位的步骤用 by 为 id、text、label 或 placeholder，target 是唯一、精确的字符串。
-            使用快照中出现的控件或可从所操作数据推导出的结果。表单控件优先使用快照中的可访问标签或稳定 id，只有页面没有这两者时才使用 placeholder。动态结果必须先在同一项里填写或点击产生数据，再核对由该操作产生的文字、按钮或数量；不能在产生数据前直接断言动态控件。每项最多 12 步且最后一步是断言。功能项必须真的操作并检查结果。
+            使用快照中出现的控件或可从所操作数据推导出的结果。控件清单中的 ariaLabel、associatedLabel、id、placeholder 和 text 是不同字段，不能把可见文字或 associatedLabel 猜成 placeholder。表单控件优先使用快照中的可访问标签或稳定 id，只有控件清单明确给出 placeholder 属性且没有标签或 id 时才使用 placeholder。动态结果必须先在同一项里填写或点击产生数据，再核对由该操作产生的文字、按钮或数量；不能在产生数据前直接断言动态控件。每项最多 12 步且最后一步是断言。功能项必须真的操作并检查结果。
             核对输入框标签时，用 expect_visible、by:label，target 填用户指定的标签原文。placeholder 只能用于定位控件，占位提示与标签是两个属性。核对输入框内容使用 expect_value。
             click、reload、expect_visible、expect_hidden 步骤不填写 value。
             对于外观或者内容的静态要求可以检查可见内容。无法验证时 steps 为空并填 unverified。需要拆分的要求如果超过 6 项，保留一项说明剩余部分尚未验证。

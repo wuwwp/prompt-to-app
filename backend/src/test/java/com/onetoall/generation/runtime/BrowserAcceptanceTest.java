@@ -1,9 +1,15 @@
 package com.onetoall.generation.runtime;
 
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 
 class BrowserAcceptanceTest {
     private final BrowserAcceptance browser = new BrowserAcceptance(null, new ObjectMapper());
@@ -77,5 +83,45 @@ class BrowserAcceptanceTest {
         assertThat(plan.getFirst().invalidPlan()).isTrue();
         assertThat(plan.getFirst().steps()).isEmpty();
         assertThat(plan.getFirst().unverified()).contains("产生数据");
+    }
+
+    @Test
+    void missingPlaceholderFallsBackOnlyToTheUniqueVisibleControl() {
+        Page page = mock(Page.class);
+        Locator placeholder = mock(Locator.class);
+        Locator label = mock(Locator.class);
+        Locator controls = mock(Locator.class);
+        when(page.getByPlaceholder(eq("请输入器材名称"), any(Page.GetByPlaceholderOptions.class)))
+                .thenReturn(placeholder);
+        when(placeholder.count()).thenReturn(0);
+        when(page.getByLabel(eq("请输入器材名称"), any(Page.GetByLabelOptions.class))).thenReturn(label);
+        when(label.count()).thenReturn(0);
+        when(page.locator("input:visible, textarea:visible, select:visible")).thenReturn(controls);
+        when(controls.count()).thenReturn(1);
+
+        var resolved = browser.locator(page,
+                new BrowserAcceptance.Step("fill", "placeholder", "请输入器材名称", "测试相机"));
+
+        assertThat(resolved).isSameAs(controls);
+    }
+
+    @Test
+    void missingPlaceholderDoesNotGuessAmongMultipleControls() {
+        Page page = mock(Page.class);
+        Locator placeholder = mock(Locator.class);
+        Locator label = mock(Locator.class);
+        Locator controls = mock(Locator.class);
+        when(page.getByPlaceholder(eq("请输入器材名称"), any(Page.GetByPlaceholderOptions.class)))
+                .thenReturn(placeholder);
+        when(placeholder.count()).thenReturn(0);
+        when(page.getByLabel(eq("请输入器材名称"), any(Page.GetByLabelOptions.class))).thenReturn(label);
+        when(label.count()).thenReturn(0);
+        when(page.locator("input:visible, textarea:visible, select:visible")).thenReturn(controls);
+        when(controls.count()).thenReturn(2);
+
+        var resolved = browser.locator(page,
+                new BrowserAcceptance.Step("fill", "placeholder", "请输入器材名称", "测试相机"));
+
+        assertThat(resolved).isSameAs(placeholder);
     }
 }
