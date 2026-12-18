@@ -2,6 +2,8 @@ package com.onetoall.auth.service;
 
 import com.onetoall.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.mail.SimpleMailMessage;
@@ -16,6 +18,7 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Locale;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class EmailVerificationService {
@@ -25,6 +28,8 @@ public class EmailVerificationService {
 
     private final StringRedisTemplate redis;
     private final JavaMailSender mailSender;
+    @Value("${spring.mail.username:}")
+    private String sender;
 
     public void send(String rawEmail) {
         String email = normalize(rawEmail);
@@ -37,11 +42,15 @@ public class EmailVerificationService {
         redis.opsForValue().set(key + ":cooldown", "1", SEND_INTERVAL);
         try {
             SimpleMailMessage message = new SimpleMailMessage();
+            if (StringUtils.hasText(sender)) {
+                message.setFrom(sender);
+            }
             message.setTo(email);
             message.setSubject("OneToAll 注册验证码");
             message.setText("你的验证码是 " + code + "，10 分钟内有效。若非本人操作请忽略此邮件。");
             mailSender.send(message);
         } catch (RuntimeException ex) {
+            log.warn("verification mail send failed, recipient={}", email, ex);
             redis.delete(key);
             redis.delete(key + ":cooldown");
             throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "MAIL_UNAVAILABLE", "验证码发送失败，请稍后重试");
